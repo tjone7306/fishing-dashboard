@@ -30,3 +30,9 @@
   for = "/pv.js"
   [headers.values]
     Cache-Control = "public, max-age=300, must-revalidate"
+
+[[redirects]]
+  from = "/index.html"
+  to = "/"
+  status = 301
+  force = true
