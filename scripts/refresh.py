@@ -51,7 +51,7 @@ LEVEL_NOTES = {
         "tag": "Lowered for dam work",
         "text": ("Lowered for Mormon Flat Dam maintenance (SRP's once-every-20-years drawdown, began Sept. 16, 2026). "
                  "Low level is expected. The lake and all boat ramps are closed to the public; reopening is targeted "
-                 "for mid-January 2027 after refill."),
+                 "for mid-January 2027 after refill (the Forest Service closure order runs through Feb. 28, 2027)."),
         "source_label": "SRP",
         "source_url": "https://www.srpnet.com/grid-water-management/water-management/lakes/canyon-lake-drawdown-project",
         "hide_at_pct": 95,
