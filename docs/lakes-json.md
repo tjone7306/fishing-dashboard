@@ -34,3 +34,12 @@ source fails, that lake keeps its last good values with `source_ok: false` and `
 | `source_ok` | boolean | *(added)* false if this run could not fetch the lake's source (values are last good) |
 | `stale` | boolean | *(added)* true if `source_ok` is false or the data is older than 24 h (live) / 3 days (SRP) |
 | `percent_of_target_raw` | integer | *(added, Alamo only)* unclamped storage ÷ 138,979 AF × 100 |
+| `note` | string or null | *(added)* short visitor note for the lake, or `null`. Currently set only for `canyon` while SRP has it lowered for dam maintenance (shown on the homepage card and the Canyon guide too). Notes expire automatically (see `LAKE_NOTES` in `scripts/refresh.py`) |
+| `note_source_url` | string or null | *(added)* public page that backs `note`; `null` when `note` is `null` |
+
+## Notes
+`note` / `note_source_url` are driven by `LAKE_NOTES` in `scripts/refresh.py`, so every refresh re-applies them (they are
+never overwritten by the daily run). Canyon: SRP Canyon Lake Drawdown Project,
+<https://www.srpnet.com/grid-water-management/water-management/lakes/canyon-lake-drawdown-project>. The note is dropped
+automatically after 2027-02-28 (Tonto NF closure order end date) or once Canyon reaches 90% full. Because the Canyon level is
+a deliberate drawdown, `percent_full` / `below_full_ft` are real readings, not a data error.
