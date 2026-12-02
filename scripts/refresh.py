@@ -4,7 +4,7 @@
 Run from the repo root:  python3 scripts/refresh.py
 Fetches CAP (Lake Pleasant), SRP/DWR daily report, USACE (Alamo), NWS (Phoenix +
 per-lake gridpoints), KPHX METAR, USNO moon/sun and Open-Meteo pressure; patches
-index.html, lake/az/*/index.html, lake/az/*/map.svg and lakes.json in place.
+index.html, lake/az/*/index.html, lake/az/*/map.svg, lakes.json and sitemap.xml lastmod in place.
 
 HARD RULES (same as the skill):
   * Never fabricate. If a lake's source fails, that lake keeps its last good values
@@ -1044,6 +1044,56 @@ def ensure_all_pageviews_beacons():
             path.write_text(g2, encoding="utf-8")
             log(f"pageviews beacon: updated {path.relative_to(ROOT)}")
 
+
+SITEMAP_URLS = [
+    ("https://b4u.fish/", "1.0"),
+    ("https://b4u.fish/lake/az/", "0.8"),
+    ("https://b4u.fish/lake/az/lake-pleasant/", "0.8"),
+    ("https://b4u.fish/lake/az/roosevelt/", "0.8"),
+    ("https://b4u.fish/lake/az/apache/", "0.8"),
+    ("https://b4u.fish/lake/az/canyon/", "0.8"),
+    ("https://b4u.fish/lake/az/saguaro/", "0.8"),
+    ("https://b4u.fish/lake/az/bartlett/", "0.8"),
+    ("https://b4u.fish/lake/az/alamo/", "0.8"),
+]
+
+
+def write_sitemap():
+    lastmod = NOW.isoformat(timespec="seconds")
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for loc, pri in SITEMAP_URLS:
+        parts.append(
+            f"<url><loc>{loc}</loc><lastmod>{lastmod}</lastmod>"
+            f"<changefreq>daily</changefreq><priority>{pri}</priority></url>"
+        )
+    parts.append("</urlset>")
+    (ROOT / "sitemap.xml").write_text("\n".join(parts) + "\n", encoding="utf-8")
+
+
+def _stamp_date_modified(html, iso):
+    if not re.search(r'"dateModified"\s*:\s*"', html):
+        return html
+    return re.sub(r'"dateModified"\s*:\s*"[^"]*"', f'"dateModified":"{iso}"', html)
+
+
+def update_seo_freshness():
+    """Refresh sitemap lastmod and JSON-LD dateModified. Does not change visible markup or beacons."""
+    iso = NOW.isoformat(timespec="seconds")
+    write_sitemap()
+    pages = [ROOT / "index.html", ROOT / "lake" / "az" / "index.html"]
+    pages += sorted((ROOT / "lake" / "az").glob("*/index.html"))
+    for path in pages:
+        if not path.is_file():
+            continue
+        g = path.read_text(encoding="utf-8")
+        g2 = _stamp_date_modified(g, iso)
+        if g2 != g:
+            path.write_text(g2, encoding="utf-8")
+
+
 def integrity(h):
     checks = [
         (h.count("<!DOCTYPE") == 1, "one DOCTYPE"), (h.count("</html>") == 1, "one </html>"),
@@ -1275,6 +1325,7 @@ def main():
 
     idx.write_text(h, encoding="utf-8")
     ensure_all_pageviews_beacons()
+    update_seo_freshness()
     (ROOT / "lakes.json").write_bytes(raw)
     msg = f'daily refresh {NOW.strftime("%Y-%m-%d %H:%M")} MST'
     (ROOT / ".refresh_commit_msg").write_text(msg + "\n")
