@@ -1,0 +1,863 @@
+#!/usr/bin/env python3
+"""b4u.fish deterministic refresh (port of the Cowork `lake-report-v2` skill).
+
+Run from the repo root:  python3 scripts/refresh.py
+Fetches CAP (Lake Pleasant), SRP/DWR daily report, USACE (Alamo), NWS (Phoenix +
+per-lake gridpoints), KPHX METAR, USNO moon/sun and Open-Meteo pressure; patches
+index.html, lake/az/*/index.html, lake/az/*/map.svg and lakes.json in place.
+
+HARD RULES (same as the skill):
+  * Never fabricate. If a lake's source fails, that lake keeps its last good values
+    and is flagged stale in lakes.json. If the core weather feeds fail, or every lake
+    source fails, or any integrity check fails, exit non-zero and write nothing.
+  * Never touch layout/markup beyond the value spans the skill names.
+Writes the commit message to .refresh_commit_msg (repo root, gitignored by the
+workflow) and prints a summary.
+"""
+from __future__ import annotations
+
+import json, math, os, re, subprocess, sys, time, tempfile, shutil
+import urllib.request, urllib.error
+from datetime import datetime, timedelta, timezone, date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import emit_lakes_json as emitter  # noqa: E402
+
+MST = timezone(timedelta(hours=-7))  # Phoenix: no DST
+UA = "b4u.fish-refresh (github.com/tjone7306/fishing-dashboard; tjones7306@yahoo.com)"
+NOW = datetime.now(MST)
+TODAY = NOW.date()
+
+FULL_POOL = {"pleasant": 1702.0, "roosevelt": 2151.0, "apache": 1914.0, "canyon": 1660.0,
+             "saguaro": 1529.0, "bartlett": 1798.0, "alamo": 1125.0}
+# Alamo: USACE SPL "Target Elevation" 1,125.0 ft NGVD29 = 138,979 AF gross (pertinent data,
+# Mar 2022). Top of conservation is 1,160.4 ft (321,716 AF). Above target is reported as +ft.
+ALAMO_TARGET_AF = 138979
+SRP_ROWS = {"roosevelt": "Roosevelt Lake", "apache": "Apache Lake", "canyon": "Canyon Lake",
+            "saguaro": "Saguaro Lake", "horseshoe": "Horseshoe Lake", "bartlett": "Bartlett Lake"}
+GUIDE = {"pleasant": "lake-pleasant", "roosevelt": "roosevelt", "apache": "apache", "canyon": "canyon",
+         "saguaro": "saguaro", "bartlett": "bartlett", "alamo": "alamo"}
+LAKES7 = ["pleasant", "roosevelt", "apache", "canyon", "saguaro", "bartlett", "alamo"]
+MINUS = "\u2212"
+LOG: list[str] = []
+
+
+def log(msg):
+    LOG.append(msg)
+    print(msg, flush=True)
+
+
+class Abort(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- fetch
+def fetch(url, accept=None, tries=4, timeout=30):
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, **({"Accept": accept} if accept else {})})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(min(60, 5 * (2 ** i)))
+    raise RuntimeError(f"fetch failed after {tries} tries: {url} ({last})")
+
+
+def fetch_json(url, **kw):
+    return json.loads(fetch(url, **kw))
+
+
+# ---------------------------------------------------------------- helpers
+def f2(x):
+    return f"{x:,.2f}"
+
+
+def fint(x):
+    return f"{int(round(x)):,}"
+
+
+def tier(p):
+    return "good" if p >= 70 else ("warn" if p >= 50 else "bad")
+
+
+def pill(p):
+    return ("good", "Near full") if p >= 85 else (("warn", "Below avg") if p >= 50 else ("bad", "Low"))
+
+
+def below_txt(below, nd=2):
+    # below > 0 -> "−12.34" ; below < 0 (above full) -> "+4.42"
+    return (MINUS if below >= 0 else "+") + f"{abs(below):.{nd}f}"
+
+
+def hm12(dt):
+    return dt.strftime("%I:%M %p").lstrip("0")
+
+
+def age_class(days):
+    return "fresh" if days <= 0 else ("ok" if days == 1 else ("warn" if days == 2 else "bad"))
+
+
+def sub1(pattern, repl, s, what, flags=re.S):
+    new, n = re.subn(pattern, repl, s, count=1, flags=flags)
+    if n != 1:
+        raise Abort(f"patch target not found: {what}")
+    return new
+
+
+def num(s):
+    s = s.strip().replace(",", "")
+    if s.lower() in ("n/r", "na", "", "-"):
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+# ---------------------------------------------------------------- sources
+def get_cap():
+    d = fetch_json("https://azr-prod-rsg-dmz-app-waterqualityweb.azurewebsites.net/api/opslakepleasant")
+    rt = datetime.fromisoformat(d["RecordTime"]).replace(tzinfo=MST)
+    elev = float(d["LP_Elev"])
+    v = dict(elev=elev, pct=round(float(d["LP_PercentFull"])), stor=float(d["LP_Volume"]),
+             below=FULL_POOL["pleasant"] - elev, cfs_in=round(float(d["PP_Flow"])),
+             cfs_out=round(float(d["RiverOutletFlow"])), acres=round(float(d["LP_SurfaceArea"])), asof=rt)
+    if not (1500 < elev < 1710 and 0 <= v["pct"] <= 100):
+        raise RuntimeError(f"CAP values out of range: {d}")
+    return v
+
+
+def strip_tags(s):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "|", s))
+
+
+def get_srp():
+    html = fetch("https://streamflow.watershedconnection.com/dwr")
+    m = re.search(r"var reportDate\s*=\s*'(\d{2}) (\d{2}), (\d{4})'", html)
+    if not m:
+        raise RuntimeError("SRP reportDate not found")
+    rdate = date(int(m.group(3)), int(m.group(1)), int(m.group(2)))
+    tables = re.findall(r"<table[\s\S]*?</table>", html, re.I)
+    if len(tables) < 2:
+        raise RuntimeError("SRP tables not found")
+    lakes = {}
+    for row in re.findall(r"<tr[^>]*>([\s\S]*?)</tr>", tables[0]):
+        cells = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<t[dh][^>]*>([\s\S]*?)</t[dh]>", row)]
+        if not cells:
+            continue
+        label = cells[0]
+        for key, name in SRP_ROWS.items():
+            if label.startswith(name) and len(cells) >= 7:
+                pct, elev, stor, rem_el = num(cells[1]), num(cells[2]), num(cells[3]), num(cells[4])
+                chg = num(cells[6])
+                if None in (pct, elev, stor):
+                    raise RuntimeError(f"SRP row incomplete: {cells}")
+                lakes[key] = dict(pct=int(pct), elev=elev, stor=stor,
+                                  below=(rem_el if rem_el is not None else (FULL_POOL.get(key, elev) - elev)),
+                                  chg=chg)
+        if label.startswith("Total Reservoir System"):
+            lakes["_total"] = dict(pct=num(cells[1]), stor=num(cells[3]) if num(cells[3]) else num(cells[2]),
+                                   raw=cells)
+        if label.startswith("Total system year ago"):
+            lakes["_yearago"] = dict(pct=num(cells[1]))
+    missing = [k for k in SRP_ROWS if k not in lakes]
+    if missing:
+        raise RuntimeError(f"SRP rows missing: {missing}")
+    # flows table: rows "name | today | normal | yesterday avg | %"
+    flows = {}
+    for row in re.findall(r"<tr[^>]*>([\s\S]*?)</tr>", tables[1]):
+        cells = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<t[dh][^>]*>([\s\S]*?)</t[dh]>", row)]
+        cells = [c for c in cells if c != ""]
+        if len(cells) >= 2:
+            flows[cells[0]] = dict(today=num(cells[1]), yday=num(cells[3]) if len(cells) > 3 else None)
+    # total storage: parse the "Total Reservoir System" row robustly from text
+    txt = strip_tags(tables[0])
+    mt = re.search(r"Total Reservoir System \|[ |]*(\d+)\|[ |]*([\d,]+) \|[ |]*([\d,]+) \|[ |]*(-?[\d,]+)", txt)
+    total = None
+    if mt:
+        total = dict(pct=int(mt.group(1)), stor=float(mt.group(2).replace(",", "")),
+                     chg=float(mt.group(4).replace(",", "")))
+    my = re.search(r"Total system year ago \|[ |]*(\d+)", txt)
+    return dict(date=rdate, lakes=lakes, flows=flows, total=total,
+                yearago=int(my.group(1)) if my else None)
+
+
+def flow(srp, prefix, field="today"):
+    for k, v in srp["flows"].items():
+        if k.startswith(prefix):
+            return v.get(field)
+    return None
+
+
+def get_usace():
+    end = datetime.now(timezone.utc)
+    beg = end - timedelta(days=7)
+    z = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    base = "https://water.usace.army.mil/cda/reporting/providers/SPL/timeseries?name={}&begin={}&end={}"
+    def last(name):
+        d = fetch_json(base.format(name, z(beg), z(end)))
+        vals = [v for v in d.get("values", []) if v and v[1] is not None]
+        if not vals:
+            raise RuntimeError(f"USACE {name}: no values")
+        return vals[-1]
+    e = last("Alamo.Elev.Inst.1Hour.0.GOES-rev")
+    s = last("Alamo.Stor.Inst.1Hour.0.GOES-rev")
+    elev, stor = float(e[1]), float(s[1])
+    ts = datetime.fromisoformat(e[0].replace("Z", "+00:00")).astimezone(MST)
+    pct_raw = stor / ALAMO_TARGET_AF * 100
+    if not (1000 < elev < 1270):
+        raise RuntimeError("USACE elev out of range")
+    return dict(elev=elev, stor=stor, pct=max(0, min(100, round(pct_raw))), pct_raw=round(pct_raw),
+                below=FULL_POOL["alamo"] - elev, asof=ts)
+
+
+def nws_local(office, gx, gy):
+    d = fetch_json(f"https://api.weather.gov/gridpoints/{office}/{gx},{gy}/forecast", accept="application/geo+json")
+    per = d["properties"]["periods"][:3]
+    hi = next((p["temperature"] for p in per if p.get("isDaytime")), None)
+    lo = next((p["temperature"] for p in per if not p.get("isDaytime")), None)
+    if hi is None or lo is None:
+        raise RuntimeError("no hi/lo")
+    return f"{hi}° / {lo}°"
+
+
+# ---------------------------------------------------------------- weather / solunar
+DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+
+
+def deg2dir(d):
+    return DIRS[int((d % 360) / 22.5 + 0.5) % 16]
+
+
+def parse_metar(raw):
+    obs = []
+    for line in raw.splitlines():
+        m = re.search(r"KPHX (\d{2})(\d{2})(\d{2})Z", line)
+        if not m:
+            continue
+        dd, hh, mm = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        now = datetime.now(timezone.utc)
+        t = now.replace(day=1, hour=hh, minute=mm, second=0, microsecond=0)
+        # resolve day within the last 2 days
+        for back in range(0, 3):
+            cand = (now - timedelta(days=back))
+            if cand.day == dd:
+                t = cand.replace(hour=hh, minute=mm, second=0, microsecond=0)
+                break
+        o = {"t": t.astimezone(MST)}
+        a = re.search(r" A(\d{4})", line)
+        if a:
+            o["alt"] = int(a.group(1)) / 100
+        tt = re.search(r" (M?\d{2})/(M?\d{2}) ", line)
+        if tt:
+            c = int(tt.group(1).replace("M", "-"))
+            o["temp"] = round(c * 9 / 5 + 32)
+        w = re.search(r" (\d{3}|VRB)(\d{2,3})(G\d{2,3})?KT", line)
+        if w:
+            o["wind_mph"] = round(int(w.group(2)) * 1.15078)
+            o["wind_dir"] = deg2dir(int(w.group(1))) if w.group(1) != "VRB" else "VRB"
+        obs.append(o)
+    obs.sort(key=lambda o: o["t"])
+    return obs
+
+
+def baro(obs):
+    alts = [o for o in obs if "alt" in o]
+    if not alts:
+        raise RuntimeError("no METAR altimeter")
+    now = alts[-1]
+    def near(hours):
+        target = now["t"] - timedelta(hours=hours)
+        return min(alts, key=lambda o: abs((o["t"] - target).total_seconds()))
+    t6 = round(now["alt"] - near(6)["alt"], 2)
+    t24 = round(now["alt"] - near(24)["alt"], 2)
+    return dict(now_inhg=now["alt"], trend_6h_inhg=t6, trend_24h_inhg=t24, trend_label=trend_label(t6))
+
+
+def trend_label(t):
+    if t <= -0.05:
+        return "falling-fast"
+    if t < -0.01:
+        return "falling"
+    if t <= 0.01:
+        return "stable"
+    if t <= 0.05:
+        return "rising"
+    return "rising-fast"
+
+
+def usno(day):
+    d = fetch_json(f"https://aa.usno.navy.mil/api/rstt/oneday?date={day.isoformat()}&coords=33.45,-112.07&tz=-7")
+    p = d["properties"]["data"]
+    sun = {x["phen"]: x["time"] for x in p.get("sundata", [])}
+    moon = {x["phen"]: x["time"] for x in p.get("moondata", [])}
+    illum = p.get("fracillum") or "0%"
+    return dict(sunrise=sun.get("Rise"), sunset=sun.get("Set"), moonrise=moon.get("Rise"),
+                moonset=moon.get("Set"), upper=moon.get("Upper Transit"), phase=p.get("curphase"),
+                illum=int(str(illum).rstrip("%")))
+
+
+def tmin(s):
+    if not s:
+        return None
+    h, m = s.split(":")
+    return int(h) * 60 + int(m)
+
+
+def mfmt(mins):
+    mins %= 1440
+    return f"{mins // 60:02d}:{mins % 60:02d}"
+
+
+def ampm(mins):
+    mins %= 1440
+    return hm12(datetime(2000, 1, 1, mins // 60, mins % 60))
+
+
+SYNODIC = 29.530588853
+NEW_REF = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)
+
+
+def moon_age(day):
+    t = datetime(day.year, day.month, day.day, 12, tzinfo=MST)
+    return ((t - NEW_REF).total_seconds() / 86400) % SYNODIC
+
+
+def phase_pts(day):
+    a = moon_age(day)
+    d_new = min(a, SYNODIC - a)
+    d_full = abs(a - SYNODIC / 2)
+    d_q = min(abs(a - SYNODIC / 4), abs(a - 3 * SYNODIC / 4))
+    if min(d_new, d_full) <= 2:
+        return 10
+    if min(d_new, d_full) <= 4:
+        return 8
+    if d_q <= 2:
+        return 4
+    return 6
+
+
+def windows(u):
+    out = []
+    if u["moon_upper"] is not None:
+        out.append(("major", u["moon_upper"] - 60, u["moon_upper"] + 60, "overhead"))
+    if u["moon_lower"] is not None:
+        out.append(("major", u["moon_lower"] - 60, u["moon_lower"] + 60, "underfoot"))
+    if u["moonrise"] is not None:
+        out.append(("minor", u["moonrise"] - 60, u["moonrise"] + 60, "moonrise"))
+    if u["moonset"] is not None:
+        out.append(("minor", u["moonset"] - 60, u["moonset"] + 60, "moonset"))
+    return out
+
+
+def fishable(m):
+    return m is not None and 300 <= (m % 1440) <= 1320
+
+
+def near_dawn_dusk(lo, hi, sr, ss):
+    for x in (sr, ss):
+        if x is not None and lo <= x + 90 and hi >= x - 90:
+            return True
+    return False
+
+
+def score_day(day):
+    """Skill Step 3c, implemented deterministically."""
+    # Pressure (25)
+    t6 = day["_t6"]
+    if t6 <= -0.05:
+        p = 18
+    elif t6 < -0.01:
+        p = 15
+    elif t6 <= 0.01:
+        p = 9
+    elif t6 <= 0.05:
+        p = 5
+    else:
+        p = 0
+    p += {"pre-front": 7, "stable": 3, "post-front": -5}.get(day["front_phase"], 0)
+    p = max(0, min(25, p))
+    # Moon & solunar (20)
+    sr, ss = tmin(day["sunrise"]), tmin(day["sunset"])
+    up, lo = tmin(day["moon_upper"]), tmin(day["moon_lower"])
+    f_up, f_lo = fishable(up), fishable(lo)
+    dd = any(near_dawn_dusk(x - 60, x + 60, sr, ss) for x in (up, lo) if x is not None and fishable(x))
+    if f_up and f_lo and dd:
+        tp = 10
+    elif f_up or f_lo:
+        tp = 6
+    else:
+        tp = 2
+    mo = min(20, phase_pts(day["_date"]) + tp)
+    # Wind (15)
+    wd, ws = day["wind_dir"], day["wind_mph"]
+    dirp = 6 if wd in ("WSW", "SW", "SSW", "W", "S") else 4 if wd in ("SE", "NW", "SSE", "WNW", "NNW") else 2 if wd in ("N", "NNE") else -1 if wd in ("NE", "E", "ESE", "ENE") else 2
+    spd = 9 if 6 <= ws <= 15 else 6 if (4 <= ws <= 5 or 16 <= ws <= 20) else 3 if ws <= 3 else 0
+    wi = max(0, min(15, dirp + spd))
+    # Cloud (15)
+    c = day["cloud_pct_avg"]
+    cl = 9 if c >= 60 else 7 if c >= 30 else 5 if c >= 10 else 3
+    wins = windows({"moon_upper": up, "moon_lower": lo, "moonrise": tmin(day["moonrise"]), "moonset": tmin(day["moonset"])})
+    if any(near_dawn_dusk(a, b, sr, ss) for _, a, b, _ in wins):
+        cl += 5
+    cl = min(15, cl)
+    # Water temp (15)
+    w = (day["high_f"] + day["low_f"]) / 2 - 8
+    wt = 12 if 65 <= w <= 78 else 9 if (55 <= w < 65 or 78 < w <= 85) else 5 if (45 <= w < 55 or 85 < w <= 90) else 2
+    m = day["_date"].month
+    wt += 3 if m in (3, 4, 5, 9, 10, 11) else -1
+    wt = max(0, min(15, wt))
+    # Stability (10)
+    t24 = abs(day["_t24"])
+    st = 7 if t24 < 0.03 else 5 if t24 < 0.08 else 2
+    score = max(0, min(100, p + mo + wi + cl + wt + st))
+    tr = "peak" if score >= 85 else "good" if score >= 70 else "fair" if score >= 55 else "tough" if score >= 35 else "skip"
+    verdict = {"peak": "Drop everything", "good": "Solid bite", "fair": "Workable", "tough": "Tough day", "skip": "Save the gas"}[tr]
+    # best window: fishable windows, prefer major, prefer dawn/dusk overlap, then earliest
+    cand = [(k, a, b, lbl) for k, a, b, lbl in wins if fishable((a + b) // 2)]
+    cand.sort(key=lambda x: (x[0] != "major", not near_dawn_dusk(x[1], x[2], sr, ss), x[1] % 1440))
+    best = f"{ampm(cand[0][1])} – {ampm(cand[0][2])}" if cand else None
+    bits = [f"{day['press_label'].replace('-', ' ').capitalize()} pressure ({day['press_context']})"]
+    if cand:
+        bits.append(f"{(day['moon_phase'] or 'moon').lower()} {cand[0][3]} window" + (" near dawn/dusk" if near_dawn_dusk(cand[0][1], cand[0][2], sr, ss) else ""))
+    if day["high_f"] >= 100:
+        bits.append(f"hot ({day['high_f']}°)")
+    elif day["high_f"] <= 55:
+        bits.append(f"cold ({day['high_f']}°)")
+    return dict(score=score, tier=tr, verdict=verdict, best_window=best, reason="; ".join(bits[:1]) + (" + ".join([""] + bits[1:]) if len(bits) > 1 else ""))
+
+
+def build_bs(old_bs):
+    fc = fetch_json("https://api.weather.gov/gridpoints/PSR/165,59/forecast", accept="application/geo+json")["properties"]["periods"]
+    hr = fetch_json("https://api.weather.gov/gridpoints/PSR/165,59/forecast/hourly", accept="application/geo+json")["properties"]["periods"]
+    grid = fetch_json("https://api.weather.gov/gridpoints/PSR/165,59", accept="application/geo+json")["properties"]
+    obs = parse_metar(fetch("https://aviationweather.gov/api/data/metar?ids=KPHX&format=raw&hours=30"))
+    bn = baro(obs)
+    # sky cover per local hour
+    sky = {}
+    for v in grid["skyCover"]["values"]:
+        start, dur = v["validTime"].split("/")
+        t0 = datetime.fromisoformat(start).astimezone(MST)
+        hrs = int(re.search(r"(\d+)H", dur).group(1)) if "H" in dur else 1
+        days = int(re.search(r"P(\d+)D", dur).group(1)) if "D" in dur.split("T")[0] else 0
+        for k in range(days * 24 + hrs):
+            tt = t0 + timedelta(hours=k)
+            sky[(tt.date(), tt.hour)] = v["value"]
+    # Open-Meteo pressure (optional) for forecast-day trends
+    om = None
+    try:
+        om = fetch_json("https://api.open-meteo.com/v1/forecast?latitude=33.45&longitude=-112.07&hourly=pressure_msl&timezone=America%2FPhoenix&forecast_days=8&past_days=1")
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN Open-Meteo pressure unavailable: {e}")
+    press = {}
+    if om:
+        for t, p in zip(om["hourly"]["time"], om["hourly"]["pressure_msl"]):
+            if p is not None:
+                press[datetime.fromisoformat(t)] = p * 0.0295300
+    # today hourly 6..23
+    hourly_fc = {}
+    for p in hr:
+        t = datetime.fromisoformat(p["startTime"]).astimezone(MST)
+        ws = re.findall(r"\d+", p.get("windSpeed") or "0")
+        hourly_fc[(t.date(), t.hour)] = dict(temp=p["temperature"], wind_mph=int(ws[-1]) if ws else 0, wind_dir=p.get("windDirection") or "")
+    today_hourly = []
+    for h in range(6, 24):
+        o = None
+        if h < NOW.hour or (h == NOW.hour and NOW.minute >= 50):
+            same = [x for x in obs if x["t"].date() == TODAY and x["t"].hour == h and "temp" in x]
+            if same:
+                o = same[-1]
+        if o is not None:
+            e = dict(h=h, temp=o["temp"], wind_mph=o.get("wind_mph", 0), wind_dir=o.get("wind_dir", ""))
+        elif (TODAY, h) in hourly_fc:
+            f = hourly_fc[(TODAY, h)]
+            e = dict(h=h, temp=f["temp"], wind_mph=f["wind_mph"], wind_dir=f["wind_dir"])
+        else:
+            # earlier than any obs and not forecast: nearest observed hour today
+            near = [x for x in obs if x["t"].date() == TODAY and "temp" in x]
+            if not near:
+                raise RuntimeError(f"no hourly data for h={h}")
+            o = min(near, key=lambda x: abs(x["t"].hour - h))
+            e = dict(h=h, temp=o["temp"], wind_mph=o.get("wind_mph", 0), wind_dir=o.get("wind_dir", ""))
+        e["cloud_pct"] = sky.get((TODAY, h), 0)
+        today_hourly.append(e)
+    # daily
+    by_day = []
+    usn = {}
+    for k in range(-1, 8):
+        dd = TODAY + timedelta(days=k)
+        try:
+            usn[dd] = usno(dd)
+        except Exception as ex:  # noqa: BLE001
+            if 0 <= k <= 6:
+                raise
+            log(f"WARN USNO {dd}: {ex}")
+    for k in range(7):
+        dd = TODAY + timedelta(days=k)
+        day_p = next((p for p in fc if p["isDaytime"] and datetime.fromisoformat(p["startTime"]).date() == dd), None)
+        night_p = next((p for p in fc if not p["isDaytime"] and datetime.fromisoformat(p["startTime"]).date() == dd), None)
+        temps = [v["temp"] for (d0, h), v in hourly_fc.items() if d0 == dd]
+        if dd == TODAY:
+            temps += [x["temp"] for x in obs if x["t"].date() == TODAY and "temp" in x]
+        hi = day_p["temperature"] if day_p else (max(temps) if temps else None)
+        lo = night_p["temperature"] if night_p else (min(temps) if temps else None)
+        if hi is None or lo is None:
+            raise RuntimeError(f"no hi/lo for {dd}")
+        src = day_p or night_p
+        ws = re.findall(r"\d+", (src or {}).get("windSpeed") or "0")
+        wmph = round(sum(map(int, ws)) / len(ws)) if ws else 0
+        clouds = [sky[(dd, h)] for h in range(6, 19) if (dd, h) in sky]
+        u = usn[dd]
+        up = tmin(u["upper"])
+        if up is None:  # transit crosses day boundary: derive from neighbours
+            nb = usn.get(dd - timedelta(days=1)) or usn.get(dd + timedelta(days=1))
+            up = (tmin(nb["upper"]) + (50 if nb is usn.get(dd - timedelta(days=1)) else -50)) if nb and nb["upper"] else None
+        lower = (up + 745) % 1440 if up is not None else None
+        # pressure trend
+        if dd == TODAY:
+            t6, t24 = bn["trend_6h_inhg"], bn["trend_24h_inhg"]
+        else:
+            def pat(hh, d0=dd):
+                return press.get(datetime(d0.year, d0.month, d0.day, hh))
+            a, b, c = pat(6), pat(12), (press.get(datetime((dd - timedelta(days=1)).year, (dd - timedelta(days=1)).month, (dd - timedelta(days=1)).day, 12)))
+            t6 = round(b - a, 2) if a and b else 0.0
+            t24 = round(b - c, 2) if b and c else 0.0
+            t6 = round(t24 / 4, 3)  # 6h-equivalent rate of the day-over-day change (avoids diurnal swing)
+        front = "pre-front" if t24 <= -0.08 else "post-front" if t24 >= 0.08 else "stable"
+        ctx = {"pre-front": "falling ahead of a front", "post-front": "rising behind a front", "stable": "no front"}[front]
+        row = dict(date=dd.isoformat(), label=dd.strftime("%a"), is_today=(k == 0), high_f=hi, low_f=lo,
+                   wind_dir=(src or {}).get("windDirection") or "", wind_mph=wmph,
+                   cloud_pct_avg=round(sum(clouds) / len(clouds)) if clouds else 0,
+                   narrative=(day_p or night_p or {}).get("shortForecast", ""),
+                   moon_phase=u["phase"], moon_illum_pct=u["illum"],
+                   moon_upper=mfmt(up) if up is not None else None, moon_lower=mfmt(lower) if lower is not None else None,
+                   moonrise=u["moonrise"], moonset=u["moonset"], sunrise=u["sunrise"], sunset=u["sunset"],
+                   press_label=trend_label(t6), press_context=ctx, front_phase=front)
+        row.update(score_day({**row, "_t6": t6, "_t24": t24, "_date": dd}))
+        by_day.append(row)
+    return dict(generated=NOW.isoformat(timespec="seconds"), version=2, today_date=TODAY.isoformat(),
+                baro_now=bn, today_hourly=today_hourly, by_day=by_day)
+
+
+# ---------------------------------------------------------------- patching
+def card_span(h, key):
+    m = re.search(rf'<details class="card lake-card compact" data-lake="{key}".*?</details>', h, re.S)
+    if not m:
+        raise Abort(f"card {key} missing")
+    return m.start(), m.end()
+
+
+def patch_card(h, key, v, asof_text, asof_cls, wx):
+    a, b = card_span(h, key)
+    c = h[a:b]
+    if v is not None:
+        pc, pt = pill(v["pct"])
+        c = sub1(r'<span class="pill [a-z]+">[^<]*</span>', f'<span class="pill {pc}">{pt}</span>', c, f"{key} pill")
+        c = sub1(r'<span class="lk-pct [a-z]+">[^<]*</span>', f'<span class="lk-pct {tier(v["pct"])}">{v["pct"]}%</span>', c, f"{key} pct")
+        nd = 1 if key == "alamo" else 2
+        c = sub1(r'<span class="lk-elev"><b>[^<]*</b> ft · [^<]*</span>',
+                 f'<span class="lk-elev"><b>{f2(v["elev"])}</b> ft · {below_txt(v["below"], nd)}</span>', c, f"{key} elev")
+        c = sub1(r'<div class="bar"><i class="[a-z]+" style="width:\d+%"></i></div>',
+                 f'<div class="bar"><i class="{tier(v["pct"])}" style="width:{v["pct"]}%"></i></div>', c, f"{key} bar")
+        c = sub1(r'(<span class="k">Storage</span><span class="v">)[^<]*(</span>)', rf'\g<1>{fint(v["stor"])} AF\g<2>', c, f"{key} storage")
+        for side in ("in", "out"):
+            val = v.get(f"cfs_{side}")
+            rep = f'<span data-snap-cfs-{side}>{fint(val)}</span>' if isinstance(val, (int, float)) else f'<span data-snap-cfs-{side} class="sf-na">{val or "NA"}</span>'
+            c = sub1(rf'<span data-snap-cfs-{side}[^>]*>[^<]*</span>', rep, c, f"{key} cfs-{side}")
+        if 'data-surface="' in c:
+            c = sub1(r'data-surface="[^"]*"', f'data-surface="{f2(v["elev"])}"', c, f"{key} surface")
+        if key == "pleasant":
+            c = sub1(r'(<span class="k">Pumped in</span><span class="v">)[^<]*( cfs · from CAP canal</span>)',
+                     rf'\g<1>{fint(v["cfs_in"])}\g<2>', c, "pleasant pumped")
+    if asof_text:
+        c = sub1(r'<span class="lk-asof [a-z]+" (data-asof-source="[a-z]+")>[^<]*</span>',
+                 rf'<span class="lk-asof {asof_cls}" \g<1>>{asof_text}</span>', c, f"{key} asof")
+    if wx:
+        c = sub1(r'(<span class="v" data-wx-local>)[^<]*(</span>)', rf'\g<1>{wx}\g<2>', c, f"{key} wx")
+    return h[:a] + c + h[b:]
+
+
+def patch_ws(h, srp, cap):
+    for key, v in [(k, srp["lakes"][k]) for k in ("roosevelt", "apache", "canyon", "saguaro", "horseshoe", "bartlett")] + ([("pleasant", cap)] if cap else []):
+        pat = rf'(<g class="ws-lake" data-ws-lake="{key}"[^>]*></g>\s*<text class="reservoir-label"[^>]*>[^<]*</text>\s*<text class="reservoir-pct"[^>]*>)[^<]*(</text>\s*<text class="reservoir-sub"[^>]*>)[^<]*(</text>)'
+        h = sub1(pat, rf'\g<1>{v["pct"]}%\g<2>{round(v["stor"] / 1000):,}K AF · {round(v["elev"]):,} ft\g<3>', h, f"ws {key}")
+    def fl(name, val):
+        nonlocal h
+        txt = f"↓ {fint(val)} cfs" if isinstance(val, (int, float)) else f"↓ {val}"
+        h = sub1(rf'(<text class="flow-label-(?:in|out)" data-flow="{name}"[^>]*>)[^<]*(</text>)', rf'\g<1>{txt}\g<2>', h, f"flow {name}")
+    return h, fl
+
+
+def patch_summary(h, srp, prev_html):
+    t = srp["total"]
+    if not t:
+        log("WARN SRP totals not parsed; ws-summary unchanged")
+        return h
+    s = h.find('<div class="ws-summary">')
+    e = h.find("</div>\n  </div>", s)
+    blk = h[s:e]
+    stor_m = t["stor"] / 1e6
+    chg = t["chg"]
+    blk = sub1(r'(<div class="k">System storage</div>\s*<div class="v">)[\d.]+M', rf'\g<1>{stor_m:.2f}M', blk, "sys storage")
+    blk = sub1(r'<div class="delta[^"]*">[^<]*AF vs yesterday</div>',
+               f'<div class="delta {"up" if chg >= 0 else "down"}">{"+" if chg >= 0 else MINUS}{fint(abs(chg))} AF vs yesterday</div>', blk, "sys storage delta")
+    ya = srp["yearago"]
+    col = "var(--good)" if t["pct"] >= 70 else ("var(--warn)" if t["pct"] >= 50 else "var(--bad)")
+    dtxt = (f'vs year ago {"+" if t["pct"] - ya >= 0 else MINUS}{abs(t["pct"] - ya)}%' if ya is not None else "vs year ago NA")
+    blk = sub1(r'(<div class="k">System fill</div><div class="v" style="color:)[^"]*(">)\d+%(</div><div class="delta">)[^<]*(</div>)',
+               rf'\g<1>{col}\g<2>{t["pct"]}%\g<3>{dtxt}\g<4>', blk, "sys fill")
+    inflow = flow(srp, "Total inflow"); inflow_y = flow(srp, "Total inflow", "yday")
+    if inflow is None:  # Verde gauge n/r: sum what is reported, honestly labeled via delta
+        parts = [flow(srp, "Salt River at Roosevelt"), flow(srp, "Tonto Creek"), flow(srp, "Verde River at Tangle")]
+        inflow = None if any(p is None for p in parts) else sum(parts)
+    out = flow(srp, "Total outflow"); out_y = flow(srp, "Total outflow", "yday")
+    def stat(blk, label, val, yv, unit="cfs"):
+        vtxt = fint(val) if val is not None else "NA"
+        blk = sub1(rf'(<div class="k">{label}</div>\s*<div class="v"[^>]*>)[^<]*(<span)', rf'\g<1>{vtxt} \g<2>', blk, label)
+        if val is not None and yv is not None:
+            d = val - yv
+            dl = f'<div class="delta {"up" if d >= 0 else "down"}">{"+" if d >= 0 else MINUS}{fint(abs(d))} cfs vs yesterday</div>'
+        else:
+            dl = '<div class="delta">NA vs yesterday</div>'
+        blk = sub1(rf'(<div class="k">{label}</div>\s*<div class="v"[^>]*>.*?</div>\s*)<div class="delta[^"]*">[^<]*</div>', rf'\g<1>{dl}', blk, label + " delta")
+        return blk
+    blk = stat(blk, "Total inflow", inflow, inflow_y)
+    blk = stat(blk, "Total release", out, out_y)
+    return h[:s] + blk + h[e:]
+
+
+def patch_guide(key, vals_txt):
+    p = ROOT / "lake" / "az" / GUIDE[key] / "index.html"
+    g = p.read_text(encoding="utf-8")
+    for k, txt in vals_txt.items():
+        if txt is None:
+            continue
+        g = sub1(rf'(<span class="v" data-live="{k}">)[^<]*(</span>)', lambda m: m.group(1) + txt + m.group(2), g, f"guide {key} {k}")
+    p.write_text(g, encoding="utf-8")
+
+
+def integrity(h):
+    checks = [
+        (h.count("<!DOCTYPE") == 1, "one DOCTYPE"), (h.count("</html>") == 1, "one </html>"),
+        (100_000 <= len(h.encode()) <= 260_000, "size"), ('id="bs-data"' in h, "bs-data"),
+        ("function gaugeSvg" in h, "gaugeSvg"), ("function decorateOutlookTiles" in h, "decorateOutlookTiles"),
+        (h.count("hourlyGraphV11") == 1, "hourlyGraphV11"), ('id="tournaments-data"' in h and 'class="lk-tourney"' in h or "lk-tourney" in h, "tournaments"),
+        (h.count('id="lake-links"') == 1, "lake-links"), (h.count('id="lake-nav"') == 1, "lake-nav"),
+        (not re.search(r"\{\{[^}]*\}\}", h), "placeholders"),
+    ]
+    vis = re.sub(r"<script[\s\S]*?</script>", "", h)
+    checks.append((not re.search(r"\b(NaN|undefined|None)\b", re.sub(r"<style[\s\S]*?</style>", "", vis)), "NaN/undefined/None"))
+    for k in LAKES7:
+        a, b = card_span(h, k)
+        c = h[a:b]
+        checks.append((len(re.findall(r'<span class="lk-asof [a-z]+" data-asof-source="[a-z]+">[^<]+</span>', c)) == 1, f"{k} asof"))
+        checks.append((bool(re.search(r'data-wx-local>[^<]+<', c)), f"{k} wx"))
+    for slug in GUIDE.values():
+        checks.append((f'/lake/az/{slug}/' in h, f"footer link {slug}"))
+    bad = [n for ok, n in checks if not ok]
+    if bad:
+        raise Abort("integrity failed: " + ", ".join(bad))
+
+
+# ---------------------------------------------------------------- main
+def main():
+    idx = ROOT / "index.html"
+    orig = idx.read_text(encoding="utf-8")
+    h = orig
+    failed = []
+    vals = {}
+    asof_iso = {}
+    badges = {}
+
+    try:
+        cap = get_cap(); vals["pleasant"] = cap
+        age = (NOW - cap["asof"]).total_seconds() / 60
+        t = hm12(cap["asof"])
+        txt, cls = ((f"live {t}", "fresh") if age < 30 else (f"updated {t}", "ok") if age < 120 else
+                    (f"{int(age // 60)}h old · {t}", "warn") if age < 1440 else (f"{int(age // 1440)}d old · {t}", "bad"))
+        badges["pleasant"] = (txt, cls); asof_iso["pleasant"] = cap["asof"].isoformat(timespec="seconds")
+    except Exception as e:  # noqa: BLE001
+        cap = None; failed.append("pleasant"); log(f"WARN CAP failed: {e}")
+    try:
+        srp = get_srp()
+        days = (TODAY - srp["date"]).days
+        ago = "today" if days == 0 else f"{days}d old"
+        for k in ("roosevelt", "apache", "canyon", "saguaro", "bartlett"):
+            vals[k] = dict(srp["lakes"][k])
+            badges[k] = (f"data {srp['date'].month}/{srp['date'].day} · {ago}", age_class(days))
+            asof_iso[k] = srp["date"].isoformat()
+        horseshoe_rel = flow(srp, "Horseshoe")
+        vals["roosevelt"].update(cfs_in=(lambda a, b: None if a is None or b is None else a + b)(flow(srp, "Salt River at Roosevelt"), flow(srp, "Tonto Creek")), cfs_out="SRP")
+        vals["apache"].update(cfs_in="SRP", cfs_out="SRP")
+        vals["canyon"].update(cfs_in="SRP", cfs_out="SRP")
+        vals["saguaro"].update(cfs_in="SRP", cfs_out=flow(srp, "Saguaro Lake"))
+        vals["bartlett"].update(cfs_in=horseshoe_rel if horseshoe_rel is not None else "NA", cfs_out=flow(srp, "Bartlett Lake"))
+        for k in ("roosevelt", "bartlett"):
+            if vals[k]["cfs_in"] is None:
+                vals[k]["cfs_in"] = "NA"
+        if vals["saguaro"]["cfs_out"] is None:
+            vals["saguaro"]["cfs_out"] = "NA"
+        if vals["bartlett"]["cfs_out"] is None:
+            vals["bartlett"]["cfs_out"] = "NA"
+    except Exception as e:  # noqa: BLE001
+        srp = None; failed += ["roosevelt", "apache", "canyon", "saguaro", "bartlett"]; log(f"WARN SRP failed: {e}")
+    try:
+        al = get_usace(); vals["alamo"] = dict(al, cfs_in="NA", cfs_out="NA")
+        days = (TODAY - al["asof"].date()).days
+        badges["alamo"] = ("USACE · today" if days == 0 else f"USACE · {al['asof'].month}/{al['asof'].day} · {days}d old", age_class(days))
+        asof_iso["alamo"] = al["asof"].isoformat(timespec="seconds")
+    except Exception as e:  # noqa: BLE001
+        failed.append("alamo"); log(f"WARN USACE failed: {e}")
+    if len(failed) == 7:
+        raise Abort("every lake source failed")
+
+    grids = json.loads((ROOT / "lake/az/_maps/nws_grids.json").read_text())
+    wx = {}
+    for k in LAKES7:
+        g = grids[k]
+        try:
+            wx[k] = nws_local(g["office"], g["gx"], g["gy"])
+        except Exception as e:  # noqa: BLE001
+            wx[k] = None; log(f"WARN NWS local {k}: {e} (card keeps last value)")
+
+    old_bs = emitter.script_json(h, "bs-data")
+    bs = build_bs(old_bs)  # required: raises -> abort
+    today_row = bs["by_day"][0]
+
+    # header
+    h = sub1(r'(id="date-badge">)[^<]*(</span>)', rf'\g<1>{NOW.strftime("%A, %B ")}{NOW.day}, {NOW.year}\g<2>', h, "date badge")
+    upd = f'{NOW.strftime("%A, %B ")}{NOW.day}, {NOW.year} at {hm12(NOW)} MST'
+    h = sub1(r'(<div class="updated">Last updated <b>)[^<]*(</b></div>)', rf'\g<1>{upd}\g<2>', h, "last updated")
+    h = sub1(r'(<script id="bs-data" type="application/json">).*?(</script>)',
+             lambda m: m.group(1) + json.dumps(bs, ensure_ascii=False) + m.group(2), h, "bs-data")
+    # tournaments: keep scraped events (scrapers not ported), drop past ones
+    tj = emitter.script_json(h, "tournaments-data")
+    if tj:
+        for k, evs in tj.get("by_lake", {}).items():
+            tj["by_lake"][k] = [e for e in evs if str(e.get("date", "")) >= TODAY.isoformat()]
+        tj["generated"] = NOW.isoformat(timespec="seconds"); tj["today"] = TODAY.isoformat()
+        h = sub1(r'(<script id="tournaments-data" type="application/json">).*?(</script>)',
+                 lambda m: m.group(1) + json.dumps(tj, ensure_ascii=False) + m.group(2), h, "tournaments")
+
+    for k in LAKES7:
+        h = patch_card(h, k, vals.get(k), *(badges.get(k, (None, None))), wx.get(k))
+    if srp:
+        h, fl = patch_ws(h, srp, cap)
+        fl("roosevelt-in", vals["roosevelt"]["cfs_in"]); fl("saguaro-out", vals["saguaro"]["cfs_out"])
+        fl("horseshoe-in", flow(srp, "Verde River at Tangle") if flow(srp, "Verde River at Tangle") is not None else "NA")
+        fl("horseshoe-out", vals["bartlett"]["cfs_in"]); fl("bartlett-out", vals["bartlett"]["cfs_out"])
+        h = patch_summary(h, srp, orig)
+    elif cap:
+        log("WARN watershed SRP columns unchanged (SRP failed)")
+    if cap:
+        h = sub1(r'(<text class="flow-label-in" data-flow="pleasant-in"[^>]*>)[^<]*(</text>)', rf'\g<1>↓ {fint(cap["cfs_in"])} cfs\g<2>', h, "pleasant-in")
+        h = sub1(r'(<text class="flow-label-out" data-flow="pleasant-out"[^>]*>)[^<]*(</text>)', rf'\g<1>↓ {fint(cap["cfs_out"])} cfs\g<2>', h, "pleasant-out")
+        if not srp:
+            h = sub1(r'(<g class="ws-lake" data-ws-lake="pleasant"[^>]*></g>\s*<text class="reservoir-label"[^>]*>[^<]*</text>\s*<text class="reservoir-pct"[^>]*>)[^<]*(</text>\s*<text class="reservoir-sub"[^>]*>)[^<]*(</text>)',
+                     rf'\g<1>{cap["pct"]}%\g<2>{round(cap["stor"] / 1000):,}K AF · {round(cap["elev"]):,} ft\g<3>', h, "ws pleasant")
+
+    integrity(h)
+
+    # guide pages
+    bite = f'{today_row["score"]} — {today_row["verdict"]}'
+    dstr = f'{NOW.strftime("%b")} {NOW.day}, {NOW.year}'
+    guides_changed = []
+    for k in LAKES7:
+        v = vals.get(k)
+        if v is None:
+            continue
+        vs = "vs target pool" if k == "alamo" else "vs full"
+        patch_guide(k, {
+            "elev": f'{f2(v["elev"])} ft ({below_txt(v["below"], 2)} ft {vs})',
+            "pct": f'{v["pct"]}%', "stor": f'{fint(v["stor"])} AF', "bite": bite,
+            "asof": f'{badges[k][0]} · {dstr}', "wx": wx.get(k)})
+        guides_changed.append(k)
+
+    # maps (optional, never blocks)
+    try:
+        import shapely  # noqa: F401
+        levels = {}
+        for k in LAKES7:
+            v = vals.get(k)
+            if v is None:
+                continue
+            levels[k] = {"pct": int(v["pct"]), "elev": f2(v["elev"]), "below": f'{v["below"]:.2f}', "stor_af": int(round(v["stor"]))}
+            if k == "pleasant":
+                levels[k]["acres"] = v["acres"]
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "levels.json").write_text(json.dumps(levels))
+        geo = ROOT / "lake/az/_maps/geo"
+        # generator needs every lake; restrict geometry dir to lakes we have values for
+        g2 = tmp / "geo"; g2.mkdir(); (tmp / "maps").mkdir()
+        for k in levels:
+            shutil.copy(geo / f"{k}.json", g2 / f"{k}.json")
+        r = subprocess.run([sys.executable, str(ROOT / "lake/az/_maps/gen_lake_maps.py"), str(g2), str(tmp / "levels.json"), str(tmp / "maps")],
+                           capture_output=True, text=True, timeout=600)
+        if r.returncode != 0:
+            log(f"WARN map generator failed; maps unchanged: {r.stderr[-400:]}")
+        else:
+            for k in levels:
+                src = tmp / "maps" / f"{k}.svg"
+                if src.exists():
+                    svg = src.read_text(encoding="utf-8")
+                    # generator assumes below-full; Alamo can sit above its 1,125 ft target pool
+                    svg = re.sub(r"\u2212-([\d.,]+) FT BELOW FULL \(([\d,]+) FT\)", r"+\1 FT ABOVE TARGET POOL (\2 FT)", svg)
+                    if "\u2212-" in svg:
+                        log(f"WARN map {k}: unexpected negative label; map unchanged")
+                        continue
+                    (ROOT / "lake/az" / GUIDE[k] / "map.svg").write_text(svg, encoding="utf-8")
+    except ImportError:
+        log("WARN shapely not installed; maps unchanged")
+
+    # lakes.json (stable contract; only additive fields)
+    doc = emitter.emit(h, asof_iso)
+    for lk in doc["lakes"]:
+        k = lk["key"]
+        a, b = card_span(h, k)
+        c = h[a:b]
+        pm = re.search(r'<span class="pill [a-z]+">([^<]*)</span>', c)
+        sm = re.search(r'<span class="k">Storage</span><span class="v">([^<]*) AF</span>', c)
+        lk["full_pool_ft"] = FULL_POOL[k]
+        lk["storage_af"] = int(sm.group(1).replace(",", "")) if sm else None
+        lk["status"] = pm.group(1) if pm else None
+        lk["source_ok"] = k not in failed
+        if k == "alamo" and "alamo" in vals:
+            lk["percent_of_target_raw"] = vals["alamo"]["pct_raw"]
+        # keep last-good data_as_of for failed sources (badge-derived)
+        stale = k in failed
+        try:
+            asof = lk.get("data_as_of") or ""
+            if len(asof) == 10:
+                stale = stale or (TODAY - date.fromisoformat(asof)).days >= 3
+            elif asof:
+                stale = stale or (NOW - datetime.fromisoformat(asof)).total_seconds() > 86400
+        except ValueError:
+            stale = True
+        lk["stale"] = stale
+        if lk["elevation_ft"] is None or lk["percent_full"] is None or lk["below_full_ft"] is None:
+            raise Abort(f"lakes.json would be partial for {k}")
+        # below_full_ft stays positive-when-below; above full is negative (Alamo above target)
+        if k in vals:
+            lk["below_full_ft"] = round(vals[k]["below"], 2)
+    doc["generated_at"] = NOW.isoformat(timespec="seconds")
+    raw = (json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+    emitter.validate(doc, raw)
+
+    idx.write_text(h, encoding="utf-8")
+    (ROOT / "lakes.json").write_bytes(raw)
+    msg = f'daily refresh {NOW.strftime("%Y-%m-%d %H:%M")} MST'
+    (ROOT / ".refresh_commit_msg").write_text(msg + "\n")
+    log(f"OK {msg}; failed sources: {failed or 'none'}; guides: {guides_changed}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Abort as e:
+        print(f"ABORT: {e}", file=sys.stderr)
+        sys.exit(2)

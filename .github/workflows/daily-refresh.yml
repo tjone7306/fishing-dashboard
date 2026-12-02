@@ -1,0 +1,56 @@
+name: daily-refresh
+
+# 6 AM, 12 PM, 5 PM America/Phoenix (UTC-7, no DST). Replaces the Claude Cowork
+# `lake-report-v2` scheduled skill. Note: GitHub disables scheduled workflows after
+# 60 days without repo activity; this workflow's own commits count as activity.
+on:
+  schedule:
+    - cron: "0 13 * * *"
+    - cron: "0 19 * * *"
+    - cron: "0 0 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: pip install --quiet shapely
+      - name: Refresh data (fails loudly, writes nothing on error)
+        env:
+          TZ: America/Phoenix
+        run: python3 scripts/refresh.py
+      - name: Commit if changed
+        env:
+          TZ: America/Phoenix
+        run: |
+          msg="$(cat .refresh_commit_msg)"
+          rm -f .refresh_commit_msg
+          if git diff --quiet; then
+            echo "No changes; nothing to commit."
+            exit 0
+          fi
+          git config user.name "b4u-fish-refresh[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A index.html lakes.json lake/az
+          git commit -m "$msg"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          echo "push failed" >&2
+          exit 1
