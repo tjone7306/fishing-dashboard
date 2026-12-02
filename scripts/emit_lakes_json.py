@@ -276,9 +276,12 @@ def emit(html: str, overlay: dict | None = None) -> dict:
         asof = overlay.get(key)
         if not asof:
             asof = parse_badge_asof(asof_txt or "", source, today)
-        below = num(below_txt)
-        if below is not None:
-            below = abs(below)
+        below = None
+        if below_txt:
+            msign = re.search(r'([+\u2212\-]\s*[\d.,]+)', below_txt)
+            below = num(msign.group(1) if msign else below_txt)
+            if below is not None and re.search(r"\babove\b", below_txt, re.I):
+                below = -abs(below)
         is_live = bool(asof_txt) and asof_txt.lower().startswith("live")
         lakes.append(
             {

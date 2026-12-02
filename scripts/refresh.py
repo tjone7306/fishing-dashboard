@@ -1226,11 +1226,12 @@ def main():
         except ValueError:
             stale = True
         lk["stale"] = stale
-        if lk["elevation_ft"] is None or lk["percent_full"] is None or lk["below_full_ft"] is None:
-            raise Abort(f"lakes.json would be partial for {k}")
-        # below_full_ft stays positive-when-below; above full is negative (Alamo above target)
+        # Prefer this run's measured below (needed for Alamo's "ft above target" card text,
+        # which emit_lakes_json cannot fully parse). Then require complete values.
         if k in vals:
             lk["below_full_ft"] = round(vals[k]["below"], 2)
+        if lk["elevation_ft"] is None or lk["percent_full"] is None or lk["below_full_ft"] is None:
+            raise Abort(f"lakes.json would be partial for {k}")
     doc["generated_at"] = NOW.isoformat(timespec="seconds")
     raw = (json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
     emitter.validate(doc, raw)
