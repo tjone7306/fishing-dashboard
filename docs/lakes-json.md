@@ -20,24 +20,31 @@ source fails, that lake keeps its last good values with `source_ok: false` and `
 | `name` | string | display name |
 | `lat`, `lon` | number | decimal degrees (WGS84) |
 | `elevation_ft` | number | water surface elevation, ft (Alamo NGVD29) |
-| `percent_full` | integer | percent of full pool for Pleasant, Roosevelt, Apache, Canyon, Saguaro, and Bartlett (typically 0–100). **Alamo:** uncapped percent of the 1,125 ft USACE *target* pool (storage ÷ 138,979 AF × 100). May exceed 100 when the lake is above target. Widget bars should clamp width to 100 and not treat 100 as “full.” |
-| `below_full_ft` | number | ft below the reference elevation (`full_pool_ft`). Positive = below; **negative = above**. For Alamo the reference is the 1,125 ft target, so a negative value is feet above target. |
+| `percent_full` | integer | percent of full pool for Pleasant, Roosevelt, Apache, Canyon, Saguaro, and Bartlett (typically 0–100). **Alamo:** percent of full pool, where full pool is the top of conservation / bottom of flood (1,160.4 ft NGVD29, **321,716 AF**): `round(storage ÷ 321,716 AF × 100)`. Same value as `pct_of_conservation`. Not clamped: it exceeds 100 only when storage is really above 321,716 AF (lake in the flood pool), never just for being above the 1,125 ft operating target. Widget bars should clamp width to 0–100. *(Previously Alamo's `percent_full` was measured against the 1,125 ft target and could read e.g. 112 at about 49% of full pool. That target-based value is still available as `percent_of_target_raw`.)* |
+| `below_full_ft` | number | ft below the reference elevation (`full_pool_ft`). Positive = below; **negative = above**. For Alamo the reference is full pool / top of conservation: `1,160.4 − elevation_ft`. Negative only when Alamo is above 1,160.4 ft (in the flood pool). |
 | `data_source` | string | `cap` (CAP live), `srp` (SRP daily water report), `usace` (USACE SPL CWMS) |
 | `data_as_of` | string | CAP/USACE: ISO 8601 timestamp with offset; SRP: `YYYY-MM-DD` report date |
 | `is_live` | boolean | true for CAP live data less than 30 min old |
 | `bite_score` | integer 0–100 | Phoenix-area bite score for today (same for all lakes) |
 | `bite_rating` | string | `Drop everything` / `Solid bite` / `Workable` / `Tough day` / `Save the gas` |
 | `next_tournament` | object or null | `{name: string, date: "YYYY-MM-DD"}` |
-| `full_pool_ft` | number | *(added)* reference elevation, ft. For the six SRP/CAP lakes this is full pool. For Alamo it is the 1,125 ft USACE target (not a full pool). |
+| `full_pool_ft` | number | *(added)* full-pool elevation, ft; the reference for `below_full_ft`. For Alamo it is **1,160.4 ft** NGVD29, the top of conservation / bottom of flood (not the 1,125 ft target, which is `target_pool_ft`). |
 | `storage_af` | integer | *(added)* current storage, acre-feet |
-| `status` | string | *(added)* For the six SRP/CAP lakes: `Near full` (≥85%) / `Below avg` (50–84%) / `Low` (<50%). For Alamo, never “full”: `Above target` / `Near target` / `Below target` / `Low`. |
+| `status` | string | *(added)* For the six SRP/CAP lakes: `Near full` (≥85%) / `Below avg` (50–84%) / `Low` (<50%). For Alamo, never “full”: `Above target` / `Near target` / `Below target` / `Low`. Alamo's status is operational. It is computed from feet relative to the 1,125 ft target (`1,125 − elevation_ft`), not from `percent_full` or `below_full_ft`. |
 | `source_ok` | boolean | *(added)* false if this run could not fetch the lake's source (values are last good) |
 | `stale` | boolean | *(added)* true if `source_ok` is false or the data is older than 24 h (live) / 3 days (SRP) |
-| `percent_of_target_raw` | integer | *(added, Alamo only)* same as Alamo `percent_full`: unclamped storage ÷ 138,979 AF × 100. Kept so older readers that already use this field stay valid. |
+| `percent_of_target_raw` | integer | *(added, Alamo only)* unclamped percent of the 1,125 ft USACE *target* pool: `round(storage ÷ 138,979 AF × 100)`. Exceeds 100 whenever the lake is above target; this is **not** percent full. Kept so older readers that already use this field stay valid. |
 | `target_pool_ft` | number | *(added, Alamo only)* USACE target elevation, 1,125 ft NGVD29 |
 | `conservation_pool_ft` | number | *(added, Alamo only)* top of conservation / bottom of flood, 1,160.4 ft NGVD29 |
-| `pct_of_conservation` | integer | *(added, Alamo only)* current storage ÷ **321,716 AF** × 100, rounded. 321,716 AF is the “Top of Conservation” / “Bottom of Flood” storage on the [USACE Los Angeles District Alamo water-data page](https://water.usace.army.mil/overview/spl/locations/alamo). The March 2022 pertinent-data table lists conservation storage as 304,169 AF; that figure is **not** used. |
+| `pct_of_conservation` | integer | *(added, Alamo only)* current storage ÷ **321,716 AF** × 100, rounded; same value as Alamo `percent_full`. 321,716 AF is the “Top of Conservation” / “Bottom of Flood” storage on the [USACE Los Angeles District Alamo water-data page](https://water.usace.army.mil/overview/spl/locations/alamo). The March 2022 pertinent-data table lists conservation storage as 304,169 AF; that figure is **not** used. |
 | `level_note` | string or null | *(added)* short visitor-facing explanation when a lake's level is unusual for a known reason (e.g. Canyon: lowered for Mormon Flat Dam maintenance). `null` when there is nothing to explain. Show it next to the level; never treat it as a data value. Defined in `LEVEL_NOTES` in `scripts/refresh.py`, which also renders it on the homepage card and lake guide, so a refresh never wipes it. Auto-hides when the lake is back to ≥95% full. |
 
-## Alamo display (also applied on the homepage card and lake guide by `scripts/refresh.py`)
-Alamo is a flood-control reservoir. Its USACE *target* is 1,125 ft, not a full pool. The site never labels Alamo “full.” The card shows feet relative to target (e.g. `+4.4 ft above target`) and a second line `about N% of conservation pool (1,160.4 ft)`, computed from storage ÷ 321,716 AF. `percent_full` on Alamo is the uncapped percent of target so a widget is not stuck at a capped 100. The fill bar on the site is clamped to 100% width.
+## Alamo display (also applied on the homepage card, lake guide, and map by `scripts/refresh.py`)
+Alamo is a USACE flood-control reservoir. Its **full pool** is the top of conservation / bottom of flood: 1,160.4 ft NGVD29 and 321,716 AF, from the [USACE Los Angeles District Alamo water-data page](https://water.usace.army.mil/overview/spl/locations/alamo). The March 2022 pertinent-data table lists 304,169 AF; that figure is **not** used. The 1,125 ft (138,979 AF) USACE *target* is an operating level, not full pool.
+
+- **Headline percent and bar** (card, guide, maps, `percent_full`): storage ÷ 321,716 AF (e.g. `49%`). Bar and map fill width are clamped to 0–100; the JSON value is not.
+- **Elevation line**: feet vs full pool (e.g. `1,129.54 ft · −30.9 ft below full`). It says “above full” only when the lake is above 1,160.4 ft.
+- **Second line** (`.lk-cons` on the card, “Vs USACE target” row on the guide): operational context vs the 1,125 ft target (e.g. `+4.5 ft above target pool (1,125 ft USACE)`). The conservation percent is not repeated there.
+- **Status pill**: target-based (`Above target` / `Near target` / `Below target` / `Low`), never “full” or “Near full.”
+- **Guide**: the percent row is labelled “Percent full” and reads `N% of conservation pool`.
+- **Map**: the label reads `−N FT BELOW FULL (1,160.4 FT)` and the legend reads `FULL POOL 1,160.4 FT`. It switches to `+N FT ABOVE FULL / CONSERVATION POOL` only above 1,160.4 ft.

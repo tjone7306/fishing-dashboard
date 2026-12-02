@@ -31,19 +31,21 @@ NOW = datetime.now(MST)
 TODAY = NOW.date()
 
 FULL_POOL = {"pleasant": 1702.0, "roosevelt": 2151.0, "apache": 1914.0, "canyon": 1660.0,
-             "saguaro": 1529.0, "bartlett": 1798.0, "alamo": 1125.0}
-# Alamo is a USACE flood-control reservoir. 1,125.0 ft NGVD29 is the target operating
-# elevation (138,979 AF gross, pertinent data, Mar 2022) — not a "full pool". Top of
-# conservation / bottom of flood is 1,160.4 ft. Conservation storage used for
-# pct_of_conservation is 321,716 AF, the "Top of Conservation" / "Bottom of Flood"
-# storage on the USACE Los Angeles District water-data page
+             "saguaro": 1529.0, "bartlett": 1798.0, "alamo": 1160.4}  # alamo = ALAMO_CONSERVATION_FT
+# Alamo is a USACE flood-control reservoir. Its full pool is the top of conservation /
+# bottom of flood: 1,160.4 ft NGVD29, 321,716 AF — the "Top of Conservation" / "Bottom of
+# Flood" values on the USACE Los Angeles District water-data page
 # (https://water.usace.army.mil/overview/spl/locations/alamo). The Mar 2022 pertinent-data
-# table lists conservation storage as 304,169 AF; we do not use that figure. Percent of
-# target is storage ÷ 138,979 AF and is not clamped. Above-target is reported as +ft.
+# table lists conservation storage as 304,169 AF; we do not use that figure.
+# percent_full = storage ÷ 321,716 AF × 100 (not clamped; >100 only in the flood pool) and
+# below_full_ft = 1,160.4 − elevation. 1,125.0 ft (138,979 AF) is the USACE *target*
+# operating elevation, not full pool. It is kept only for operational context: the status
+# pill (Above/Near/Below target) and percent_of_target_raw (storage ÷ 138,979 AF, unclamped).
 ALAMO_TARGET_FT = 1125.0
 ALAMO_TARGET_AF = 138979
 ALAMO_CONSERVATION_FT = 1160.4
 ALAMO_CONSERVATION_AF = 321716
+assert FULL_POOL["alamo"] == ALAMO_CONSERVATION_FT
 ALAMO_CARD_SUB = "Target pool 1,125 ft (USACE) · Alamo Dam · Largemouth bass, crappie, catfish"
 SRP_ROWS = {"roosevelt": "Roosevelt Lake", "apache": "Apache Lake", "canyon": "Canyon Lake",
             "saguaro": "Saguaro Lake", "horseshoe": "Horseshoe Lake", "bartlett": "Bartlett Lake"}
@@ -177,8 +179,11 @@ def below_txt(below, nd=2):
     return (MINUS if below >= 0 else "+") + f"{abs(below):.{nd}f}"
 
 
-def alamo_status(below):
-    """Pill/status for Alamo. Never uses the word 'full'."""
+def alamo_status(below_target):
+    """Pill/status for Alamo, from feet below the 1,125 ft USACE target (ALAMO_TARGET_FT −
+    elevation). Operational only; never uses the word 'full'. Do not pass the
+    conservation-based `below`."""
+    below = below_target
     if below <= -0.5:
         return "good", "Above target"
     if below <= 2:
@@ -188,8 +193,9 @@ def alamo_status(below):
     return "bad", "Low"
 
 
-def alamo_rel_txt(below, nd=1):
-    """Uncapped feet relative to the 1,125 ft USACE target."""
+def alamo_rel_txt(below_target, nd=1):
+    """Uncapped feet relative to the 1,125 ft USACE target. Pass below_target only."""
+    below = below_target
     if below < 0:
         return f"+{abs(below):.{nd}f} ft above target"
     if abs(below) < 0.05:
@@ -197,8 +203,20 @@ def alamo_rel_txt(below, nd=1):
     return f"{below_txt(below, nd)} ft below target"
 
 
-def alamo_cons_txt(pct_cons):
-    return f"about {int(pct_cons)}% of conservation pool (1,160.4 ft)"
+def alamo_full_txt(below, nd=1):
+    """Feet relative to full pool (top of conservation, 1,160.4 ft). Pass the conservation
+    `below` (ALAMO_CONSERVATION_FT − elevation). Above full means the lake is in the flood pool."""
+    if below < 0:
+        return f"+{abs(below):.{nd}f} ft above full"
+    if abs(below) < 0.05:
+        return "at full"
+    return f"{below_txt(below, nd)} ft below full"
+
+
+def alamo_cons_txt(below_target):
+    """Operational context line (card .lk-cons and guide): feet vs the 1,125 ft USACE target.
+    The headline percent is already the conservation percent, so it is not repeated here."""
+    return f"{alamo_rel_txt(below_target, 1)} pool (1,125 ft USACE)"
 
 
 def ensure_alamo_cons_css(h):
@@ -214,10 +232,10 @@ def ensure_alamo_cons_css(h):
 
 
 def apply_alamo_card_copy(c, v):
-    """Keep Alamo's target-pool label and conservation line on every refresh."""
+    """Keep Alamo's target-pool label and operational (vs 1,125 ft target) line on every refresh."""
     c = sub1(r'<div class="card-sub">[^<]*</div>',
              f'<div class="card-sub">{ALAMO_CARD_SUB}</div>', c, "alamo card-sub")
-    cons = (f'<div class="lk-cons" data-alamo-cons>{alamo_cons_txt(v["pct_cons"])}</div>')
+    cons = (f'<div class="lk-cons" data-alamo-cons>{alamo_cons_txt(v["below_target"])}</div>')
     block = f"<!--alamo-cons-->{cons}<!--/alamo-cons-->"
     if "<!--alamo-cons-->" in c:
         c = re.sub(r"<!--alamo-cons-->.*?<!--/alamo-cons-->", block, c, count=1, flags=re.S)
@@ -391,13 +409,17 @@ def get_usace():
     s = last("Alamo.Stor.Inst.1Hour.0.GOES-rev")
     elev, stor = float(e[1]), float(s[1])
     ts = datetime.fromisoformat(e[0].replace("Z", "+00:00")).astimezone(MST)
-    pct_raw = stor / ALAMO_TARGET_AF * 100
-    pct_cons = stor / ALAMO_CONSERVATION_AF * 100
     if not (1000 < elev < 1270):
         raise RuntimeError("USACE elev out of range")
-    return dict(elev=elev, stor=stor, pct=round(pct_raw), pct_raw=round(pct_raw),
-                pct_cons=round(pct_cons),
-                below=ALAMO_TARGET_FT - elev, asof=ts)
+    # Full pool = top of conservation (1,160.4 ft / 321,716 AF). Not clamped: >100 only when
+    # storage is really above conservation (flood pool).
+    pct_cons = round(stor / ALAMO_CONSERVATION_AF * 100)
+    pct_raw = round(stor / ALAMO_TARGET_AF * 100)  # operational context only, unclamped
+    return dict(elev=elev, stor=stor,
+                pct=pct_cons, pct_cons=pct_cons, pct_raw=pct_raw,
+                below=ALAMO_CONSERVATION_FT - elev,        # ft below full (conservation)
+                below_target=ALAMO_TARGET_FT - elev,       # ft below 1,125 ft target (status)
+                asof=ts)
 
 
 def nws_local(office, gx, gy):
@@ -741,10 +763,10 @@ def patch_card(h, key, v, asof_text, asof_cls, wx):
     c = h[a:b]
     if v is not None:
         if key == "alamo":
-            pc, pt = alamo_status(v["below"])
-            rel = alamo_rel_txt(v["below"], 1)
-            bar_w = max(0, min(100, int(v["pct"])))
-            pct_cls = pc
+            pc, pt = alamo_status(v["below_target"])  # operational status vs 1,125 ft target
+            rel = alamo_full_txt(v["below"], 1)       # ft vs full pool (1,160.4 ft)
+            bar_w = max(0, min(100, int(v["pct"])))   # conservation %, width clamped
+            pct_cls = pc  # unchanged: color class follows the status pill, as before
         else:
             pc, pt = pill(v["pct"])
             rel = below_txt(v["below"], 2)
@@ -1009,6 +1031,21 @@ def patch_guide(key, vals_txt):
     p.write_text(g, encoding="utf-8")
 
 
+def relabel_alamo_guide():
+    """Text-only: row labels must match the conservation-based percent and the target-based
+    context line. Idempotent; logs (never aborts) if a label is not found."""
+    p = ROOT / "lake" / "az" / GUIDE["alamo"] / "index.html"
+    g = p.read_text(encoding="utf-8")
+    g2 = g
+    for live, label in (("pct", "Percent full"), ("cons", "Vs USACE target")):
+        g2, n = re.subn(rf'(<span class="k">)[^<]*(</span><span class="v" data-live="{live}">)',
+                        rf"\g<1>{label}\g<2>", g2, count=1)
+        if not n:
+            log(f"WARN alamo guide: label for data-live={live} not found")
+    if g2 != g:
+        p.write_text(g2, encoding="utf-8")
+
+
 
 PAGEVIEWS_BEACON = (
     "<!--b4u-pageviews-->"
@@ -1260,9 +1297,9 @@ def main():
             continue
         if k == "alamo":
             gvals = {
-                "elev": f'{f2(v["elev"])} ft ({alamo_rel_txt(v["below"], 1)})',
-                "pct": f'{v["pct"]}% of target',
-                "cons": alamo_cons_txt(v["pct_cons"]),
+                "elev": f'{f2(v["elev"])} ft ({alamo_full_txt(v["below"], 1)})',
+                "pct": f'{v["pct"]}% of conservation pool',
+                "cons": alamo_cons_txt(v["below_target"]),
                 "stor": f'{fint(v["stor"])} AF', "bite": bite,
                 "asof": f'{badges[k][0]} · {dstr}', "wx": wx.get(k),
             }
@@ -1273,6 +1310,8 @@ def main():
                 "asof": f'{badges[k][0]} · {dstr}', "wx": wx.get(k),
             }
         patch_guide(k, gvals)
+        if k == "alamo":
+            relabel_alamo_guide()
         guides_changed.append(k)
 
     for k in LAKES7:
@@ -1287,7 +1326,8 @@ def main():
             v = vals.get(k)
             if v is None:
                 continue
-            # Clamp Alamo's uncapped percent-of-target so the map fill cannot overflow.
+            # Fill width is clamped 0–100 so it cannot overflow (Alamo pct can exceed 100 only
+            # in the flood pool). `below` is ft below full; for Alamo that is vs 1,160.4 ft.
             levels[k] = {"pct": max(0, min(100, int(v["pct"]))), "elev": f2(v["elev"]), "below": f'{v["below"]:.2f}', "stor_af": int(round(v["stor"]))}
             if k == "pleasant":
                 levels[k]["acres"] = v["acres"]
@@ -1307,8 +1347,16 @@ def main():
                 src = tmp / "maps" / f"{k}.svg"
                 if src.exists():
                     svg = src.read_text(encoding="utf-8")
-                    # generator assumes below-full; Alamo can sit above its 1,125 ft target pool
-                    svg = re.sub(r"\u2212-([\d.,]+) FT BELOW FULL \(([\d,]+) FT\)", r"+\1 FT ABOVE TARGET POOL (\2 FT)", svg)
+                    if k == "alamo":
+                        # gen_lake_maps.py still has Alamo's full_elev as "1,125" (the target);
+                        # relabel to the real full pool, top of conservation (text only).
+                        svg = svg.replace(" FT BELOW FULL (1,125 FT)", " FT BELOW FULL (1,160.4 FT)")
+                        svg = svg.replace("FULL POOL 1,125 FT", "FULL POOL 1,160.4 FT")
+                        # generator assumes below-full; only rewrite when Alamo is truly above
+                        # 1,160.4 ft (conservation below < 0, i.e. in the flood pool).
+                        if vals[k]["below"] < 0:
+                            svg = re.sub(r"\u2212-([\d.,]+) FT BELOW FULL \(([\d.,]+) FT\)",
+                                         r"+\1 FT ABOVE FULL / CONSERVATION POOL (\2 FT)", svg)
                     if "\u2212-" in svg:
                         log(f"WARN map {k}: unexpected negative label; map unchanged")
                         continue
@@ -1332,12 +1380,12 @@ def main():
         lk["level_note"] = _n["text"] if _n else None
         if k == "alamo" and "alamo" in vals:
             a = vals["alamo"]
-            lk["percent_full"] = a["pct"]  # uncapped percent of the 1,125 ft target (may exceed 100)
-            lk["percent_of_target_raw"] = a["pct_raw"]
+            lk["percent_full"] = a["pct"]  # storage ÷ 321,716 AF (conservation), not clamped
+            lk["percent_of_target_raw"] = a["pct_raw"]  # storage ÷ 138,979 AF, unclamped
             lk["target_pool_ft"] = ALAMO_TARGET_FT
             lk["conservation_pool_ft"] = ALAMO_CONSERVATION_FT
             lk["pct_of_conservation"] = a["pct_cons"]
-            lk["status"] = alamo_status(a["below"])[1]
+            lk["status"] = alamo_status(a["below_target"])[1]
         # keep last-good data_as_of for failed sources (badge-derived)
         stale = k in failed
         try:
@@ -1349,10 +1397,21 @@ def main():
         except ValueError:
             stale = True
         lk["stale"] = stale
-        # Prefer this run's measured below (needed for Alamo's "ft above target" card text,
-        # which emit_lakes_json cannot fully parse). Then require complete values.
+        # Prefer this run's measured below (2-dp; the card text is 1-dp for Alamo). For Alamo
+        # this is ft below full pool = 1,160.4 − elevation. Then require complete values.
         if k in vals:
             lk["below_full_ft"] = round(vals[k]["below"], 2)
+        elif k == "alamo" and isinstance(lk.get("below_full_ft"), (int, float)):
+            # Source failed: value was parsed from the card ("−30.9 ft below full"), which
+            # emit_lakes_json reads as negative. Positive = below full.
+            m_el = re.search(r'<span class="lk-elev">[^·]*·\s*([^<]*)</span>', c)
+            if m_el and "below full" in m_el.group(1):
+                lk["below_full_ft"] = abs(lk["below_full_ft"])
+        # Guard: >100% only when the lake is really above full pool (e.g. Alamo in the flood
+        # pool), never because it is above an operational target below full pool.
+        if (k in vals and isinstance(lk.get("percent_full"), (int, float)) and lk["percent_full"] > 100
+                and isinstance(lk.get("below_full_ft"), (int, float)) and lk["below_full_ft"] > 0.5):
+            log(f"WARN {k}: percent_full {lk['percent_full']} > 100 but {lk['below_full_ft']} ft below full pool; check the full-pool basis")
         if lk["elevation_ft"] is None or lk["percent_full"] is None or lk["below_full_ft"] is None:
             raise Abort(f"lakes.json would be partial for {k}")
     doc["generated_at"] = NOW.isoformat(timespec="seconds")
