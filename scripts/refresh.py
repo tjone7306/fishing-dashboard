@@ -704,6 +704,180 @@ def patch_summary(h, srp, prev_html):
     return h[:s] + blk + h[e:]
 
 
+
+def _tourney_ramp(raw):
+    """Confirmed ramp only. Unconfirmed or missing ramps display as TBA."""
+    if raw is None or str(raw).strip() == "":
+        return "TBA"
+    t = str(raw).strip()
+    if re.search(r"\b(tbd|tba|to be announced)\b", t, re.I):
+        return "TBA"
+    return t
+
+
+def _tourney_key(slug):
+    return {"lake-pleasant": "pleasant"}.get(slug, slug)
+
+
+def load_tournaments():
+    path = ROOT / "tournaments.json"
+    if not path.exists():
+        log("WARN tournaments.json missing; homepage badges and guide lines unchanged")
+        return None
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(raw, list):
+        events, meta = raw, {}
+    else:
+        events, meta = raw.get("events") or [], raw
+    out = []
+    for ev in events:
+        if not isinstance(ev, dict):
+            continue
+        start = ev.get("date_start") or ev.get("date")
+        if not start:
+            continue
+        try:
+            start_d = date.fromisoformat(str(start)[:10])
+            end_d = date.fromisoformat(str(ev.get("date_end") or start)[:10])
+        except ValueError:
+            log(f"WARN skip tournament with bad date: {ev.get('name')}")
+            continue
+        key = _tourney_key(ev.get("lake") or ev.get("lake_slug") or "")
+        if key not in LAKES7:
+            continue
+        if not ev.get("organizer"):
+            log(f"WARN skip tournament missing organizer: {ev.get('name')}")
+            continue
+        out.append({
+            "lake": key,
+            "date_start": start_d.isoformat(),
+            "date_end": end_d.isoformat(),
+            "name": ev.get("name") or ev.get("series") or ev["organizer"],
+            "series": ev.get("series") or ev["organizer"],
+            "organizer": ev["organizer"],
+            "launch_ramp": ev.get("launch_ramp"),
+            "source_url": ev.get("source_url"),
+            "source_url_internal": ev.get("source_url_internal"),
+        })
+    out.sort(key=lambda e: (e["date_start"], e["date_end"], e["lake"], e["name"]))
+    return out, meta, path
+
+
+def upcoming_tournaments(events):
+    return [e for e in events if date.fromisoformat(e["date_end"]) >= TODAY]
+
+
+def _badge_item(ev):
+    item = {
+        "date": ev["date_start"],
+        "series": ev["series"],
+        "name": ev["name"],
+        "organizer": ev["organizer"],
+        "ramp": _tourney_ramp(ev.get("launch_ramp")),
+    }
+    if ev["date_end"] != ev["date_start"]:
+        a = date.fromisoformat(ev["date_start"])
+        b = date.fromisoformat(ev["date_end"])
+        item["multiday"] = f"{a.day}\u2013{b.day}"
+    return item
+
+
+def _fmt_tourney_date(ev):
+    a = date.fromisoformat(ev["date_start"])
+    b = date.fromisoformat(ev["date_end"])
+    if a == b:
+        return a.strftime("%a, %b ") + str(a.day) + a.strftime(", %Y")
+    if a.year == b.year and a.month == b.month:
+        return a.strftime("%a, %b ") + f"{a.day}\u2013{b.day}" + a.strftime(", %Y")
+    return (a.strftime("%a, %b ") + str(a.day) + a.strftime(", %Y")
+            + " \u2013 " + b.strftime("%a, %b ") + str(b.day) + b.strftime(", %Y"))
+
+
+def guide_tournaments_html(events):
+    if not events:
+        return ""
+    items = []
+    for ev in events:
+        ramp = _tourney_ramp(ev.get("launch_ramp"))
+        label = ev["name"]
+        org = ev["organizer"]
+        # If the name already includes the club, don't repeat it.
+        if org.lower() not in label.lower() and ev["series"].lower() not in label.lower():
+            label = f"{org} \u2014 {label}"
+        items.append(
+            f'<li><span class="k">{_esc(_fmt_tourney_date(ev))}</span>'
+            f'<span class="v">{_esc(label)} \u00b7 Ramp {_esc(ramp)}</span></li>'
+        )
+    return (
+        '<div class="card" data-upcoming-tournaments>'
+        "<strong>Upcoming tournaments</strong>"
+        f'<ul class="facts" style="margin:10px 0 0">{"".join(items)}</ul>'
+        "</div>"
+    )
+
+
+def apply_guide_tournaments(key, events):
+    p = ROOT / "lake" / "az" / GUIDE[key] / "index.html"
+    g = p.read_text(encoding="utf-8")
+    body = guide_tournaments_html(events)
+    g2, found = set_block(g, "upcoming-tournaments", body)
+    if not found:
+        m = re.search(
+            r'(<div class="card live">.*?<a class="btn"[^>]*>.*?</a>\s*</div>)(\s*)(<h2>)',
+            g,
+            re.S,
+        )
+        if not m:
+            if body:
+                log(f"WARN no insertion point for upcoming tournaments in {key} guide")
+            return
+        g2 = g[:m.end(1)] + "\n\n  <!--upcoming-tournaments-->" + body + "<!--/upcoming-tournaments-->" + m.group(2) + m.group(3) + g[m.end():]
+    if g2 != g:
+        p.write_text(g2, encoding="utf-8")
+
+
+def apply_tournaments(h):
+    """Load tournaments.json, prune past events, fill homepage badges and guide lists."""
+    loaded = load_tournaments()
+    if not loaded:
+        return h
+    events, _meta, path = loaded
+    upcoming = upcoming_tournaments(events)
+    doc = {
+        "generated": NOW.isoformat(timespec="seconds"),
+        "today": TODAY.isoformat(),
+        "schema_version": 1,
+        "events": upcoming,
+    }
+    path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    log(f"tournaments: {len(upcoming)} upcoming (pruned {len(events) - len(upcoming)} past)")
+
+    by_lake = {k: [] for k in LAKES7}
+    sources = []
+    seen_src = set()
+    for ev in upcoming:
+        by_lake[ev["lake"]].append(_badge_item(ev))
+        src = ev.get("organizer")
+        if src and src not in seen_src:
+            seen_src.add(src)
+            sources.append(src)
+    tj = {
+        "generated": NOW.isoformat(timespec="seconds"),
+        "today": TODAY.isoformat(),
+        "sources": sources,
+        "by_lake": by_lake,
+    }
+    h = sub1(
+        r'(<script id="tournaments-data" type="application/json">).*?(</script>)',
+        lambda m: m.group(1) + json.dumps(tj, ensure_ascii=False) + m.group(2),
+        h,
+        "tournaments",
+    )
+    for k in LAKES7:
+        apply_guide_tournaments(k, by_lake[k] and upcoming and [e for e in upcoming if e["lake"] == k])
+    return h
+
+
 def patch_guide(key, vals_txt):
     p = ROOT / "lake" / "az" / GUIDE[key] / "index.html"
     g = p.read_text(encoding="utf-8")
@@ -808,14 +982,8 @@ def main():
     h = sub1(r'(<div class="updated">Last updated <b>)[^<]*(</b></div>)', rf'\g<1>{upd}\g<2>', h, "last updated")
     h = sub1(r'(<script id="bs-data" type="application/json">).*?(</script>)',
              lambda m: m.group(1) + json.dumps(bs, ensure_ascii=False) + m.group(2), h, "bs-data")
-    # tournaments: keep scraped events (scrapers not ported), drop past ones
-    tj = emitter.script_json(h, "tournaments-data")
-    if tj:
-        for k, evs in tj.get("by_lake", {}).items():
-            tj["by_lake"][k] = [e for e in evs if str(e.get("date", "")) >= TODAY.isoformat()]
-        tj["generated"] = NOW.isoformat(timespec="seconds"); tj["today"] = TODAY.isoformat()
-        h = sub1(r'(<script id="tournaments-data" type="application/json">).*?(</script>)',
-                 lambda m: m.group(1) + json.dumps(tj, ensure_ascii=False) + m.group(2), h, "tournaments")
+    # tournaments: from tournaments.json (prunes past events, fills badges + guide lines)
+    h = apply_tournaments(h)
 
     for k in LAKES7:
         h = patch_card(h, k, vals.get(k), *(badges.get(k, (None, None))), wx.get(k))
