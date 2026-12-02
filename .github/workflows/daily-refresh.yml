@@ -49,7 +49,7 @@ jobs:
               msg="$(cat .refresh_commit_msg)"
               rm -f .refresh_commit_msg
             fi
-            git add -A -- index.html lakes.json lake/az tournaments.json
+            git add -A -- index.html lakes.json lake/az tournaments.json sitemap.xml
             if git diff --cached --quiet; then
               echo "No changes; nothing to commit."
               return 1
@@ -67,6 +67,14 @@ jobs:
           # latest main (so visitor notes and new data both land), and retry.
           for i in 1 2 3; do
             git fetch origin main
+            # rebase refuses to run with unstaged changes. Anything still dirty
+            # here (unstaged or untracked) was deliberately left out of the
+            # commit, so stash it out of the way rather than let it block.
+            if [ -n "$(git status --porcelain)" ]; then
+              echo "Stashing files left out of the commit:"
+              git status --porcelain
+              git stash push --include-untracked -m "daily-refresh leftovers (attempt $i)"
+            fi
             if git rebase origin/main; then
               if git push origin HEAD:main; then
                 exit 0
