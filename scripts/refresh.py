@@ -32,9 +32,19 @@ TODAY = NOW.date()
 
 FULL_POOL = {"pleasant": 1702.0, "roosevelt": 2151.0, "apache": 1914.0, "canyon": 1660.0,
              "saguaro": 1529.0, "bartlett": 1798.0, "alamo": 1125.0}
-# Alamo: USACE SPL "Target Elevation" 1,125.0 ft NGVD29 = 138,979 AF gross (pertinent data,
-# Mar 2022). Top of conservation is 1,160.4 ft (321,716 AF). Above target is reported as +ft.
+# Alamo is a USACE flood-control reservoir. 1,125.0 ft NGVD29 is the target operating
+# elevation (138,979 AF gross, pertinent data, Mar 2022) — not a "full pool". Top of
+# conservation / bottom of flood is 1,160.4 ft. Conservation storage used for
+# pct_of_conservation is 321,716 AF, the "Top of Conservation" / "Bottom of Flood"
+# storage on the USACE Los Angeles District water-data page
+# (https://water.usace.army.mil/overview/spl/locations/alamo). The Mar 2022 pertinent-data
+# table lists conservation storage as 304,169 AF; we do not use that figure. Percent of
+# target is storage ÷ 138,979 AF and is not clamped. Above-target is reported as +ft.
+ALAMO_TARGET_FT = 1125.0
 ALAMO_TARGET_AF = 138979
+ALAMO_CONSERVATION_FT = 1160.4
+ALAMO_CONSERVATION_AF = 321716
+ALAMO_CARD_SUB = "Target pool 1,125 ft (USACE) · Alamo Dam · Largemouth bass, crappie, catfish"
 SRP_ROWS = {"roosevelt": "Roosevelt Lake", "apache": "Apache Lake", "canyon": "Canyon Lake",
             "saguaro": "Saguaro Lake", "horseshoe": "Horseshoe Lake", "bartlett": "Bartlett Lake"}
 GUIDE = {"pleasant": "lake-pleasant", "roosevelt": "roosevelt", "apache": "apache", "canyon": "canyon",
@@ -167,6 +177,105 @@ def below_txt(below, nd=2):
     return (MINUS if below >= 0 else "+") + f"{abs(below):.{nd}f}"
 
 
+def alamo_status(below):
+    """Pill/status for Alamo. Never uses the word 'full'."""
+    if below <= -0.5:
+        return "good", "Above target"
+    if below <= 2:
+        return "good", "Near target"
+    if below < 15:
+        return "warn", "Below target"
+    return "bad", "Low"
+
+
+def alamo_rel_txt(below, nd=1):
+    """Uncapped feet relative to the 1,125 ft USACE target."""
+    if below < 0:
+        return f"+{abs(below):.{nd}f} ft above target"
+    if abs(below) < 0.05:
+        return "at target"
+    return f"{below_txt(below, nd)} ft below target"
+
+
+def alamo_cons_txt(pct_cons):
+    return f"about {int(pct_cons)}% of conservation pool (1,160.4 ft)"
+
+
+def ensure_alamo_cons_css(h):
+    if ".lk-cons{" in h:
+        return h
+    needle = "  .lk-note b{color:var(--warn)}.lk-note a{color:var(--accent);white-space:nowrap}\n"
+    css = ("  .lk-cons{margin:2px 0 8px;font-size:.8rem;line-height:1.4;color:var(--muted)}\n"
+           "  .lk-cons b{font-weight:600;color:#c9d6e2}\n")
+    if needle in h:
+        return h.replace(needle, needle + css, 1)
+    log("WARN could not insert .lk-cons CSS")
+    return h
+
+
+def apply_alamo_card_copy(c, v):
+    """Keep Alamo's target-pool label and conservation line on every refresh."""
+    c = sub1(r'<div class="card-sub">[^<]*</div>',
+             f'<div class="card-sub">{ALAMO_CARD_SUB}</div>', c, "alamo card-sub")
+    cons = (f'<div class="lk-cons" data-alamo-cons>{alamo_cons_txt(v["pct_cons"])}</div>')
+    block = f"<!--alamo-cons-->{cons}<!--/alamo-cons-->"
+    if "<!--alamo-cons-->" in c:
+        c = re.sub(r"<!--alamo-cons-->.*?<!--/alamo-cons-->", block, c, count=1, flags=re.S)
+    else:
+        c = sub1(r'(<div class="card-sub">[^<]*</div>)',
+                 lambda m: m.group(1) + "\n        " + block, c, "alamo cons insert")
+    return c
+
+
+SRP_CANYON_DRAWDOWN = "https://www.srpnet.com/grid-water-management/water-management/lakes/canyon-lake-drawdown-project"
+CANYON_RAMPS_CLOSED = (
+    "The Palo Verde and Boulder Recreation Site ramps, and the Canyon Lake Marina, "
+    "are closed to the public during SRP's Mormon Flat Dam drawdown. Low water is expected. "
+    "SRP is targeting a mid-January 2027 reopening; the Forest Service closure order runs "
+    "through Feb. 28, 2027."
+)
+CANYON_RAMPS_LD = (
+    CANYON_RAMPS_CLOSED
+    + " Source: SRP Canyon Lake Drawdown Project, " + SRP_CANYON_DRAWDOWN + "."
+)
+CANYON_RAMPS_HTML = (
+    CANYON_RAMPS_CLOSED
+    + ' <a href="' + SRP_CANYON_DRAWDOWN
+    + '" target="_blank" rel="noopener noreferrer">Source: SRP →</a>'
+)
+
+
+def apply_canyon_ramp_faq():
+    """Keep the Canyon guide FAQ honest while the drawdown note is active."""
+    p = ROOT / "lake" / "az" / "canyon" / "index.html"
+    g = p.read_text(encoding="utf-8")
+    orig = g
+    n = active_level_note("canyon")
+    if n:
+        vis = (
+            "<details><summary>Which boat ramps are open?</summary>"
+            f"<p>{CANYON_RAMPS_HTML}</p></details>"
+        )
+        g = re.sub(
+            r"<details><summary>Which boat ramps are open\?</summary><p>.*?</p></details>",
+            vis,
+            g,
+            count=1,
+            flags=re.S,
+        )
+        # JSON-LD question is phrased "at Canyon Lake"
+        g = re.sub(
+            r'(\{\s*"@type":\s*"Question",\s*"name":\s*"Which boat ramps are at Canyon Lake\?",\s*'
+            r'"acceptedAnswer":\s*\{\s*"@type":\s*"Answer",\s*"text":\s*")([^"]*)(")',
+            rf"\g<1>{CANYON_RAMPS_LD}\g<3>",
+            g,
+            count=1,
+            flags=re.S,
+        )
+    if g != orig:
+        p.write_text(g, encoding="utf-8")
+
+
 def hm12(dt):
     return dt.strftime("%I:%M %p").lstrip("0")
 
@@ -283,10 +392,12 @@ def get_usace():
     elev, stor = float(e[1]), float(s[1])
     ts = datetime.fromisoformat(e[0].replace("Z", "+00:00")).astimezone(MST)
     pct_raw = stor / ALAMO_TARGET_AF * 100
+    pct_cons = stor / ALAMO_CONSERVATION_AF * 100
     if not (1000 < elev < 1270):
         raise RuntimeError("USACE elev out of range")
-    return dict(elev=elev, stor=stor, pct=max(0, min(100, round(pct_raw))), pct_raw=round(pct_raw),
-                below=FULL_POOL["alamo"] - elev, asof=ts)
+    return dict(elev=elev, stor=stor, pct=round(pct_raw), pct_raw=round(pct_raw),
+                pct_cons=round(pct_cons),
+                below=ALAMO_TARGET_FT - elev, asof=ts)
 
 
 def nws_local(office, gx, gy):
@@ -629,14 +740,22 @@ def patch_card(h, key, v, asof_text, asof_cls, wx):
     a, b = card_span(h, key)
     c = h[a:b]
     if v is not None:
-        pc, pt = pill(v["pct"])
+        if key == "alamo":
+            pc, pt = alamo_status(v["below"])
+            rel = alamo_rel_txt(v["below"], 1)
+            bar_w = max(0, min(100, int(v["pct"])))
+            pct_cls = pc
+        else:
+            pc, pt = pill(v["pct"])
+            rel = below_txt(v["below"], 2)
+            bar_w = v["pct"]
+            pct_cls = tier(v["pct"])
         c = sub1(r'<span class="pill [a-z]+">[^<]*</span>', f'<span class="pill {pc}">{pt}</span>', c, f"{key} pill")
-        c = sub1(r'<span class="lk-pct [a-z]+">[^<]*</span>', f'<span class="lk-pct {tier(v["pct"])}">{v["pct"]}%</span>', c, f"{key} pct")
-        nd = 1 if key == "alamo" else 2
+        c = sub1(r'<span class="lk-pct [a-z]+">[^<]*</span>', f'<span class="lk-pct {pct_cls}">{v["pct"]}%</span>', c, f"{key} pct")
         c = sub1(r'<span class="lk-elev"><b>[^<]*</b> ft · [^<]*</span>',
-                 f'<span class="lk-elev"><b>{f2(v["elev"])}</b> ft · {below_txt(v["below"], nd)}</span>', c, f"{key} elev")
+                 f'<span class="lk-elev"><b>{f2(v["elev"])}</b> ft · {rel}</span>', c, f"{key} elev")
         c = sub1(r'<div class="bar"><i class="[a-z]+" style="width:\d+%"></i></div>',
-                 f'<div class="bar"><i class="{tier(v["pct"])}" style="width:{v["pct"]}%"></i></div>', c, f"{key} bar")
+                 f'<div class="bar"><i class="{pct_cls}" style="width:{bar_w}%"></i></div>', c, f"{key} bar")
         c = sub1(r'(<span class="k">Storage</span><span class="v">)[^<]*(</span>)', rf'\g<1>{fint(v["stor"])} AF\g<2>', c, f"{key} storage")
         for side in ("in", "out"):
             val = v.get(f"cfs_{side}")
@@ -647,6 +766,8 @@ def patch_card(h, key, v, asof_text, asof_cls, wx):
         if key == "pleasant":
             c = sub1(r'(<span class="k">Pumped in</span><span class="v">)[^<]*( cfs · from CAP canal</span>)',
                      rf'\g<1>{fint(v["cfs_in"])}\g<2>', c, "pleasant pumped")
+        if key == "alamo":
+            c = apply_alamo_card_copy(c, v)
     if asof_text:
         c = sub1(r'<span class="lk-asof [a-z]+" (data-asof-source="[a-z]+")>[^<]*</span>',
                  rf'<span class="lk-asof {asof_cls}" \g<1>>{asof_text}</span>', c, f"{key} asof")
@@ -985,6 +1106,7 @@ def main():
     # tournaments: from tournaments.json (prunes past events, fills badges + guide lines)
     h = apply_tournaments(h)
 
+    h = ensure_alamo_cons_css(h)
     for k in LAKES7:
         h = patch_card(h, k, vals.get(k), *(badges.get(k, (None, None))), wx.get(k))
         h = apply_card_note(h, k, vals[k]["pct"] if k in vals else None)
@@ -1013,15 +1135,26 @@ def main():
         v = vals.get(k)
         if v is None:
             continue
-        vs = "vs target pool" if k == "alamo" else "vs full"
-        patch_guide(k, {
-            "elev": f'{f2(v["elev"])} ft ({below_txt(v["below"], 2)} ft {vs})',
-            "pct": f'{v["pct"]}%', "stor": f'{fint(v["stor"])} AF', "bite": bite,
-            "asof": f'{badges[k][0]} · {dstr}', "wx": wx.get(k)})
+        if k == "alamo":
+            gvals = {
+                "elev": f'{f2(v["elev"])} ft ({alamo_rel_txt(v["below"], 1)})',
+                "pct": f'{v["pct"]}% of target',
+                "cons": alamo_cons_txt(v["pct_cons"]),
+                "stor": f'{fint(v["stor"])} AF', "bite": bite,
+                "asof": f'{badges[k][0]} · {dstr}', "wx": wx.get(k),
+            }
+        else:
+            gvals = {
+                "elev": f'{f2(v["elev"])} ft ({below_txt(v["below"], 2)} ft vs full)',
+                "pct": f'{v["pct"]}%', "stor": f'{fint(v["stor"])} AF', "bite": bite,
+                "asof": f'{badges[k][0]} · {dstr}', "wx": wx.get(k),
+            }
+        patch_guide(k, gvals)
         guides_changed.append(k)
 
     for k in LAKES7:
         apply_guide_note(k, vals[k]["pct"] if k in vals else None)
+    apply_canyon_ramp_faq()
 
     # maps (optional, never blocks)
     try:
@@ -1031,7 +1164,8 @@ def main():
             v = vals.get(k)
             if v is None:
                 continue
-            levels[k] = {"pct": int(v["pct"]), "elev": f2(v["elev"]), "below": f'{v["below"]:.2f}', "stor_af": int(round(v["stor"]))}
+            # Clamp Alamo's uncapped percent-of-target so the map fill cannot overflow.
+            levels[k] = {"pct": max(0, min(100, int(v["pct"]))), "elev": f2(v["elev"]), "below": f'{v["below"]:.2f}', "stor_af": int(round(v["stor"]))}
             if k == "pleasant":
                 levels[k]["acres"] = v["acres"]
         tmp = Path(tempfile.mkdtemp())
@@ -1074,7 +1208,13 @@ def main():
         _n = active_level_note(k, vals[k]["pct"] if k in vals else lk.get("percent_full"))
         lk["level_note"] = _n["text"] if _n else None
         if k == "alamo" and "alamo" in vals:
-            lk["percent_of_target_raw"] = vals["alamo"]["pct_raw"]
+            a = vals["alamo"]
+            lk["percent_full"] = a["pct"]  # uncapped percent of the 1,125 ft target (may exceed 100)
+            lk["percent_of_target_raw"] = a["pct_raw"]
+            lk["target_pool_ft"] = ALAMO_TARGET_FT
+            lk["conservation_pool_ft"] = ALAMO_CONSERVATION_FT
+            lk["pct_of_conservation"] = a["pct_cons"]
+            lk["status"] = alamo_status(a["below"])[1]
         # keep last-good data_as_of for failed sources (badge-derived)
         stale = k in failed
         try:

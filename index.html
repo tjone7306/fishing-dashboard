@@ -379,6 +379,8 @@
   .lk-tag{font-size:.66rem;font-weight:600;color:var(--warn);background:rgba(245,180,76,.14);border:1px solid rgba(245,180,76,.35);padding:1.5px 8px;border-radius:999px;white-space:nowrap;letter-spacing:.2px;line-height:1.4;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .lk-note{margin:8px 0 6px;padding:9px 11px;border-radius:10px;font-size:.85rem;line-height:1.45;color:#f3dcae;background:rgba(245,180,76,.10);border:1px solid rgba(245,180,76,.30)}
   .lk-note b{color:var(--warn)}.lk-note a{color:var(--accent);white-space:nowrap}
+  .lk-cons{margin:2px 0 8px;font-size:.8rem;line-height:1.4;color:var(--muted)}
+  .lk-cons b{font-weight:600;color:#c9d6e2}
   .lk-body{padding:4px 14px 14px;border-top:1px solid rgba(255,255,255,.05)}
   .lk-body .card-sub{padding-top:10px;margin-bottom:4px}
   .lk-body .bar{margin:8px 0 4px}
@@ -1129,16 +1131,17 @@
     <details class="card lake-card compact" data-lake="alamo" data-label="Alamo" data-lat="34.234" data-lon="-113.578" id="lake-alamo">
       <summary>
         <div class="lk-shape" data-lake-shape="alamo"></div>
-        <span class="lk-name">Alamo <span class="pill good">Near full</span> <span class="lk-asof fresh" data-asof-source="usace">USACE · today</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
+        <span class="lk-name">Alamo <span class="pill good">Above target</span> <span class="lk-asof fresh" data-asof-source="usace">USACE · today</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
         <span class="lk-stats">
-          <span class="lk-pct good">100%</span>
-          <span class="lk-elev"><b>1,129.40</b> ft · +4.4</span>
+          <span class="lk-pct good">112%</span>
+          <span class="lk-elev"><b>1,129.40</b> ft · +4.4 ft above target</span>
         </span>
         <span class="lk-flow" data-flow-row="alamo"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">NA</span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out class="sf-na">NA</span></span></span>
         <span class="lk-caret" aria-hidden="true">›</span>
       </summary>
       <div class="lk-body">
-        <div class="card-sub">Full pool 1,125 ft · Alamo Dam (USACE) · Largemouth bass, crappie, catfish</div>
+        <div class="card-sub">Target pool 1,125 ft (USACE) · Alamo Dam · Largemouth bass, crappie, catfish</div>
+        <!--alamo-cons--><div class="lk-cons" data-alamo-cons>about 48% of conservation pool (1,160.4 ft)</div><!--/alamo-cons-->
         <!--level-note--><!--/level-note-->
         <div class="bar"><i class="good" style="width:100%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">155,715 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>62° / 52°</span></div>
