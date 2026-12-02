@@ -1397,6 +1397,9 @@ def main():
         except ValueError:
             stale = True
         lk["stale"] = stale
+        # flows (additive): same freshness as the lake's level data
+        lk["flows"]["as_of"] = lk.get("data_as_of")
+        lk["flows"]["stale"] = bool(stale or not lk["source_ok"])
         # Prefer this run's measured below (2-dp; the card text is 1-dp for Alamo). For Alamo
         # this is ft below full pool = 1,160.4 − elevation. Then require complete values.
         if k in vals:

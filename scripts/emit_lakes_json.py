@@ -32,6 +32,20 @@ SOURCE_MAP = {"cap": "cap", "srp": "srp", "usace": "usace"}
 MAX_BYTES = 8192
 TZ = "-07:00"
 
+# Where each card flow number comes from (scripts/refresh.py: vals[key]["cfs_in"/"cfs_out"]).
+# A source is reported only when the card holds a real number; placeholders
+# ("SRP", "CAP", "NA") become null with a null source. Lakes/sides missing here
+# never have a server-side number (SRP-internal releases / no published feed).
+FLOW_SOURCES = {
+    ("pleasant", "in"): "CAP aquaportal PP_Flow",
+    ("pleasant", "out"): "CAP aquaportal RiverOutletFlow",
+    ("roosevelt", "in"): "SRP report: Salt River at Roosevelt + Tonto Creek (sum; USGS gauges via SRP)",
+    ("saguaro", "out"): "SRP report: Saguaro Lake release",
+    ("bartlett", "in"): "SRP report: Horseshoe release",
+    ("bartlett", "out"): "SRP report: Bartlett Lake release",
+}
+FLOW_KEYS = ("inflow_cfs", "outflow_cfs", "inflow_source", "outflow_source", "as_of", "stale")
+
 
 def _na(s: str | None) -> bool:
     if s is None:
@@ -161,6 +175,38 @@ def inner(card: str, pattern: str) -> str | None:
     return re.sub(r"<[^>]+>", "", m.group(1)).strip()
 
 
+def asof_is_stale(asof: str | None, now: datetime) -> bool:
+    """Same age rule as refresh.py's lake `stale`: SRP date >= 3 days, timestamp > 24 h."""
+    if not asof:
+        return True
+    try:
+        if len(asof) == 10:
+            return (now.date() - date.fromisoformat(asof)).days >= 3
+        return (now - datetime.fromisoformat(asof)).total_seconds() > 86400
+    except (ValueError, TypeError):
+        return True
+
+
+def card_flows(card: str | None, key: str, asof: str | None, now: datetime) -> dict:
+    """Server-rendered card flows (data-snap-cfs-in/out). Never the client-side USGS JS."""
+    vals = {}
+    for side in ("in", "out"):
+        val = None
+        if card:
+            m = re.search(rf'<span data-snap-cfs-{side}([^>]*)>([^<]*)</span>', card)
+            if m and "sf-na" not in m.group(1):
+                val = num(m.group(2))
+        vals[side] = val
+    return {
+        "inflow_cfs": vals["in"],
+        "outflow_cfs": vals["out"],
+        "inflow_source": FLOW_SOURCES.get((key, "in")) if vals["in"] is not None else None,
+        "outflow_source": FLOW_SOURCES.get((key, "out")) if vals["out"] is not None else None,
+        "as_of": asof,
+        "stale": asof_is_stale(asof, now),
+    }
+
+
 def next_tournament(events: list | None, today: date):
     if not events:
         return None
@@ -197,6 +243,7 @@ def emit(html: str, overlay: dict | None = None) -> dict:
     except ValueError:
         today = date.today()
 
+    now = datetime.now().astimezone()
     generated = bs.get("generated")
     if not isinstance(generated, str) or not generated.strip():
         generated = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -243,6 +290,7 @@ def emit(html: str, overlay: dict | None = None) -> dict:
                     "bite_score": bite_score,
                     "bite_rating": bite_rating,
                     "next_tournament": next_tournament(by_lake.get(key), today),
+                    "flows": card_flows(None, key, None, now),
                 }
             )
             continue
@@ -298,6 +346,7 @@ def emit(html: str, overlay: dict | None = None) -> dict:
                 "bite_score": bite_score,
                 "bite_rating": bite_rating,
                 "next_tournament": next_tournament(by_lake.get(key), today),
+                "flows": card_flows(card, key, asof, now),
             }
         )
 
@@ -319,6 +368,18 @@ def validate(doc: dict, raw: bytes) -> None:
     keys = [lk.get("key") for lk in lakes]
     if keys != list(LAKE_KEYS):
         raise SystemExit(f"lakes.json: lake key order {keys}")
+    for lk in lakes:
+        fl = lk.get("flows")
+        if not isinstance(fl, dict) or tuple(fl) != FLOW_KEYS:
+            raise SystemExit(f"lakes.json: {lk.get('key')} flows shape")
+        for side in ("inflow", "outflow"):
+            v, src = fl[f"{side}_cfs"], fl[f"{side}_source"]
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
+                raise SystemExit(f"lakes.json: {lk['key']} {side}_cfs not numeric")
+            if (v is None) != (src is None):
+                raise SystemExit(f"lakes.json: {lk['key']} {side}_source must be null iff value is null")
+        if not isinstance(fl["stale"], bool):
+            raise SystemExit(f"lakes.json: {lk['key']} flows.stale not bool")
     text = raw.decode("utf-8")
     if "NaN" in text or "Infinity" in text:
         raise SystemExit("lakes.json: non-finite number")

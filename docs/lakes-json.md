@@ -38,6 +38,7 @@ source fails, that lake keeps its last good values with `source_ok: false` and `
 | `conservation_pool_ft` | number | *(added, Alamo only)* top of conservation / bottom of flood, 1,160.4 ft NGVD29 |
 | `pct_of_conservation` | integer | *(added, Alamo only)* current storage ÷ **321,716 AF** × 100, rounded; same value as Alamo `percent_full`. 321,716 AF is the “Top of Conservation” / “Bottom of Flood” storage on the [USACE Los Angeles District Alamo water-data page](https://water.usace.army.mil/overview/spl/locations/alamo). The March 2022 pertinent-data table lists conservation storage as 304,169 AF; that figure is **not** used. |
 | `level_note` | string or null | *(added)* short visitor-facing explanation when a lake's level is unusual for a known reason (e.g. Canyon: lowered for Mormon Flat Dam maintenance). `null` when there is nothing to explain. Show it next to the level; never treat it as a data value. Defined in `LEVEL_NOTES` in `scripts/refresh.py`, which also renders it on the homepage card and lake guide, so a refresh never wipes it. Auto-hides when the lake is back to ≥95% full. |
+| `flows` | object | *(added)* inflow / outflow in cfs. See **Flows** below. Present on every lake. |
 
 ## Alamo display (also applied on the homepage card, lake guide, and map by `scripts/refresh.py`)
 Alamo is a USACE flood-control reservoir. Its **full pool** is the top of conservation / bottom of flood: 1,160.4 ft NGVD29 and 321,716 AF, from the [USACE Los Angeles District Alamo water-data page](https://water.usace.army.mil/overview/spl/locations/alamo). The March 2022 pertinent-data table lists 304,169 AF; that figure is **not** used. The 1,125 ft (138,979 AF) USACE *target* is an operating level, not full pool.
@@ -48,3 +49,39 @@ Alamo is a USACE flood-control reservoir. Its **full pool** is the top of conser
 - **Status pill**: target-based (`Above target` / `Near target` / `Below target` / `Low`), never “full” or “Near full.”
 - **Guide**: the percent row is labelled “Percent full” and reads `N% of conservation pool`.
 - **Map**: the label reads `−N FT BELOW FULL (1,160.4 FT)` and the legend reads `FULL POOL 1,160.4 FT`. It switches to `+N FT ABOVE FULL / CONSERVATION POOL` only above 1,160.4 ft.
+
+## Flows (`flows`, added)
+Every lake has a `flows` object. It holds only the numbers `scripts/refresh.py` already writes
+server-side into the homepage card (`data-flow-row` → `data-snap-cfs-in` / `data-snap-cfs-out`, from
+`vals[key]["cfs_in"/"cfs_out"]`). It does **not** use the live USGS values that the page's JavaScript
+fills in the visitor's browser. No extra data sources are fetched.
+
+| field | type | meaning |
+|---|---|---|
+| `inflow_cfs` | number or null | inflow, cubic feet per second |
+| `outflow_cfs` | number or null | outflow / release, cubic feet per second |
+| `inflow_source` | string or null | short description of where `inflow_cfs` comes from |
+| `outflow_source` | string or null | short description of where `outflow_cfs` comes from |
+| `as_of` | string | same value and format as the lake's `data_as_of`. CAP: live record timestamp (ISO 8601 with offset). SRP: daily report date (`YYYY-MM-DD`). USACE: reading timestamp. |
+| `stale` | boolean | the lake's `stale` OR `source_ok` is false |
+
+**Null semantics.** A value is a number only when the card has a real number. If the card shows a
+placeholder (`SRP`, `CAP`, `NA`) or the source reported nothing, the value is `null` **and** its
+`*_source` is `null`. A source is never named for a missing value. `0` is a real reading (e.g. Pleasant's
+river outlet is closed), not a missing one.
+
+| lake | inflow | outflow |
+|---|---|---|
+| Pleasant | CAP aquaportal `PP_Flow` (pumped in from the CAP canal) | CAP aquaportal `RiverOutletFlow` |
+| Roosevelt | SRP daily report: Salt River at Roosevelt **+** Tonto Creek (sum of two USGS gauges relayed by SRP). `null` if either gauge is missing. | `null` (SRP-internal release, not published) |
+| Apache | `null` (SRP-internal) | `null` (SRP-internal) |
+| Canyon | `null` (SRP-internal) | `null` (SRP-internal) |
+| Saguaro | `null` (SRP-internal) | SRP daily report: "Saguaro Lake" release |
+| Bartlett | SRP daily report: Horseshoe release (`null` when SRP reports it as n/r) | SRP daily report: "Bartlett Lake" release |
+| Alamo | `null` (refresh has no flow feed) | `null` (refresh has no flow feed) |
+
+**Freshness.** Flows refresh with the lake's level data on the same schedule. SRP numbers are daily report
+values for the date in `as_of`; they are not live. CAP numbers are as of the CAP record time. If a source
+fails, the card keeps its last good numbers, so `flows` repeats them with `stale: true`.
+`emit_lakes_json.validate` checks the shape: the six keys in order, numeric-or-null values, each `*_source`
+null exactly when its value is null, and a boolean `stale`.
