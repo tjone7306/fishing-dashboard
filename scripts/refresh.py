@@ -41,21 +41,79 @@ GUIDE = {"pleasant": "lake-pleasant", "roosevelt": "roosevelt", "apache": "apach
          "saguaro": "saguaro", "bartlett": "bartlett", "alamo": "alamo"}
 LAKES7 = ["pleasant", "roosevelt", "apache", "canyon", "saguaro", "bartlett", "alamo"]
 
-# Visitor notes shown on the homepage card, the lake guide and in lakes.json (`note`, `note_source_url`).
-# Each note is applied idempotently on every run and removed automatically once it expires
-# (after `until`, or once the lake reaches `clear_pct` percent full), so a refresh never wipes it
-# and a stale note never lingers.
-LAKE_NOTES = {
-    "canyon": dict(
-        text=("Lowered for dam maintenance (SRP 20-year drawdown). Lake is closed to the public; "
-              "SRP expects it to refill and reopen around mid-January 2027."),
-        url="https://www.srpnet.com/grid-water-management/water-management/lakes/canyon-lake-drawdown-project",
-        until="2027-02-28",   # Tonto NF closure order 03-12-00-26-22 end date
-        clear_pct=90,
-    ),
+# Visitor-facing level notes, one per lake (see docs/lakes-json.md `level_note`). Edit here, not in the
+# HTML: every refresh re-renders the <!--level-tag--> / <!--level-note--> blocks on the homepage card and
+# the lake guide, and emits `level_note` in lakes.json, so a refresh can never wipe a note. A note is
+# hidden automatically once the lake is back to `hide_at_pct` percent full. Remove the entry when the
+# situation is over.
+LEVEL_NOTES = {
+    "canyon": {
+        "tag": "Lowered for dam work",
+        "text": ("Lowered for Mormon Flat Dam maintenance (SRP's once-every-20-years drawdown, began Sept. 16, 2026). "
+                 "Low level is expected. The lake and all boat ramps are closed to the public; reopening is targeted "
+                 "for mid-January 2027 after refill."),
+        "source_label": "SRP",
+        "source_url": "https://www.srpnet.com/grid-water-management/water-management/lakes/canyon-lake-drawdown-project",
+        "hide_at_pct": 95,
+        "review_after": "2027-01-31",
+    },
 }
-NOTE_STYLE = ("margin:8px 0;padding:8px 10px;border-left:3px solid var(--warn);"
-              "background:rgba(245,180,76,.08);border-radius:6px;font-size:.85rem;line-height:1.45")
+
+
+def active_level_note(key, pct=None):
+    n = LEVEL_NOTES.get(key)
+    if not n:
+        return None
+    if isinstance(pct, (int, float)) and pct >= n.get("hide_at_pct", 101):
+        return None
+    if n.get("review_after") and TODAY.isoformat() > n["review_after"]:
+        log(f"WARN level note for {key} is past review_after {n['review_after']}; confirm it still applies")
+    return n
+
+
+def _esc(t):
+    return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def set_block(s, name, content):
+    """Replace <!--name-->...<!--/name--> with content. Returns (new_s, found)."""
+    pat = rf"<!--{name}-->.*?<!--/{name}-->"
+    if not re.search(pat, s, re.S):
+        return s, False
+    return re.sub(pat, lambda m: f"<!--{name}-->{content}<!--/{name}-->", s, count=1, flags=re.S), True
+
+
+def apply_card_note(h, key, pct):
+    a, b = card_span(h, key)
+    c = h[a:b]
+    n = active_level_note(key, pct)
+    tag = (f'<span class="lk-tag" title="{_esc(n["text"])}">{_esc(n["tag"])}</span>' if n else "")
+    body = (f'<div class="lk-note" data-level-note="{key}"><b>Note:</b> {_esc(n["text"])} '
+            f'<a href="{_esc(n["source_url"])}" target="_blank" rel="noopener noreferrer">Source: {_esc(n["source_label"])} \u2192</a></div>' if n else "")
+    c, f1 = set_block(c, "level-tag", tag)
+    c, f2_ = set_block(c, "level-note", body)
+    if n and not (f1 and f2_):
+        log(f"WARN level note markers missing on {key} card; note not shown")
+    return h[:a] + c + h[b:]
+
+
+def apply_guide_note(key, pct):
+    p = ROOT / "lake" / "az" / GUIDE[key] / "index.html"
+    g = p.read_text(encoding="utf-8")
+    n = active_level_note(key, pct)
+    body = (f'<div class="card lk-note" data-level-note="{key}"><strong>{_esc(n["tag"])}</strong>'
+            f'<p>{_esc(n["text"])} <a href="{_esc(n["source_url"])}" target="_blank" rel="noopener noreferrer">Source: {_esc(n["source_label"])} \u2192</a></p></div>' if n else "")
+    g2, found = set_block(g, "level-note", body)
+    if not found:
+        if not n:
+            return
+        m = re.search(r'<p class="lead">.*?</p>', g, re.S)
+        if not m:
+            log(f"WARN no insertion point for level note in {key} guide")
+            return
+        g2 = g[:m.end()] + f"\n\n  <!--level-note-->{body}<!--/level-note-->" + g[m.end():]
+    if g2 != g:
+        p.write_text(g2, encoding="utf-8")
 MINUS = "\u2212"
 LOG: list[str] = []
 
@@ -656,51 +714,6 @@ def patch_guide(key, vals_txt):
     p.write_text(g, encoding="utf-8")
 
 
-def note_active(key, pct):
-    n = LAKE_NOTES.get(key)
-    if not n:
-        return None
-    if TODAY > date.fromisoformat(n["until"]):
-        return None
-    if pct is not None and pct >= n["clear_pct"]:
-        return None
-    return n
-
-
-def card_pct(h, key):
-    a, b = card_span(h, key)
-    m = re.search(r'<span class="lk-pct [a-z]+">(\d+)%</span>', h[a:b])
-    return int(m.group(1)) if m else None
-
-
-def patch_card_note(h, key):
-    """Insert/replace/remove the visitor note on a homepage card (right after the card-sub line)."""
-    a, b = card_span(h, key)
-    c = re.sub(r'\s*<div class="card-sub lk-note" data-lake-note[^>]*>.*?</div>', "", h[a:b], flags=re.S)
-    n = note_active(key, card_pct(h, key))
-    if n:
-        div = (f'\n        <div class="card-sub lk-note" data-lake-note style="{NOTE_STYLE};color:var(--text)">'
-               f'<b style="color:var(--warn)">Note:</b> {n["text"]} '
-               f'<a href="{n["url"]}" target="_blank" rel="noopener noreferrer">Source: SRP \u2192</a></div>')
-        c = sub1(r'(<div class="card-sub">[^<]*</div>)', lambda m: m.group(1) + div, c, f"{key} card note anchor")
-    return h[:a] + c + h[b:]
-
-
-def patch_guide_note(key, pct):
-    """Insert/replace/remove the visitor note inside the guide's live-conditions card."""
-    p = ROOT / "lake" / "az" / GUIDE[key] / "index.html"
-    g = p.read_text(encoding="utf-8")
-    g = re.sub(r'\s*<p class="lk-note" data-lake-note[^>]*>.*?</p>', "", g, flags=re.S)
-    n = note_active(key, pct)
-    if n:
-        para = (f'\n    <p class="lk-note" data-lake-note style="{NOTE_STYLE};color:var(--text)">'
-                f'<b style="color:var(--warn)">Note:</b> {n["text"]} '
-                f'<a href="{n["url"]}" target="_blank" rel="noopener noreferrer">Source: SRP \u2192</a></p>')
-        g = sub1(r"(<strong>Today's live conditions</strong>)", lambda m: m.group(1) + para, g, f"guide {key} note anchor")
-    p.write_text(g, encoding="utf-8")
-
-
-
 def integrity(h):
     checks = [
         (h.count("<!DOCTYPE") == 1, "one DOCTYPE"), (h.count("</html>") == 1, "one </html>"),
@@ -806,6 +819,7 @@ def main():
 
     for k in LAKES7:
         h = patch_card(h, k, vals.get(k), *(badges.get(k, (None, None))), wx.get(k))
+        h = apply_card_note(h, k, vals[k]["pct"] if k in vals else None)
     if srp:
         h, fl = patch_ws(h, srp, cap)
         fl("roosevelt-in", vals["roosevelt"]["cfs_in"]); fl("saguaro-out", vals["saguaro"]["cfs_out"])
@@ -820,9 +834,6 @@ def main():
         if not srp:
             h = sub1(r'(<g class="ws-lake" data-ws-lake="pleasant"[^>]*></g>\s*<text class="reservoir-label"[^>]*>[^<]*</text>\s*<text class="reservoir-pct"[^>]*>)[^<]*(</text>\s*<text class="reservoir-sub"[^>]*>)[^<]*(</text>)',
                      rf'\g<1>{cap["pct"]}%\g<2>{round(cap["stor"] / 1000):,}K AF · {round(cap["elev"]):,} ft\g<3>', h, "ws pleasant")
-
-    for k in LAKE_NOTES:
-        h = patch_card_note(h, k)
 
     integrity(h)
 
@@ -840,8 +851,9 @@ def main():
             "pct": f'{v["pct"]}%', "stor": f'{fint(v["stor"])} AF', "bite": bite,
             "asof": f'{badges[k][0]} · {dstr}', "wx": wx.get(k)})
         guides_changed.append(k)
-    for k in LAKE_NOTES:
-        patch_guide_note(k, card_pct(h, k))
+
+    for k in LAKES7:
+        apply_guide_note(k, vals[k]["pct"] if k in vals else None)
 
     # maps (optional, never blocks)
     try:
@@ -891,6 +903,8 @@ def main():
         lk["storage_af"] = int(sm.group(1).replace(",", "")) if sm else None
         lk["status"] = pm.group(1) if pm else None
         lk["source_ok"] = k not in failed
+        _n = active_level_note(k, vals[k]["pct"] if k in vals else lk.get("percent_full"))
+        lk["level_note"] = _n["text"] if _n else None
         if k == "alamo" and "alamo" in vals:
             lk["percent_of_target_raw"] = vals["alamo"]["pct_raw"]
         # keep last-good data_as_of for failed sources (badge-derived)
@@ -904,9 +918,6 @@ def main():
         except ValueError:
             stale = True
         lk["stale"] = stale
-        nn = note_active(k, lk.get("percent_full")) if k in LAKE_NOTES else None
-        lk["note"] = nn["text"] if nn else None
-        lk["note_source_url"] = nn["url"] if nn else None
         if lk["elevation_ft"] is None or lk["percent_full"] is None or lk["below_full_ft"] is None:
             raise Abort(f"lakes.json would be partial for {k}")
         # below_full_ft stays positive-when-below; above full is negative (Alamo above target)

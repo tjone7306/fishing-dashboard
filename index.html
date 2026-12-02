@@ -375,6 +375,9 @@
   .lk-tourney.soon{background:rgba(255,140,0,.18);color:#ff8c00;border-color:rgba(255,140,0,.5)}
   .lk-caret{grid-area:caret;color:var(--muted);font-size:.85rem;transition:transform .15s;user-select:none}
   .lake-card.compact[open] .lk-caret{transform:rotate(90deg)}
+  .lk-tag{font-size:.66rem;font-weight:600;color:var(--warn);background:rgba(245,180,76,.14);border:1px solid rgba(245,180,76,.35);padding:1.5px 8px;border-radius:999px;white-space:nowrap;letter-spacing:.2px;line-height:1.4}
+  .lk-note{margin:8px 0 6px;padding:9px 11px;border-radius:10px;font-size:.85rem;line-height:1.45;color:#f3dcae;background:rgba(245,180,76,.10);border:1px solid rgba(245,180,76,.30)}
+  .lk-note b{color:var(--warn)}.lk-note a{color:var(--accent);white-space:nowrap}
   .lk-body{padding:4px 14px 14px;border-top:1px solid rgba(255,255,255,.05)}
   .lk-body .card-sub{padding-top:10px;margin-bottom:4px}
   .lk-body .bar{margin:8px 0 4px}
@@ -964,7 +967,7 @@
     <details class="card lake-card compact" data-lake="pleasant" data-label="Lake Pleasant" data-lat="33.8770" data-lon="-112.2733" id="lake-pleasant">
       <summary>
         <div class="lk-shape" data-lake-shape="pleasant"></div>
-        <span class="lk-name">Lake Pleasant <span class="pill warn">Below avg</span> <span class="lk-asof fresh" data-asof-source="cap">live 9:01 PM</span><span class="dist" data-dist></span></span>
+        <span class="lk-name">Lake Pleasant <span class="pill warn">Below avg</span> <span class="lk-asof fresh" data-asof-source="cap">live 9:01 PM</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
         <span class="lk-pct warn">64%</span>
         <span class="lk-flow" data-flow-row="pleasant"><span class="sf-in">In <span data-snap-cfs-in>1,725</span></span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out>0</span></span></span></span>
         <span class="lk-elev"><b>1,668.10</b> ft · −33.90</span>
@@ -972,6 +975,7 @@
       </summary>
       <div class="lk-body">
         <div class="card-sub">Full pool 1,702 ft · New Waddell Dam · Bass, stripers, whites</div>
+        <!--level-note--><!--/level-note-->
         <div class="bar"><i class="warn" style="width:64%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">557,010 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>60° / 56°</span></div>
         <div class="row"><span class="k">Pumped in</span><span class="v">1,725 cfs · from CAP canal</span></div>
@@ -988,7 +992,7 @@
     <details class="card lake-card compact" data-lake="roosevelt" data-label="Roosevelt" data-lat="33.6700" data-lon="-111.1500" id="lake-roosevelt">
       <summary>
         <div class="lk-shape" data-lake-shape="roosevelt"></div>
-        <span class="lk-name">Roosevelt <span class="pill warn">Below avg</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><span class="dist" data-dist></span></span>
+        <span class="lk-name">Roosevelt <span class="pill warn">Below avg</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
         <span class="lk-pct warn">67%</span>
         <span class="lk-flow" data-flow-row="roosevelt"><span class="sf-in">In <span data-snap-cfs-in>658</span></span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out class="sf-na">SRP</span></span></span></span>
         <span class="lk-elev"><b>2,123.32</b> ft · −27.68</span>
@@ -996,6 +1000,7 @@
       </summary>
       <div class="lk-body">
         <div class="card-sub">Full pool ~2,151 ft · Roosevelt Dam · Largemouth, smallmouth, crappie</div>
+        <!--level-note--><!--/level-note-->
         <div class="bar"><i class="warn" style="width:67%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">1,098,846 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>56° / 50°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="roosevelt">—</span></div>
@@ -1012,7 +1017,7 @@
     <details class="card lake-card compact" data-lake="apache" data-label="Apache" data-lat="33.5800" data-lon="-111.2333" id="lake-apache">
       <summary>
         <div class="lk-shape" data-lake-shape="apache"></div>
-        <span class="lk-name">Apache <span class="pill good">Near full</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><span class="dist" data-dist></span></span>
+        <span class="lk-name">Apache <span class="pill good">Near full</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
         <span class="lk-pct good">94%</span>
         <span class="lk-flow" data-flow-row="apache"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">SRP</span></span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out class="sf-na">SRP</span></span></span></span>
         <span class="lk-elev"><b>1,908.31</b> ft · −5.69</span>
@@ -1020,6 +1025,7 @@
       </summary>
       <div class="lk-body">
         <div class="card-sub">Full pool 1,914 ft · Horse Mesa Dam · Largemouth, smallmouth, yellow bass</div>
+        <!--level-note--><!--/level-note-->
         <div class="bar"><i class="good" style="width:94%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">230,285 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>60° / 55°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="apache">—</span></div>
@@ -1036,7 +1042,7 @@
     <details class="card lake-card compact" data-lake="canyon" data-label="Canyon" data-lat="33.5400" data-lon="-111.4600" id="lake-canyon">
       <summary>
         <div class="lk-shape" data-lake-shape="canyon"></div>
-        <span class="lk-name">Canyon <span class="pill bad">Low</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><span class="dist" data-dist></span></span>
+        <span class="lk-name">Canyon <span class="pill bad">Low</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><!--level-tag--><span class="lk-tag" title="Lowered for Mormon Flat Dam maintenance (SRP's once-every-20-years drawdown, began Sept. 16, 2026). Low level is expected. The lake and all boat ramps are closed to the public; reopening is targeted for mid-January 2027 after refill.">Lowered for dam work</span><!--/level-tag--><span class="dist" data-dist></span></span>
         <span class="lk-pct bad">29%</span>
         <span class="lk-flow" data-flow-row="canyon"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">SRP</span></span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out class="sf-na">SRP</span></span></span></span>
         <span class="lk-elev"><b>1,604.34</b> ft · −56.16</span>
@@ -1044,6 +1050,7 @@
       </summary>
       <div class="lk-body">
         <div class="card-sub">Full pool 1,660 ft · Mormon Flat Dam · Walleye, largemouth, stocked rainbow trout</div>
+        <!--level-note--><div class="lk-note" data-level-note="canyon"><b>Note:</b> Lowered for Mormon Flat Dam maintenance (SRP's once-every-20-years drawdown, began Sept. 16, 2026). Low level is expected. The lake and all boat ramps are closed to the public; reopening is targeted for mid-January 2027 after refill. <a href="https://www.srpnet.com/grid-water-management/water-management/lakes/canyon-lake-drawdown-project" target="_blank" rel="noopener noreferrer">Source: SRP →</a></div><!--/level-note-->
         <div class="bar"><i class="bad" style="width:29%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">16,585 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>61° / 52°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="canyon">—</span></div>
@@ -1060,7 +1067,7 @@
     <details class="card lake-card compact" data-lake="saguaro" data-label="Saguaro" data-lat="33.5680" data-lon="-111.5450" id="lake-saguaro">
       <summary>
         <div class="lk-shape" data-lake-shape="saguaro"></div>
-        <span class="lk-name">Saguaro <span class="pill good">Near full</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><span class="dist" data-dist></span></span>
+        <span class="lk-name">Saguaro <span class="pill good">Near full</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
         <span class="lk-pct good">97%</span>
         <span class="lk-flow" data-flow-row="saguaro"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">SRP</span></span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out>8</span></span></span></span>
         <span class="lk-elev"><b>1,527.55</b> ft · −1.45</span>
@@ -1068,6 +1075,7 @@
       </summary>
       <div class="lk-body">
         <div class="card-sub">Full pool 1,529 ft · Stewart Mountain Dam · Largemouth, yellow bass, crappie</div>
+        <!--level-note--><!--/level-note-->
         <div class="bar"><i class="good" style="width:97%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">67,942 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>62° / 53°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="saguaro">—</span></div>
@@ -1084,7 +1092,7 @@
     <details class="card lake-card compact" data-lake="bartlett" data-label="Bartlett" data-lat="33.8167" data-lon="-111.6333" id="lake-bartlett">
       <summary>
         <div class="lk-shape" data-lake-shape="bartlett"></div>
-        <span class="lk-name">Bartlett <span class="pill good">Near full</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><span class="dist" data-dist></span></span>
+        <span class="lk-name">Bartlett <span class="pill good">Near full</span> <span class="lk-asof fresh" data-asof-source="srp">data 12/1 · today</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
         <span class="lk-pct good">99%</span>
         <span class="lk-flow" data-flow-row="bartlett"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">NA</span></span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out>255</span></span></span></span>
         <span class="lk-elev"><b>1,797.16</b> ft · −0.84</span>
@@ -1092,6 +1100,7 @@
       </summary>
       <div class="lk-body">
         <div class="card-sub">Full pool 1,798 ft · Bartlett Dam · Largemouth, flathead, sunfish</div>
+        <!--level-note--><!--/level-note-->
         <div class="bar"><i class="good" style="width:99%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">175,842 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>61° / 53°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="bartlett">—</span></div>
@@ -1107,7 +1116,7 @@
     <details class="card lake-card compact" data-lake="alamo" data-label="Alamo" data-lat="34.234" data-lon="-113.578" id="lake-alamo">
       <summary>
         <div class="lk-shape" data-lake-shape="alamo"></div>
-        <span class="lk-name">Alamo <span class="pill good">Near full</span> <span class="lk-asof fresh" data-asof-source="usace">USACE · today</span><span class="dist" data-dist></span></span>
+        <span class="lk-name">Alamo <span class="pill good">Near full</span> <span class="lk-asof fresh" data-asof-source="usace">USACE · today</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
         <span class="lk-pct good">100%</span>
         <span class="lk-flow" data-flow-row="alamo"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">NA</span></span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out class="sf-na">NA</span></span></span></span>
         <span class="lk-elev"><b>1,129.42</b> ft · +4.4</span>
@@ -1115,6 +1124,7 @@
       </summary>
       <div class="lk-body">
         <div class="card-sub">Full pool 1,125 ft · Alamo Dam (USACE) · Largemouth bass, crappie, catfish</div>
+        <!--level-note--><!--/level-note-->
         <div class="bar"><i class="good" style="width:100%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">155,794 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>62° / 52°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="alamo">—</span></div>
