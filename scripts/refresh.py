@@ -1009,13 +1009,49 @@ def patch_guide(key, vals_txt):
     p.write_text(g, encoding="utf-8")
 
 
+
+PAGEVIEWS_BEACON = (
+    "<!--b4u-pageviews-->"
+    '<script src="/pv.js" defer></script>'
+    "<!--/b4u-pageviews-->"
+)
+
+
+def ensure_pageviews_beacon_in(html):
+    """Keep the cookieless pageview beacon on a page. Does not touch the standguard beacon."""
+    if "<!--b4u-pageviews-->" in html:
+        return re.sub(
+            r"<!--b4u-pageviews-->.*?<!--/b4u-pageviews-->",
+            PAGEVIEWS_BEACON,
+            html,
+            count=1,
+            flags=re.S,
+        )
+    if "</body>" in html:
+        return html.replace("</body>", PAGEVIEWS_BEACON + "\n</body>", 1)
+    return html
+
+
+def ensure_all_pageviews_beacons():
+    pages = [ROOT / "index.html", ROOT / "lake" / "az" / "index.html"]
+    pages += sorted((ROOT / "lake" / "az").glob("*/index.html"))
+    for path in pages:
+        if not path.is_file():
+            continue
+        g = path.read_text(encoding="utf-8")
+        g2 = ensure_pageviews_beacon_in(g)
+        if g2 != g:
+            path.write_text(g2, encoding="utf-8")
+            log(f"pageviews beacon: updated {path.relative_to(ROOT)}")
+
 def integrity(h):
     checks = [
         (h.count("<!DOCTYPE") == 1, "one DOCTYPE"), (h.count("</html>") == 1, "one </html>"),
         (100_000 <= len(h.encode()) <= 260_000, "size"), ('id="bs-data"' in h, "bs-data"),
         ("function gaugeSvg" in h, "gaugeSvg"), ("function decorateOutlookTiles" in h, "decorateOutlookTiles"),
         (h.count("hourlyGraphV11") == 1, "hourlyGraphV11"), ('id="tournaments-data"' in h and 'class="lk-tourney"' in h or "lk-tourney" in h, "tournaments"),
-        (h.count('id="lake-links"') == 1, "lake-links"), (h.count('id="lake-nav"') == 1, "lake-nav"),
+        (h.count('id="lake-links"') == 1, "lake-links"),
+        ("<!--b4u-pageviews-->" in h and "/pv.js" in h, "pageviews beacon"), (h.count('id="lake-nav"') == 1, "lake-nav"),
         (not re.search(r"\{\{[^}]*\}\}", h), "placeholders"),
     ]
     vis = re.sub(r"<script[\s\S]*?</script>", "", h)
@@ -1037,6 +1073,7 @@ def main():
     idx = ROOT / "index.html"
     orig = idx.read_text(encoding="utf-8")
     h = orig
+    h = ensure_pageviews_beacon_in(h)
     failed = []
     vals = {}
     asof_iso = {}
@@ -1237,6 +1274,7 @@ def main():
     emitter.validate(doc, raw)
 
     idx.write_text(h, encoding="utf-8")
+    ensure_all_pageviews_beacons()
     (ROOT / "lakes.json").write_bytes(raw)
     msg = f'daily refresh {NOW.strftime("%Y-%m-%d %H:%M")} MST'
     (ROOT / ".refresh_commit_msg").write_text(msg + "\n")
