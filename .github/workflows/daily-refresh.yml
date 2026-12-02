@@ -1,13 +1,13 @@
 name: daily-refresh
 
-# 6 AM, 12 PM, 5 PM America/Phoenix (UTC-7, no DST). Replaces the Claude Cowork
-# `lake-report-v2` scheduled skill. Note: GitHub disables scheduled workflows after
-# 60 days without repo activity; this workflow's own commits count as activity.
+# 6:07 AM, 12:07 PM, 5:07 PM America/Phoenix (UTC-7, no DST). Minute 7 avoids
+# GitHub Actions load at the top of the hour, which can delay or skip scheduled
+# runs. Replaces the Claude Cowork `lake-report-v2` scheduled skill. Note: GitHub
+# disables scheduled workflows after 60 days without repo activity; this
+# workflow's own commits count as activity.
 on:
   schedule:
-    - cron: "0 13 * * *"
-    - cron: "0 19 * * *"
-    - cron: "0 0 * * *"
+    - cron: "7 13,19,0 * * *"
   workflow_dispatch: {}
 
 permissions:
