@@ -631,7 +631,11 @@
   .hx-pill .ic{font-size:17px}
   .hx-pill .t{font-size:15px;color:#ffe7ad}
   .hx-pill b{font-weight:600;color:#fff}
+  .hx-copy{max-width:430px}
   .hx-windows{display:grid;grid-template-columns:1fr 1fr;gap:7px;max-width:392px}
+  .hx-band,.hx-colR,#hero-hourly,.hx-graphwrap{min-width:0}
+  .hx-graphwrap{width:100%}
+  .hour-graph{width:100%;height:auto;display:block}
   .hx-win{display:flex;flex-direction:column;gap:1px;padding:7px 11px;border-radius:10px;background:rgba(8,13,21,.5);border:1px solid rgba(255,255,255,.12)}
   .hx-win.best{background:rgba(245,180,76,.16);border-color:rgba(245,180,76,.55);animation:hxpulse 2.8s infinite}
   .hx-win .wt{font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#9fb6cc}
@@ -680,15 +684,21 @@
   @keyframes hxpulse{0%,100%{box-shadow:0 0 0 0 rgba(245,180,76,.5)}50%{box-shadow:0 0 22px 3px rgba(245,180,76,.32)}}
   @media(max-width:780px){.hx-hero,.hx-layer{min-height:0}.hx-layer{justify-content:flex-start;gap:16px}.hx-mid{row-gap:20px}.hx-gauge{width:138px;height:138px}}
   @media(max-width:600px){.hx-hero,.hx-layer{min-height:0}.hx-layer{padding:16px 16px 14px}.hx-hl{font-size:31px}.hx-gauge{width:120px;height:120px}.hx-num{font-size:40px}.hx-lakes{flex-wrap:wrap;gap:9px 8px}.hx-lk{flex:0 0 28%}}
-  @media(min-width:860px){
+  @media(min-width:600px){
+    .hx-copy{max-width:none}
+    .hx-windows{max-width:none}
+  }
+  @media(min-width:768px){
     .hx-hero{background:radial-gradient(135% 78% at 46% 103%,rgba(255,214,130,.5) 0%,rgba(224,122,68,.10) 40%,rgba(224,122,68,0) 68%),linear-gradient(180deg,#181b3a 0%,#2c2b56 26%,#5d3f63 46%,#9c5560 62%,#c8633f 76%,#ef9a44 89%,#f4b65c 100%)}
     .hx-layer{flex-direction:row;flex-wrap:wrap;align-items:flex-start;column-gap:28px;row-gap:18px;min-height:0}
     .hx-layer>.hx-top{flex:1 1 100%}
     .hx-col{display:flex!important;flex-direction:column;gap:16px;flex:1 1 calc(50% - 14px);min-width:0}
-    .hx-colL{max-width:560px}
-    .hx-colL .hx-hl{font-size:50px}
+    .hx-copy{max-width:none}
     .hx-colL .hx-windows{max-width:none}
-    .hx-colR .hx-graphwrap .hour-graph{max-height:300px}
+    .hx-colR .hx-graphwrap .hour-graph{max-height:300px;width:100%}
+  }
+  @media(min-width:900px){
+    .hx-colL .hx-hl{font-size:50px}
   }
 </style>
 <div class="hx-hero" id="hero">
@@ -710,7 +720,7 @@
     </div>
 
     <div class="hx-col hx-colL">
-    <div style="max-width:430px">
+    <div class="hx-copy">
       <div class="hx-kick">Tonight's bite</div>
       <div class="hx-hl"><span id="hero-hl1">Tough by day —</span><br><span id="hero-hl2">midday window opens</span></div>
     </div>
@@ -719,9 +729,7 @@
       <div class="hx-kick" style="margin-bottom:5px">Best bite windows</div>
       <div class="hx-windows" id="hero-windows"><div class="hx-win"><span class="wt">○ Minor</span><span class="wr">5:41 AM – 7:41 AM</span><span class="wl">moonrise</span></div><div class="hx-win"><span class="wt">● Major</span><span class="wr">11:53 AM – 1:53 PM</span><span class="wl">overhead</span></div><div class="hx-win"><span class="wt">○ Minor</span><span class="wr">5:55 PM – 7:55 PM</span><span class="wl">moonset</span></div><div class="hx-win"><span class="wt">● Major</span><span class="wr">11:53 PM – 1:53 AM</span><span class="wl">underfoot</span></div><div class="hx-win"><span class="wt">○ Minor</span><span class="wr">4:36 AM – 6:36 AM</span><span class="wl">moonrise</span></div><div class="hx-win"><span class="wt">● Major</span><span class="wr">11:07 AM – 1:07 PM</span><span class="wl">overhead</span></div><div class="hx-win"><span class="wt">○ Minor</span><span class="wr">5:27 PM – 7:27 PM</span><span class="wl">moonset</span></div><div class="hx-win"><span class="wt">● Major</span><span class="wr">11:07 PM – 1:07 AM</span><span class="wl">underfoot</span></div></div>
       </div>
-      </div>
       <div class="hx-why" id="hero-why">Falling fast pressure (sharp fall ahead of storms); waxing crescent moonrise window near dawn + hot (106°)</div>
-    </div>
     </div>
 
     <div class="hx-col hx-colR">
@@ -853,8 +861,8 @@
     <div class="fcst-pick-line" id="fcst-pick-line">🎯 <b>Pick:</b> <span id="fcst-pick-summary">Loading week ahead…</span><button type="button" class="bs-how-toggle" id="bs-how-toggle" aria-expanded="false" aria-controls="bs-how">how it’s scored ›</button></div>
     <div class="bs-how" id="bs-how" hidden>
       <h4>How the Bite Score works — 100 points across 6 factors</h4>
-      <div class="bsf"><span class="w">25</span><span class="t"><b>Barometric pressure &amp; front</b> — the biggest lever. A falling barometer ahead of a front fires the bite; a rising one shuts it down.</span></div>
-      <div class="bsf"><span class="w">20</span><span class="t"><b>Moon &amp; solunar</b> — phase (new and full are strongest) plus whether the moon overhead/underfoot lands in fishable hours.</span></div>
+      <div class="bsf"><span class="w">25</span><span class="t"><b>Barometric pressure & front</b> — the biggest lever. A falling barometer ahead of a front fires the bite; a rising one shuts it down.</span></div>
+      <div class="bsf"><span class="w">20</span><span class="t"><b>Moon & solunar</b> — phase (new and full are strongest) plus whether the moon overhead/underfoot lands in fishable hours.</span></div>
       <div class="bsf"><span class="w">15</span><span class="t"><b>Wind</b> — a light SW/S breeze (6–15 mph) is ideal; dead calm or a hard north wind costs points.</span></div>
       <div class="bsf"><span class="w">15</span><span class="t"><b>Cloud cover</b> — overcast and low dawn/dusk light beat bright bluebird skies.</span></div>
       <div class="bsf"><span class="w">15</span><span class="t"><b>Water temp</b> — how close the surface sits to the bass comfort zone (≈65–78°F).</span></div>
@@ -874,7 +882,7 @@
      The static SVG markup above is only a no-JS fallback.
      SCHEDULED REFRESHES: update #bs-data only — NEVER edit or remove this script. */
   (function(){
-    function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+    function esc(s){return String(s).replace(/&/g,'&').replace(/</g,'<');}
     function tw(s,fs){return s.length*fs*0.6;}
     function bb(x,y,s,fs){var w=tw(s,fs);return{l:x-w/2-3,r:x+w/2+3,t:y-fs*0.78-3,b:y+fs*0.25+3};}
     function hit(a,b){return a.l<b.r&&b.l<a.r&&a.t<b.b&&b.t<a.b;}
@@ -986,7 +994,7 @@
         <div class="row"><span class="k">Pumped in</span><span class="v">1,725 cfs · from CAP canal</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="pleasant">—</span></div>
         <div class="row"><span class="k">Ramps</span><span class="v">Scorpion Bay · 10-Lane</span></div>
-        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&amp;destination=10+Lane+Boat+Ramp+Lake+Pleasant+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=10+Lane+Boat+Ramp+Lake+Pleasant+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="fish-row">
           <button class="fish-btn" type="button" data-fish>Fish here today</button>
           <div class="time-chips" data-chips><span class="prompt">Ends at:</span><button class="chip" data-end="12">12 PM</button><button class="chip" data-end="14">2 PM</button><button class="chip" data-end="16">4 PM</button><button class="chip" data-end="18">6 PM</button><button class="chip" data-end="20">8 PM</button><button class="chip cancel" data-end="cancel">Cancel</button></div>
@@ -1012,7 +1020,7 @@
         <div class="row"><span class="k">Storage</span><span class="v">1,098,846 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>56° / 50°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="roosevelt">—</span></div>
         <div class="row"><span class="k">Ramps</span><span class="v">Schoolhouse · Cholla</span></div>
-        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&amp;destination=Windy+Hill+Boat+Ramp+Roosevelt+Lake+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Windy+Hill+Boat+Ramp+Roosevelt+Lake+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="roosevelt" data-gpx="habitat/Roosevelt.gpx" data-sites="146" data-surface="2,123.32" data-fullpool="2151"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 146 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
           <button class="fish-btn" type="button" data-fish>Fish here today</button>
@@ -1039,7 +1047,7 @@
         <div class="row"><span class="k">Storage</span><span class="v">230,285 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>60° / 55°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="apache">—</span></div>
         <div class="row"><span class="k">Ramps</span><span class="v">Burnt Corral · Apache Lake Marina</span></div>
-        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&amp;destination=Apache+Lake+Boat+Ramp+Roosevelt+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Apache+Lake+Boat+Ramp+Roosevelt+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="apache" data-gpx="habitat/Apache.gpx" data-sites="70" data-surface="1,908.31" data-fullpool="1914"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 70 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
           <button class="fish-btn" type="button" data-fish>Fish here today</button>
@@ -1066,7 +1074,7 @@
         <div class="row"><span class="k">Storage</span><span class="v">16,585 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>61° / 52°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="canyon">—</span></div>
         <div class="row"><span class="k">Ramps</span><span class="v">Palo Verde · Boulder Rec</span></div>
-        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&amp;destination=Canyon+Lake+Boat+Ramp+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Canyon+Lake+Boat+Ramp+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="canyon" data-gpx="habitat/Canyon.gpx" data-sites="20" data-surface="1,604.34" data-fullpool="1660"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 20 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
           <button class="fish-btn" type="button" data-fish>Fish here today</button>
@@ -1093,7 +1101,7 @@
         <div class="row"><span class="k">Storage</span><span class="v">67,942 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>62° / 53°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="saguaro">—</span></div>
         <div class="row"><span class="k">Ramps</span><span class="v">Saguaro Lake Marina</span></div>
-        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&amp;destination=Saguaro+Lake+Boat+Ramp+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Saguaro+Lake+Boat+Ramp+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="saguaro" data-gpx="habitat/Saguaro.gpx" data-sites="75" data-surface="1,527.55" data-fullpool="1529"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 75 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
           <button class="fish-btn" type="button" data-fish>Fish here today</button>
@@ -1120,7 +1128,7 @@
         <div class="row"><span class="k">Storage</span><span class="v">175,842 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>61° / 53°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="bartlett">—</span></div>
         <div class="row"><span class="k">Ramps</span><span class="v">Bartlett Marina · Rattlesnake Cove</span></div>
-        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&amp;destination=Rattlesnake+Cove+Boat+Ramp+Bartlett+Lake" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Rattlesnake+Cove+Boat+Ramp+Bartlett+Lake" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="bartlett" data-gpx="habitat/Bartlett.gpx" data-sites="58" data-surface="1,797.16" data-fullpool="1798"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 58 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
           <button class="fish-btn" type="button" data-fish>Fish here today</button>
@@ -1147,7 +1155,7 @@
         <div class="row"><span class="k">Storage</span><span class="v">155,715 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>62° / 52°</span></div>
         <div class="row"><span class="k">Wind</span><span class="v" data-wind="alamo">—</span></div>
         <div class="row"><span class="k">Ramps</span><span class="v">Main · Cholla</span></div>
-        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&amp;destination=Alamo+Lake+State+Park+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Alamo+Lake+State+Park+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="fish-row">
           <button class="fish-btn" type="button" data-fish>Fish here today</button>
           <div class="time-chips" data-chips><span class="prompt">Ends at:</span><button class="chip" data-end="12">12 PM</button><button class="chip" data-end="14">2 PM</button><button class="chip" data-end="16">4 PM</button><button class="chip" data-end="18">6 PM</button><button class="chip" data-end="20">8 PM</button><button class="chip cancel" data-end="cancel">Cancel</button></div>
@@ -1220,8 +1228,8 @@
   <!-- WATERSHED SYSTEM -->
   <details class="card radar-card" id="ws-card" style="margin-top:12px">
     <summary class="radar-summary">
-      <span class="radar-title"><span class="radar-icon">💧</span>Salt, Verde &amp; CAP Watersheds</span>
-      <span class="radar-hint">system storage &amp; flow · tap to open</span>
+      <span class="radar-title"><span class="radar-icon">💧</span>Salt, Verde & CAP Watersheds</span>
+      <span class="radar-hint">system storage & flow · tap to open</span>
       <span class="radar-caret" aria-hidden="true">›</span>
     </summary>
     <div class="ws-cbody">
@@ -1441,10 +1449,10 @@
     <div style="margin-bottom:8px"><b style="color:var(--text)">Data sources</b></div>
     <a href="https://streamflow.watershedconnection.com/dwr" target="_blank" rel="noopener noreferrer">SRP / DWR reservoirs</a> ·
     <a href="https://www.cap-az.com/cap-system/water-operations/lake-pleasant/" target="_blank" rel="noopener noreferrer">CAP Lake Pleasant</a> ·
-    <a href="https://forecast.weather.gov/MapClick.php?lat=33.45&amp;lon=-112.07" target="_blank" rel="noopener noreferrer">NWS Phoenix</a> ·
+    <a href="https://forecast.weather.gov/MapClick.php?lat=33.45&lon=-112.07" target="_blank" rel="noopener noreferrer">NWS Phoenix</a> ·
     <a href="https://www.timeanddate.com/moon/usa/phoenix" target="_blank" rel="noopener noreferrer">Moon phase</a> ·
-    <a href="https://www.airnow.gov/?city=Phoenix&amp;state=AZ&amp;country=USA" target="_blank" rel="noopener noreferrer">AirNow Phoenix</a> ·
-    <a href="https://www.usairnet.com/cgi-bin/launch/code.cgi?sta=KPHX&amp;state=AZ" target="_blank" rel="noopener noreferrer">KPHX baro</a> ·
+    <a href="https://www.airnow.gov/?city=Phoenix&state=AZ&country=USA" target="_blank" rel="noopener noreferrer">AirNow Phoenix</a> ·
+    <a href="https://www.usairnet.com/cgi-bin/launch/code.cgi?sta=KPHX&state=AZ" target="_blank" rel="noopener noreferrer">KPHX baro</a> ·
     <a href="https://www.azgfd.com/fishing-2/where-to-fish/fishing-report-archive/" target="_blank" rel="noopener noreferrer">AZGFD reports</a>
     <div style="margin-top:10px;color:var(--muted);font-size:.78rem">Auto-refreshed by a scheduled task. Never fabricates values — uses NA when a source doesn't publish.</div>
   </footer>
@@ -2140,7 +2148,7 @@
       legend.innerHTML =
         '<span class="chip"><span class="dot sweet"></span>Sweet spot (8–25 ft)</span>'+
         '<span class="chip"><span class="dot mar"></span>Marginal</span>'+
-        '<span class="chip"><span class="dot deep"></span>Deep (&gt;40 ft)</span>'+
+        '<span class="chip"><span class="dot deep"></span>Deep (>40 ft)</span>'+
         '<span class="chip"><span class="dot dry"></span>Dry / very shallow</span>'+
         '<span class="chip"><span class="dot na"></span>Unknown depth</span>';
       panel.appendChild(legend);
