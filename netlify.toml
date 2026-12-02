@@ -36,3 +36,17 @@
   to = "/"
   status = 301
   force = true
+
+# Keep the Search Console HTML file at this exact path (no Pretty URL 301).
+# Google will not follow redirects when verifying ownership.
+[[redirects]]
+  from = "/googled43ffc228b61c489.html"
+  to = "/googled43ffc228b61c489.html"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/googled43ffc228b61c489.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    Content-Type = "text/html; charset=UTF-8"

@@ -4,7 +4,7 @@
 Run from the repo root:  python3 scripts/refresh.py
 Fetches CAP (Lake Pleasant), SRP/DWR daily report, USACE (Alamo), NWS (Phoenix +
 per-lake gridpoints), KPHX METAR, USNO moon/sun and Open-Meteo pressure; patches
-index.html, lake/az/*/index.html, lake/az/*/map.svg, lakes.json and sitemap.xml lastmod in place.
+index.html, lake/az/*/index.html, lake/az/*/map.svg, lakes.json and sitemap.xml lastmod in place. Also keeps the Google Search Console verification file and homepage meta tag.
 
 HARD RULES (same as the skill):
   * Never fabricate. If a lake's source fails, that lake keeps its last good values
@@ -1094,6 +1094,41 @@ def update_seo_freshness():
             path.write_text(g2, encoding="utf-8")
 
 
+
+GSC_VERIFICATION_FILE = "googled43ffc228b61c489.html"
+GSC_VERIFICATION_BODY = "google-site-verification: googled43ffc228b61c489.html"
+GSC_VERIFICATION_META = '<meta name="google-site-verification" content="7B8jMB2j6RdzXT-umzRv661rqqlalCKa4fd1nXQDavI" />'
+
+
+def ensure_gsc_meta(html):
+    """Keep the Search Console meta tag in the homepage head. No visual change."""
+    if re.search(r'<meta\s+[^>]*name=["\']google-site-verification["\']', html, re.I):
+        return html
+    needle = '<meta charset="UTF-8" />\n'
+    if needle in html:
+        return html.replace(needle, needle + GSC_VERIFICATION_META + '\n', 1)
+    if '<head>' in html:
+        return html.replace('<head>', '<head>\n' + GSC_VERIFICATION_META, 1)
+    return html
+
+
+def ensure_search_console_verification():
+    """Restore the Search Console HTML file and homepage meta tag if a refresh dropped them."""
+    path = ROOT / GSC_VERIFICATION_FILE
+    desired = GSC_VERIFICATION_BODY.encode("utf-8")
+    if not path.is_file() or path.read_bytes() != desired:
+        path.write_bytes(desired)
+        log(f"search console: restored {GSC_VERIFICATION_FILE}")
+    idx = ROOT / "index.html"
+    if not idx.is_file():
+        return
+    html = idx.read_text(encoding="utf-8")
+    html2 = ensure_gsc_meta(html)
+    if html2 != html:
+        idx.write_text(html2, encoding="utf-8")
+        log("search console: restored homepage verification meta tag")
+
+
 def integrity(h):
     checks = [
         (h.count("<!DOCTYPE") == 1, "one DOCTYPE"), (h.count("</html>") == 1, "one </html>"),
@@ -1124,6 +1159,7 @@ def main():
     orig = idx.read_text(encoding="utf-8")
     h = orig
     h = ensure_pageviews_beacon_in(h)
+    h = ensure_gsc_meta(h)
     failed = []
     vals = {}
     asof_iso = {}
@@ -1326,6 +1362,7 @@ def main():
     idx.write_text(h, encoding="utf-8")
     ensure_all_pageviews_beacons()
     update_seo_freshness()
+    ensure_search_console_verification()
     (ROOT / "lakes.json").write_bytes(raw)
     msg = f'daily refresh {NOW.strftime("%Y-%m-%d %H:%M")} MST'
     (ROOT / ".refresh_commit_msg").write_text(msg + "\n")
