@@ -6,9 +6,12 @@ name: satellite
 # Sentinel-2's ~11 AM local overpass has had time to be processed.
 # Sources need no account or key: Element84 Earth Search (AWS open data) primary,
 # Microsoft Planetary Computer (anonymous SAS token) fallback.
+# Fallback cron at 19:51 UTC (12:51 PM Phoenix) is idempotent (commit step no-ops
+# if sat/ is unchanged) in case GitHub drops the :41 slot.
 on:
   schedule:
     - cron: "41 19 * * *"
+    - cron: "51 19 * * *"
   workflow_dispatch: {}
 
 permissions:
