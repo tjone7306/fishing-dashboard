@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="B4U.FISH" />
 <title>Phoenix Lake Levels — Daily Fishing Dashboard</title>
-<meta name="description" content="Daily water levels, weather, bite windows, ramp status, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo." />
+<meta name="description" content="Daily water levels, weather, a daily bite rating, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo." />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -113,8 +113,6 @@
   .fcst-hi{font-size:1.4rem;font-weight:800;line-height:1.1;color:var(--text);font-variant-numeric:tabular-nums}
   .fcst-lo{font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
   .fcst-wind{font-size:.78rem;color:var(--text);margin-top:4px;line-height:1.2}
-  .fcst-baro{font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:1px}
-  .fcst-baro .up{color:#4fc27a}.fcst-baro .dn{color:#f08b8b}.fcst-baro .st{color:#8ea6be}
   .fcst-pick-line{margin-top:10px;padding:9px 12px;background:rgba(79,194,122,.08);border:1px solid rgba(79,194,122,.3);border-radius:10px;font-size:.86rem;line-height:1.4;color:#c8e8d5}
   .fcst-pick-line b{color:var(--good,#4fc27a);font-weight:700}
   .bs-how-toggle{margin-left:8px;background:none;border:none;color:var(--good,#4fc27a);font:inherit;font-size:.8rem;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;white-space:nowrap}
@@ -194,28 +192,6 @@
   .times li{padding:6px 0;border-top:1px solid rgba(255,255,255,.05);font-size:.92rem}
   .times li:first-child{border-top:0}
   .times li b{color:var(--accent);font-weight:600;margin-right:6px}
-  /* solunar tile grid */
-  .sol-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;flex-wrap:wrap}
-  .sol-badge{font-size:.66rem;font-weight:700;letter-spacing:.5px;padding:3px 8px;border-radius:20px;white-space:nowrap}
-  .sol-badge.b-peak{background:rgba(255,140,0,.18);color:#ff8c00;border:1px solid rgba(255,140,0,.4)}
-  .sol-badge.b-good{background:rgba(0,212,170,.12);color:#00d4aa;border:1px solid rgba(0,212,170,.3)}
-  .sol-badge.b-fair{background:rgba(255,215,0,.1);color:#ffd700;border:1px solid rgba(255,215,0,.3)}
-  .sol-badge.b-tough{background:rgba(245,180,76,.12);color:#f5b44c;border:1px solid rgba(245,180,76,.3)}
-  .sol-badge.b-skip{background:rgba(233,100,100,.12);color:#e96464;border:1px solid rgba(233,100,100,.3)}
-  /* Compact 4-in-a-row layout — was 2x2 with lots of wasted space */
-  .sol-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-  .sol-tile{border-radius:8px;padding:6px 7px;display:flex;flex-direction:column;gap:1px;min-width:0}
-  .sol-tile.major{background:rgba(255,140,0,.1);border:1px solid rgba(255,140,0,.28)}
-  .sol-tile.minor{background:rgba(26,140,255,.07);border:1px solid rgba(26,140,255,.2)}
-  .sol-type{font-size:.58rem;font-weight:800;text-transform:uppercase;letter-spacing:.6px;line-height:1.1}
-  .sol-tile.major .sol-type{color:#ff8c00}
-  .sol-tile.minor .sol-type{color:#1a8cff}
-  .sol-win{font-size:.78rem;font-weight:700;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .sol-dur{font-size:.6rem;color:var(--muted);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  @media (max-width:520px){
-    .sol-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-    .sol-win{font-size:.82rem}
-  }
   /* tip */
   .tip{background:rgba(245,180,76,.06);border-left:3px solid var(--warn);padding:10px 12px;border-radius:0 8px 8px 0;margin-top:12px;color:#f5e2b8;font-size:.9rem;line-height:1.5}
   .tip b{color:var(--warn)}
@@ -263,7 +239,7 @@
   .flow-srp-btn::after{content:"↗";color:var(--muted);font-size:.82rem}
   .flow-srp-btn:hover::after,.flow-srp-btn:focus::after{color:var(--accent)}
   /* === Watershed system panel === */
-  .ws-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  .ws-summary{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
   .ws-summary .stat{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
   .ws-summary .stat .k{color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px}
   .ws-summary .stat .v{font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -583,7 +559,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="b4u.fish">
 <meta property="og:title" content="Phoenix Lake Levels — Daily Fishing Dashboard">
-<meta property="og:description" content="Daily water levels, weather, bite windows, ramp status, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo.">
+<meta property="og:description" content="Daily water levels, weather, a daily bite rating, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo.">
 <meta property="og:url" content="https://b4u.fish/">
 <meta property="og:image" content="https://b4u.fish/og-b4u-v2.png">
 <meta property="og:image:width" content="1200">
@@ -591,10 +567,10 @@
 <meta property="og:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Phoenix Lake Levels — Daily Fishing Dashboard">
-<meta name="twitter:description" content="Daily levels, weather, bite windows and ramp status for seven Phoenix-area lakes, including Alamo.">
+<meta name="twitter:description" content="Daily levels, weather, bite rating and tournament schedules for seven Phoenix-area lakes, including Alamo.">
 <meta name="twitter:image" content="https://b4u.fish/og-b4u-v2.png">
 <meta name="twitter:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Phoenix Lakes Fishing Dashboard","url":"https://b4u.fish/","description":"Daily water levels, weather, bite windows, ramp status, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo.","dateModified":"2026-12-02T18:32:59-07:00"},{"@type":"ItemList","name":"Phoenix-area lakes","numberOfItems":7,"itemListElement":[{"@type":"ListItem","position":1,"name":"Lake Pleasant","url":"https://b4u.fish/lake/az/lake-pleasant/"},{"@type":"ListItem","position":2,"name":"Roosevelt Lake","url":"https://b4u.fish/lake/az/roosevelt/"},{"@type":"ListItem","position":3,"name":"Apache Lake","url":"https://b4u.fish/lake/az/apache/"},{"@type":"ListItem","position":4,"name":"Canyon Lake","url":"https://b4u.fish/lake/az/canyon/"},{"@type":"ListItem","position":5,"name":"Saguaro Lake","url":"https://b4u.fish/lake/az/saguaro/"},{"@type":"ListItem","position":6,"name":"Bartlett Lake","url":"https://b4u.fish/lake/az/bartlett/"},{"@type":"ListItem","position":7,"name":"Alamo Lake","url":"https://b4u.fish/lake/az/alamo/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Phoenix Lakes Fishing Dashboard","url":"https://b4u.fish/","description":"Daily water levels, weather, a daily bite rating, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo.","dateModified":"2026-12-02T18:57:47-07:00"},{"@type":"ItemList","name":"Phoenix-area lakes","numberOfItems":7,"itemListElement":[{"@type":"ListItem","position":1,"name":"Lake Pleasant","url":"https://b4u.fish/lake/az/lake-pleasant/"},{"@type":"ListItem","position":2,"name":"Roosevelt Lake","url":"https://b4u.fish/lake/az/roosevelt/"},{"@type":"ListItem","position":3,"name":"Apache Lake","url":"https://b4u.fish/lake/az/apache/"},{"@type":"ListItem","position":4,"name":"Canyon Lake","url":"https://b4u.fish/lake/az/canyon/"},{"@type":"ListItem","position":5,"name":"Saguaro Lake","url":"https://b4u.fish/lake/az/saguaro/"},{"@type":"ListItem","position":6,"name":"Bartlett Lake","url":"https://b4u.fish/lake/az/bartlett/"},{"@type":"ListItem","position":7,"name":"Alamo Lake","url":"https://b4u.fish/lake/az/alamo/"}]}]}</script>
 </head>
 <body>
 <div class="wrap">
@@ -717,21 +693,16 @@
       </div>
       <div>
         <span class="date" id="date-badge">Wednesday, December 2, 2026</span>
-        <div class="updated">Last updated <b>Wednesday, December 2, 2026 at 6:32 PM MST</b></div>
+        <div class="updated">Last updated <b>Wednesday, December 2, 2026 at 6:57 PM MST</b></div>
       </div>
     </div>
 
     <div class="hx-col hx-colL">
     <div class="hx-copy">
       <div class="hx-kick">Tonight's bite</div>
-      <div class="hx-hl"><span id="hero-hl1">Tough by day —</span><br><span id="hero-hl2">midday window opens</span></div>
+      <div class="hx-hl"><span id="hero-hl1">Tough day —</span><br><span id="hero-hl2">grind it out</span></div>
     </div>
 
-    <div>
-      <div class="hx-kick" style="margin-bottom:5px">Best bite windows</div>
-      <div class="hx-windows" id="hero-windows"><div class="hx-win"><span class="wt">○ Minor</span><span class="wr">5:41 AM – 7:41 AM</span><span class="wl">moonrise</span></div><div class="hx-win"><span class="wt">● Major</span><span class="wr">11:53 AM – 1:53 PM</span><span class="wl">overhead</span></div><div class="hx-win"><span class="wt">○ Minor</span><span class="wr">5:55 PM – 7:55 PM</span><span class="wl">moonset</span></div><div class="hx-win"><span class="wt">● Major</span><span class="wr">11:53 PM – 1:53 AM</span><span class="wl">underfoot</span></div><div class="hx-win"><span class="wt">○ Minor</span><span class="wr">4:36 AM – 6:36 AM</span><span class="wl">moonrise</span></div><div class="hx-win"><span class="wt">● Major</span><span class="wr">11:07 AM – 1:07 PM</span><span class="wl">overhead</span></div><div class="hx-win"><span class="wt">○ Minor</span><span class="wr">5:27 PM – 7:27 PM</span><span class="wl">moonset</span></div><div class="hx-win"><span class="wt">● Major</span><span class="wr">11:07 PM – 1:07 AM</span><span class="wl">underfoot</span></div></div>
-      </div>
-      <div class="hx-why" id="hero-why">Falling fast pressure (sharp fall ahead of storms); waxing crescent moonrise window near dawn + hot (106°)</div>
     </div>
 
     <div class="hx-col hx-colR">
@@ -739,12 +710,11 @@
       <div class="hx-gauge">
         <svg viewBox="0 0 160 160" width="100%" height="100%" aria-hidden="true">
           <circle cx="80" cy="80" r="70" fill="none" stroke="rgba(6,11,18,.5)" stroke-width="11"/>
-          <circle id="hero-ring" class="hx-ring" cx="80" cy="80" r="70" fill="none" stroke="#f0913f" stroke-width="11" stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="255.1" transform="rotate(-90 80 80)"/>
+          <circle id="hero-ring" class="hx-ring" cx="80" cy="80" r="70" fill="none" stroke="#f0913f" stroke-width="11" stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="0" transform="rotate(-90 80 80)"/>
         </svg>
         <div class="ctr">
-          <div class="hx-gl">Score</div>
-          <div class="hx-num" id="hero-score">73</div>
-          <div class="hx-tier" id="hero-tier">Solid bite</div>
+          <div class="hx-gl">Bite</div>
+          <div class="hx-tier" id="hero-tier">Tough day</div>
         </div>
       </div>
       <div class="hx-chips">
@@ -752,7 +722,6 @@
         <span class="hx-chip"><span class="ic">🌙</span>Lo <b id="hero-lo">78°</b></span>
         <span class="hx-chip"><span class="ic">💨</span><b id="hero-wind">S 5</b></span>
         <span class="hx-chip"><span class="ic">☁️</span>Sky <b id="hero-sky">51%</b></span>
-        <span class="hx-chip"><span class="ic">📊</span><b id="hero-baro">29.80″</b>&nbsp;<span id="hero-baro-tr" style="color:#9fb6cc;font-weight:400">falling fast</span></span>
         <span class="hx-chip"><span class="ic" id="hero-moon-ic">🌒</span><span id="hero-moon">Crescent 1%</span></span>
       </div>
     </div>
@@ -802,42 +771,25 @@
     var by=bs.by_day||[]; var t=null;
     for(var i=0;i<by.length;i++){ if(by[i].is_today){t=by[i];break;} }
     if(!t) t=by[0]; if(!t) return;
-    var b=bs.baro_now||{};
     var TIER={peak:'#36c98d',good:'#4fc27a',fair:'#f5b44c',tough:'#f0913f',skip:'#e2655f'};
     var col=TIER[t.tier]||'#f5b44c';
     function set(id,txt){var n=document.getElementById(id); if(n!=null&&txt!=null) n.textContent=txt;}
-    function startHour(w){var m=/(\d{1,2}):\d{2}\s*(AM|PM)/i.exec(w||'');if(!m)return null;var h=parseInt(m[1],10)%12;if(/pm/i.test(m[2]))h+=12;return h;}
     function shortPhase(p){p=p||'';if(/new/i.test(p))return'New';if(/full/i.test(p))return'Full';if(/gibbous/i.test(p))return'Gibbous';if(/crescent/i.test(p))return'Crescent';if(/quarter/i.test(p))return'Quarter';return p;}
     function moonEmoji(p,il){p=p||'';if(/new/i.test(p))return'🌑';if(/full/i.test(p))return'🌕';var wax=/waxing/i.test(p);
       if(/crescent/i.test(p))return wax?'🌒':'🌘';if(/quarter/i.test(p))return wax?'🌓':'🌗';if(/gibbous/i.test(p))return wax?'🌔':'🌖';return'🌙';}
     var C=2*Math.PI*70;
-    var pct=Math.max(0,Math.min(100,+t.score||0))/100;
+    var pct=1; // full ring colored by the rating: the site shows no score number
     var ring=document.getElementById('hero-ring');
     if(ring){ring.setAttribute('stroke',col);ring.setAttribute('stroke-dasharray',C.toFixed(1));
       requestAnimationFrame(function(){ring.setAttribute('stroke-dashoffset',(C*(1-pct)).toFixed(1));});}
-    set('hero-score',(t.score!=null?t.score:'NA'));
     var tn=document.getElementById('hero-tier'); if(tn){tn.textContent=t.verdict||t.tier||'';tn.style.color=col;}
-    var sh=startHour(t.best_window); var when=(sh==null?'a':(sh>=16?'dusk':(sh<=10?'dawn':'midday')));
-    var HL={peak:['It’s on','drop everything'],good:['Solid bite','get out there'],fair:['Workable day','pick your window'],tough:['Tough by day',when+' window opens'],skip:['Slow bite','save the gas']};
+    var HL={peak:['It’s on','drop everything'],good:['Solid bite','get out there'],fair:['Workable day','pick your window'],tough:['Tough day','grind it out'],skip:['Slow bite','save the gas']};
     var hl=HL[t.tier]||HL.fair;
     set('hero-hl1',hl[0]+' —'); set('hero-hl2',hl[1]);
-    function repad60(w){var m=/(\d{1,2}):(\d{2})\s*(AM|PM)[\s\S]*?(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(w||'');if(!m)return w||'NA';
-      function to24(h,mm,ap){h=(+h)%12;if(/pm/i.test(ap))h+=12;return h*60+(+mm);}
-      var a=to24(m[1],m[2],m[3]),b=to24(m[4],m[5],m[6]);if(b<a)b+=1440;var c=(a+b)/2;
-      function f(x){x=((Math.round(x)%1440)+1440)%1440;var h=Math.floor(x/60),mm=x%60,ap=h<12?'AM':'PM',h12=h%12||12;return h12+':'+(mm<10?'0'+mm:mm)+' '+ap;}
-      return f(c-60)+' \u2013 '+f(c+60);}
-    var primeWin=repad60(t.best_window);
-    function win60c(hm){if(!hm)return'NA';var pp=hm.split(':');var c=(+pp[0])*60+(+pp[1]);function f(x){x=((Math.round(x)%1440)+1440)%1440;var h=Math.floor(x/60),mm=x%60,ap=h<12?'AM':'PM',h12=h%12||12;return h12+':'+(mm<10?'0'+mm:mm)+' '+ap;}return f(c-60)+' \u2013 '+f(c+60);}
-    var WINS=[{m:false,l:'moonrise',c:t.moonrise},{m:true,l:'overhead',c:t.moon_upper},{m:false,l:'moonset',c:t.moonset},{m:true,l:'underfoot',c:t.moon_lower}];
-    var wc=document.getElementById('hero-windows');
-    if(wc){wc.innerHTML=WINS.map(function(w){var win=win60c(w.c);var best=(win===primeWin)?' best':'';return '<div class="hx-win'+best+'"><span class="wt">'+(w.m?'● Major':'○ Minor')+'</span><span class="wr">'+win+'</span><span class="wl">'+w.l+'</span></div>';}).join('');}
-    set('hero-why',t.reason||'');
     set('hero-hi',(t.high_f!=null?t.high_f+'°':'NA'));
     set('hero-lo',(t.low_f!=null?t.low_f+'°':'NA'));
     set('hero-wind',((t.wind_dir||'')+' '+(t.wind_mph!=null?t.wind_mph:'')).trim()||'NA');
     set('hero-sky',(t.cloud_pct_avg!=null?t.cloud_pct_avg+'%':'NA'));
-    set('hero-baro',(b.now_inhg!=null?b.now_inhg+'″':'NA'));
-    set('hero-baro-tr',(b.trend_label||'').replace(/-/g,' '));
     set('hero-moon-ic',moonEmoji(t.moon_phase,t.moon_illum_pct));
     set('hero-moon',(shortPhase(t.moon_phase)+' '+(t.moon_illum_pct!=null?t.moon_illum_pct+'%':'')).trim());
     var CMAP={good:'#4fc27a',warn:'#f5b44c',bad:'#e2655f',na:'#7f93a8'};
@@ -860,18 +812,7 @@
       <!-- 7 day tiles populated by JS below -->
     </div>
     <div id="fcst-detail" class="fcst-detail" aria-live="polite"></div>
-    <div class="fcst-pick-line" id="fcst-pick-line">🎯 <b>Pick:</b> <span id="fcst-pick-summary">Loading week ahead…</span><button type="button" class="bs-how-toggle" id="bs-how-toggle" aria-expanded="false" aria-controls="bs-how">how it’s scored ›</button></div>
-    <div class="bs-how" id="bs-how" hidden>
-      <h4>How the Bite Score works — 100 points across 6 factors</h4>
-      <div class="bsf"><span class="w">25</span><span class="t"><b>Barometric pressure & front</b> — the biggest lever. A falling barometer ahead of a front fires the bite; a rising one shuts it down.</span></div>
-      <div class="bsf"><span class="w">20</span><span class="t"><b>Moon & solunar</b> — phase (new and full are strongest) plus whether the moon overhead/underfoot lands in fishable hours.</span></div>
-      <div class="bsf"><span class="w">15</span><span class="t"><b>Wind</b> — a light SW/S breeze (6–15 mph) is ideal; dead calm or a hard north wind costs points.</span></div>
-      <div class="bsf"><span class="w">15</span><span class="t"><b>Cloud cover</b> — overcast and low dawn/dusk light beat bright bluebird skies.</span></div>
-      <div class="bsf"><span class="w">15</span><span class="t"><b>Water temp</b> — how close the surface sits to the bass comfort zone (≈65–78°F).</span></div>
-      <div class="bsf"><span class="w">10</span><span class="t"><b>Stability</b> — a bonus for settled conditions; a recent front or big temperature swing drops it.</span></div>
-      <div class="tot">85+ Drop everything · 70+ Solid bite · 55+ Workable · 35+ Tough day · under 35 Save the gas.</div>
-    </div>
-    <script>(function(){var b=document.getElementById("bs-how-toggle"),p=document.getElementById("bs-how");if(!b||!p)return;b.addEventListener("click",function(){var open=p.hasAttribute("hidden");if(open){p.removeAttribute("hidden");}else{p.setAttribute("hidden","");}b.setAttribute("aria-expanded",open?"true":"false");b.innerHTML=open?"hide ˅":"how it’s scored ›";});})();</script>
+    <div class="fcst-pick-line" id="fcst-pick-line">🎯 <b>Pick:</b> <span id="fcst-pick-summary">Loading week ahead…</span></div>
   </div>
 
   <script>
@@ -975,27 +916,24 @@
     <span id="sort-status" class="sort-status">Using your location to sort by distance…</span>
     <button id="btn-sort-distance" class="sort-btn" type="button" hidden>Re-sort by distance</button>
   </div>
+  <!--app-teaser--><div class="note" data-app-teaser style="margin:0 0 12px">Wind-blown banks, satellite views, best times and ramp status are in the B4UFish iPhone app, coming soon.</div><!--/app-teaser-->
   <div class="grid cols-2" id="snap-list">
 
     <details class="card lake-card compact" data-lake="pleasant" data-label="Lake Pleasant" data-lat="33.8770" data-lon="-112.2733" id="lake-pleasant">
       <summary>
         <div class="lk-shape" data-lake-shape="pleasant"></div>
-        <span class="lk-name">Lake Pleasant <span class="pill warn">Below avg</span> <span class="lk-asof fresh" data-asof-source="cap">live 6:16 PM</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
+        <span class="lk-name">Lake Pleasant <span class="pill warn">Below avg</span> <span class="lk-asof fresh" data-asof-source="cap">live 6:31 PM</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
         <span class="lk-stats">
           <span class="lk-pct warn">65%</span>
-          <span class="lk-elev"><b>1,669.33</b> ft · −32.67</span>
+          <span class="lk-elev"><b>1,669.38</b> ft · −32.62</span>
         </span>
-        <span class="lk-flow" data-flow-row="pleasant"><span class="sf-in">In <span data-snap-cfs-in>1,689</span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out>0</span></span></span>
         <span class="lk-caret" aria-hidden="true">›</span>
       </summary>
       <div class="lk-body">
         <div class="card-sub">Full pool 1,702 ft · New Waddell Dam · Bass, stripers, whites</div>
         <!--level-note--><!--/level-note-->
         <div class="bar"><i class="warn" style="width:65%"></i></div>
-        <div class="row"><span class="k">Storage</span><span class="v">566,473 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>63° / 53°</span></div>
-        <div class="row"><span class="k">Pumped in</span><span class="v">1,689 cfs · from CAP canal</span></div>
-        <div class="row"><span class="k">Wind</span><span class="v" data-wind="pleasant">W 5 mph · East bank</span></div>
-        <div class="row"><span class="k">Ramps</span><span class="v">Scorpion Bay · 10-Lane</span></div>
+        <div class="row"><span class="k">Storage</span><span class="v">566,859 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>63° / 53°</span></div>
         <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=10+Lane+Boat+Ramp+Lake+Pleasant+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="fish-row">
           <button class="fish-btn" type="button" data-fish>Fish here today</button>
@@ -1012,7 +950,6 @@
           <span class="lk-pct warn">67%</span>
           <span class="lk-elev"><b>2,123.46</b> ft · −27.54</span>
         </span>
-        <span class="lk-flow" data-flow-row="roosevelt"><span class="sf-in">In <span data-snap-cfs-in>637</span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out class="sf-na">SRP</span></span></span>
         <span class="lk-caret" aria-hidden="true">›</span>
       </summary>
       <div class="lk-body">
@@ -1020,8 +957,6 @@
         <!--level-note--><!--/level-note-->
         <div class="bar"><i class="warn" style="width:67%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">1,101,262 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>58° / 47°</span></div>
-        <div class="row"><span class="k">Wind</span><span class="v" data-wind="roosevelt">SSE 4 mph · North bank</span></div>
-        <div class="row"><span class="k">Ramps</span><span class="v">Schoolhouse · Cholla</span></div>
         <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Windy+Hill+Boat+Ramp+Roosevelt+Lake+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="roosevelt" data-gpx="habitat/Roosevelt.gpx" data-sites="146" data-surface="2,123.46" data-fullpool="2151"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 146 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
@@ -1039,7 +974,6 @@
           <span class="lk-pct good">94%</span>
           <span class="lk-elev"><b>1,908.40</b> ft · −5.60</span>
         </span>
-        <span class="lk-flow" data-flow-row="apache"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">SRP</span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out class="sf-na">SRP</span></span></span>
         <span class="lk-caret" aria-hidden="true">›</span>
       </summary>
       <div class="lk-body">
@@ -1047,8 +981,6 @@
         <!--level-note--><!--/level-note-->
         <div class="bar"><i class="good" style="width:94%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">230,496 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>63° / 51°</span></div>
-        <div class="row"><span class="k">Wind</span><span class="v" data-wind="apache">SSE 4 mph · North bank</span></div>
-        <div class="row"><span class="k">Ramps</span><span class="v">Burnt Corral · Apache Lake Marina</span></div>
         <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Apache+Lake+Boat+Ramp+Roosevelt+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="apache" data-gpx="habitat/Apache.gpx" data-sites="70" data-surface="1,908.40" data-fullpool="1914"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 70 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
@@ -1066,7 +998,6 @@
           <span class="lk-pct bad">29%</span>
           <span class="lk-elev"><b>1,604.48</b> ft · −56.02</span>
         </span>
-        <span class="lk-flow" data-flow-row="canyon"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">SRP</span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out class="sf-na">SRP</span></span></span>
         <span class="lk-caret" aria-hidden="true">›</span>
       </summary>
       <div class="lk-body">
@@ -1074,8 +1005,6 @@
         <!--level-note--><div class="lk-note" data-level-note="canyon"><b>Note:</b> Lowered for Mormon Flat Dam maintenance (SRP's once-every-20-years drawdown, began Sept. 16, 2026). Low level is expected. The lake and all boat ramps are closed to the public; reopening is targeted for mid-January 2027 after refill (the Forest Service closure order runs through Feb. 28, 2027). <a href="https://www.srpnet.com/grid-water-management/water-management/lakes/canyon-lake-drawdown-project" target="_blank" rel="noopener noreferrer">Source: SRP →</a></div><!--/level-note-->
         <div class="bar"><i class="bad" style="width:29%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">16,658 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>63° / 47°</span></div>
-        <div class="row"><span class="k">Wind</span><span class="v" data-wind="canyon">SSW 8 mph · North bank</span></div>
-        <div class="row"><span class="k">Ramps</span><span class="v">Palo Verde · Boulder Rec</span></div>
         <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Canyon+Lake+Boat+Ramp+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="canyon" data-gpx="habitat/Canyon.gpx" data-sites="20" data-surface="1,604.48" data-fullpool="1660"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 20 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
@@ -1093,7 +1022,6 @@
           <span class="lk-pct good">98%</span>
           <span class="lk-elev"><b>1,527.62</b> ft · −1.38</span>
         </span>
-        <span class="lk-flow" data-flow-row="saguaro"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">SRP</span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out>8</span></span></span>
         <span class="lk-caret" aria-hidden="true">›</span>
       </summary>
       <div class="lk-body">
@@ -1101,8 +1029,6 @@
         <!--level-note--><!--/level-note-->
         <div class="bar"><i class="good" style="width:98%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">68,035 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>64° / 47°</span></div>
-        <div class="row"><span class="k">Wind</span><span class="v" data-wind="saguaro">SSW 8 mph · North bank</span></div>
-        <div class="row"><span class="k">Ramps</span><span class="v">Saguaro Lake Marina</span></div>
         <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Saguaro+Lake+Boat+Ramp+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="saguaro" data-gpx="habitat/Saguaro.gpx" data-sites="75" data-surface="1,527.62" data-fullpool="1529"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 75 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
@@ -1120,7 +1046,6 @@
           <span class="lk-pct good">99%</span>
           <span class="lk-elev"><b>1,797.35</b> ft · −0.65</span>
         </span>
-        <span class="lk-flow" data-flow-row="bartlett"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">NA</span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out>915</span></span></span>
         <span class="lk-caret" aria-hidden="true">›</span>
       </summary>
       <div class="lk-body">
@@ -1128,8 +1053,6 @@
         <!--level-note--><!--/level-note-->
         <div class="bar"><i class="good" style="width:99%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">176,347 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>63° / 48°</span></div>
-        <div class="row"><span class="k">Wind</span><span class="v" data-wind="bartlett">SSE 4 mph · North bank</span></div>
-        <div class="row"><span class="k">Ramps</span><span class="v">Bartlett Marina · Rattlesnake Cove</span></div>
         <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Rattlesnake+Cove+Boat+Ramp+Bartlett+Lake" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="habitat" data-habitat="bartlett" data-gpx="habitat/Bartlett.gpx" data-sites="58" data-surface="1,797.35" data-fullpool="1798"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 58 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
         <div class="fish-row">
@@ -1146,7 +1069,6 @@
           <span class="lk-pct good">49%</span>
           <span class="lk-elev"><b>1,129.62</b> ft · −30.8 ft below full</span>
         </span>
-        <span class="lk-flow" data-flow-row="alamo"><span class="sf-in">In <span data-snap-cfs-in class="sf-na">NA</span></span><span class="sf-sep">·</span><span class="sf-out">Out <span data-snap-cfs-out class="sf-na">NA</span></span></span>
         <span class="lk-caret" aria-hidden="true">›</span>
       </summary>
       <div class="lk-body">
@@ -1155,8 +1077,6 @@
         <!--level-note--><!--/level-note-->
         <div class="bar"><i class="good" style="width:49%"></i></div>
         <div class="row"><span class="k">Storage</span><span class="v">156,583 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>66° / 45°</span></div>
-        <div class="row"><span class="k">Wind</span><span class="v" data-wind="alamo">SW 5 mph · East bank</span></div>
-        <div class="row"><span class="k">Ramps</span><span class="v">Main · Cholla</span></div>
         <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Alamo+Lake+State+Park+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
         <div class="fish-row">
           <button class="fish-btn" type="button" data-fish>Fish here today</button>
@@ -1191,9 +1111,6 @@
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',render); else render();
 })();
 </script>
-
-  <!-- SRP STREAMFLOW LINK -->
-  <div style="margin-top:20px"><a class="flow-srp-btn" href="https://streamflow.watershedconnection.com/dwr" target="_blank" rel="noopener noreferrer">View full SRP streamflow report</a></div>
 
   <!-- ===== v11: LIVE RADAR — collapsed by default, opens on tap ===== -->
   <details class="card radar-card" id="radar-card">
@@ -1231,7 +1148,7 @@
   <details class="card radar-card" id="ws-card" style="margin-top:12px">
     <summary class="radar-summary">
       <span class="radar-title"><span class="radar-icon">💧</span>Salt, Verde & CAP Watersheds</span>
-      <span class="radar-hint">system storage & flow · tap to open</span>
+      <span class="radar-hint">system storage · tap to open</span>
       <span class="radar-caret" aria-hidden="true">›</span>
     </summary>
     <div class="ws-cbody">
@@ -1244,173 +1161,8 @@
     <div class="stat">
       <div class="k">System fill</div><div class="v" style="color:var(--good)">73%</div><div class="delta">vs year ago +16%</div>
     </div>
-    <div class="stat">
-      <div class="k">Total inflow</div>
-      <div class="v" style="color:var(--in)">NA <span style="font-size:.78rem;font-weight:500;color:var(--muted)">cfs</span></div>
-      <div class="delta">NA vs yesterday</div>
-    </div>
-    <div class="stat">
-      <div class="k">Total release</div>
-      <div class="v" style="color:var(--out)">923 <span style="font-size:.78rem;font-weight:500;color:var(--muted)">cfs</span></div>
-      <div class="delta up">+653 cfs vs yesterday</div>
-    </div>
   </div>
 
-
-  <div class="ws-scheme">
-    <h3>System Flow <span class="legend"><span><i class="i-snow"></i> Snowpack</span><span><i class="i-in"></i> Inflow</span><span><i class="i-out"></i> Release</span></span></h3>
-    <svg class="scheme" viewBox="0 0 750 620" preserveAspectRatio="xMidYMid meet" aria-label="Salt, Verde and CAP watershed flow schematic">
-      <defs>
-        <linearGradient id="waterFill" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0%" stop-color="#3fa4e0"/><stop offset="100%" stop-color="#8bd3f0"/>
-        </linearGradient>
-        <linearGradient id="waterFillBad" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0%" stop-color="#c23535"/><stop offset="100%" stop-color="#f08b8b"/>
-        </linearGradient>
-        <linearGradient id="waterFillWarn" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0%" stop-color="#c88424"/><stop offset="100%" stop-color="#f5c87a"/>
-        </linearGradient>
-        <linearGradient id="wgScheme" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cb7ee"/><stop offset="1" stop-color="#1d6cab"/></linearGradient>
-      </defs>
-      <!-- Salt branch -->
-      <text class="branch-label" x="120" y="14">Salt River Watershed</text>
-      <text class="snow-label" x="120" y="30">SWE 104% of normal</text>
-      <g transform="translate(120,60)">
-        <polygon class="snow" points="-34,10 -22,-14 -10,10"/>
-        <polygon class="snow" points="-18,10 -6,-18 6,10"/>
-        <polygon class="snow" points="2,10 14,-12 26,10"/>
-        <circle class="flake" cx="-28" cy="14" r="1.4" fill="var(--snow)"/>
-        <circle class="flake b" cx="-12" cy="14" r="1.1" fill="var(--snow)"/>
-        <circle class="flake c" cx="4" cy="14" r="1.3" fill="var(--snow)"/>
-        <circle class="flake d" cx="20" cy="14" r="1.1" fill="var(--snow)"/>
-      </g>
-      <!-- Verde branch -->
-      <text class="branch-label" x="375" y="14">Verde River Watershed</text>
-      <text class="snow-label" x="375" y="30">SWE 88% of normal</text>
-      <g transform="translate(375,60)">
-        <polygon class="snow" points="-30,10 -18,-12 -6,10"/>
-        <polygon class="snow" points="-14,10 -2,-16 10,10"/>
-        <polygon class="snow" points="6,10 18,-10 30,10"/>
-        <circle class="flake b" cx="-24" cy="14" r="1.2" fill="var(--snow)"/>
-        <circle class="flake" cx="-8" cy="14" r="1.1" fill="var(--snow)"/>
-        <circle class="flake d" cx="8" cy="14" r="1.3" fill="var(--snow)"/>
-        <circle class="flake c" cx="24" cy="14" r="1.1" fill="var(--snow)"/>
-      </g>
-      <!-- CAP / Pleasant branch -->
-      <text class="branch-label" x="630" y="14">CAP · Lake Pleasant</text>
-      <text class="snow-label" x="630" y="30">Colorado River (pumped)</text>
-      <g transform="translate(630,60)">
-        <circle cx="-22" cy="6" r="6" fill="none" stroke="var(--in)" stroke-width="1.8"/>
-        <path d="M -16 6 L -2 6 M -8 0 L -2 6 L -8 12" fill="none" stroke="var(--in)" stroke-width="1.8" stroke-linecap="round"/>
-        <text x="14" y="10" font-size="10" fill="var(--muted)">canal pump</text>
-      </g>
-      <!-- Roosevelt -->
-      <g transform="translate(120,140)">
-        <g class="ws-lake" data-ws-lake="roosevelt" data-h="70"></g>
-        <text class="reservoir-label" y="-6">Roosevelt</text>
-        <text class="reservoir-pct" y="42" fill="#fff">67%</text>
-        <text class="reservoir-sub" y="86">1,101K AF · 2,123 ft</text>
-      </g>
-      <!-- Apache -->
-      <g transform="translate(120,260)">
-        <g class="ws-lake" data-ws-lake="apache" data-h="56"></g>
-        <text class="reservoir-label" y="-6">Apache</text>
-        <text class="reservoir-pct" y="36" fill="#fff">94%</text>
-        <text class="reservoir-sub" y="72">230K AF · 1,908 ft</text>
-      </g>
-      <!-- Canyon -->
-      <g transform="translate(120,360)">
-        <g class="ws-lake" data-ws-lake="canyon" data-h="48"></g>
-        <text class="reservoir-label" y="-6">Canyon</text>
-        <text class="reservoir-pct" y="32" fill="#fff">29%</text>
-        <text class="reservoir-sub" y="64">17K AF · 1,604 ft</text>
-      </g>
-      <!-- Saguaro -->
-      <g transform="translate(120,452)">
-        <g class="ws-lake" data-ws-lake="saguaro" data-h="48"></g>
-        <text class="reservoir-label" y="-6">Saguaro</text>
-        <text class="reservoir-pct" y="32" fill="#fff">98%</text>
-        <text class="reservoir-sub" y="64">68K AF · 1,528 ft</text>
-      </g>
-      <!-- Horseshoe -->
-      <g transform="translate(375,140)">
-        <g class="ws-lake" data-ws-lake="horseshoe" data-h="48"></g>
-        <text class="reservoir-label" y="-6">Horseshoe</text>
-        <text class="reservoir-pct" y="32" fill="#fff">79%</text>
-        <text class="reservoir-sub" y="64">87K AF · 2,017 ft</text>
-      </g>
-      <!-- Bartlett -->
-      <g transform="translate(375,280)">
-        <g class="ws-lake" data-ws-lake="bartlett" data-h="52"></g>
-        <text class="reservoir-label" y="-6">Bartlett</text>
-        <text class="reservoir-pct" y="34" fill="#fff">99%</text>
-        <text class="reservoir-sub" y="68">176K AF · 1,797 ft</text>
-      </g>
-      <!-- Lake Pleasant (CAP) -->
-      <g transform="translate(630,260)">
-        <g class="ws-lake" data-ws-lake="pleasant" data-h="60"></g>
-        <text class="reservoir-label" y="-6">Lake Pleasant</text>
-        <text class="reservoir-pct" y="38" fill="#fff">65%</text>
-        <text class="reservoir-sub" y="76">566K AF · 1,669 ft</text>
-      </g>
-      <!-- Salt flows -->
-      <path class="flow-in" stroke-width="5" d="M 120 92 L 120 138"/>
-      <text class="flow-label-in" data-flow="roosevelt-in" x="135" y="118">↓ 815 cfs</text>
-      <path class="flow-out" stroke-width="2.5" d="M 120 212 L 120 258"/>
-      <text class="flow-label-out" data-flow="roosevelt-out" x="135" y="240">↓ SRP</text>
-      <path class="flow-out" stroke-width="2.8" d="M 120 318 L 120 358"/>
-      <text class="flow-label-out" data-flow="apache-out" x="135" y="342">↓ SRP</text>
-      <path class="flow-out" stroke-width="3" d="M 120 410 L 120 450"/>
-      <text class="flow-label-out" data-flow="canyon-out" x="135" y="434">↓ SRP</text>
-      <path class="flow-out" stroke-width="3" d="M 120 500 L 120 560"/>
-      <text class="flow-label-out" data-flow="saguaro-out" x="135" y="548">↓ 582 cfs</text>
-      <!-- Verde flows -->
-      <path class="flow-in" stroke-width="3.5" d="M 375 92 L 375 138"/>
-      <text class="flow-label-in" data-flow="horseshoe-in" x="390" y="118">↓ 328 cfs</text>
-      <path class="flow-out" stroke-width="2" d="M 375 190 L 375 278"/>
-      <text class="flow-label-out" data-flow="horseshoe-out" x="390" y="240">↓ 370 cfs</text>
-      <path class="flow-out" stroke-width="2.5" d="M 375 334 L 375 500"/>
-      <text class="flow-label-out" data-flow="bartlett-out" x="390" y="430">↓ 154 cfs</text>
-      <path class="flow-out" stroke-width="3" d="M 375 500 Q 375 540 330 560 L 200 560"/>
-      <!-- CAP / Pleasant flows -->
-      <path class="flow-in" stroke-width="4" d="M 630 92 L 630 258"/>
-      <text class="flow-label-in" data-flow="pleasant-in" x="645" y="180">↓ 1,689 cfs</text>
-      <path class="flow-out" stroke-width="3" d="M 630 322 L 630 560 L 460 560"/>
-      <text class="flow-label-out" data-flow="pleasant-out" x="645" y="430">↓ 0 cfs</text>
-      <!-- Valley delivery -->
-      <g transform="translate(330,580)">
-        <rect x="-130" y="-20" width="260" height="30" rx="14" fill="var(--surface-2)" stroke="var(--border)"/>
-        <text text-anchor="middle" y="0" font-size="12" font-weight="600" fill="var(--text)">Valley delivery</text>
-        <text text-anchor="middle" y="14" font-size="10" fill="var(--muted)">SRP canals · CAP canal · Phoenix metro</text>
-      </g>
-    </svg>
-  </div>
-
-
-<script>
-(function(){
-  function draw(){
-    var el=document.getElementById('lake-shapes-data'); if(!el) return;
-    var P; try{P=JSON.parse(el.textContent);}catch(e){return;}
-    document.querySelectorAll('.ws-lake[data-ws-lake]').forEach(function(g){
-      var lk=g.getAttribute('data-ws-lake'); var d=P[lk]; if(!d) return;
-      var Hb=parseFloat(g.getAttribute('data-h'))||56, W=96;
-      var pe=g.parentNode.querySelector('.reservoir-pct');
-      var p=pe?parseInt(pe.textContent,10):NaN;
-      var fit=Math.min(W/d.vbw,(Hb-2)/d.vbh);
-      var sw=d.vbw*fit, sh=d.vbh*fit;
-      var base='translate('+(-sw/2).toFixed(2)+' '+((Hb-sh)/2).toFixed(2)+') scale('+fit.toFixed(4)+')';
-      var s=isNaN(p)?1:Math.sqrt(Math.max(0,Math.min(100,p))/100);
-      var wtr=base+' translate('+d.cx+' '+d.cy+') scale('+s.toFixed(3)+') translate('+(-d.cx)+' '+(-d.cy)+')';
-      g.innerHTML='<path d="'+d.path+'" transform="'+base+'" fill="#7c6634" stroke="#9c854e" stroke-width=".5"/>'
-        +'<path class="lkwater" d="'+d.path+'" transform="'+wtr+'" fill="url(#wgScheme)" stroke="#dff1ff" stroke-width=".6" stroke-opacity=".7"/>';
-    });
-  }
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',draw); else draw();
-})();
-</script>
-
-  <div class="ws-foot">Live streamflow from USGS NWIS: Salt River near Roosevelt (Roosevelt inflow), Salt River below Stewart Mtn Dam (Saguaro outflow), Verde River above Horseshoe (Horseshoe inflow), Verde River below Bartlett Dam (Bartlett outflow). Middle reservoir releases (Roosevelt→Apache→Canyon→Saguaro, Horseshoe→Bartlett) are SRP-managed and not on public gauges.</div>
   </div>
   </details>
 
@@ -1454,14 +1206,13 @@
     <a href="https://forecast.weather.gov/MapClick.php?lat=33.45&lon=-112.07" target="_blank" rel="noopener noreferrer">NWS Phoenix</a> ·
     <a href="https://www.timeanddate.com/moon/usa/phoenix" target="_blank" rel="noopener noreferrer">Moon phase</a> ·
     <a href="https://www.airnow.gov/?city=Phoenix&state=AZ&country=USA" target="_blank" rel="noopener noreferrer">AirNow Phoenix</a> ·
-    <a href="https://www.usairnet.com/cgi-bin/launch/code.cgi?sta=KPHX&state=AZ" target="_blank" rel="noopener noreferrer">KPHX baro</a> ·
     <a href="https://www.azgfd.com/fishing-2/where-to-fish/fishing-report-archive/" target="_blank" rel="noopener noreferrer">AZGFD reports</a>
     <div style="margin-top:10px;color:var(--muted);font-size:.78rem">Auto-refreshed by a scheduled task. Never fabricates values — uses NA when a source doesn't publish.</div>
   </footer>
 
 </div>
 
-<script id="bs-data" type="application/json">{"generated": "2026-12-02T18:32:59-07:00", "version": 2, "today_date": "2026-12-02", "baro_now": {"now_inhg": 29.79, "trend_6h_inhg": 0.12, "trend_24h_inhg": 0.17, "trend_label": "rising-fast"}, "today_hourly": [{"h": 6, "temp": 59, "wind_mph": 14, "wind_dir": "SE", "cloud_pct": 0}, {"h": 7, "temp": 61, "wind_mph": 14, "wind_dir": "SE", "cloud_pct": 0}, {"h": 8, "temp": 63, "wind_mph": 17, "wind_dir": "SSE", "cloud_pct": 0}, {"h": 9, "temp": 64, "wind_mph": 15, "wind_dir": "SSE", "cloud_pct": 79}, {"h": 10, "temp": 66, "wind_mph": 26, "wind_dir": "S", "cloud_pct": 87}, {"h": 11, "temp": 63, "wind_mph": 21, "wind_dir": "W", "cloud_pct": 76}, {"h": 12, "temp": 63, "wind_mph": 12, "wind_dir": "WSW", "cloud_pct": 90}, {"h": 13, "temp": 61, "wind_mph": 20, "wind_dir": "WNW", "cloud_pct": 86}, {"h": 14, "temp": 57, "wind_mph": 15, "wind_dir": "W", "cloud_pct": 96}, {"h": 15, "temp": 57, "wind_mph": 3, "wind_dir": "VRB", "cloud_pct": 90}, {"h": 16, "temp": 57, "wind_mph": 9, "wind_dir": "SW", "cloud_pct": 89}, {"h": 17, "temp": 57, "wind_mph": 7, "wind_dir": "WSW", "cloud_pct": 81}, {"h": 18, "temp": 59, "wind_mph": 0, "wind_dir": "", "cloud_pct": 58}, {"h": 19, "temp": 57, "wind_mph": 0, "wind_dir": "", "cloud_pct": 57}, {"h": 20, "temp": 56, "wind_mph": 0, "wind_dir": "", "cloud_pct": 61}, {"h": 21, "temp": 55, "wind_mph": 0, "wind_dir": "", "cloud_pct": 49}, {"h": 22, "temp": 55, "wind_mph": 0, "wind_dir": "", "cloud_pct": 35}, {"h": 23, "temp": 55, "wind_mph": 0, "wind_dir": "", "cloud_pct": 34}], "by_day": [{"date": "2026-12-02", "label": "Wed", "is_today": true, "high_f": 68, "low_f": 50, "wind_dir": "", "wind_mph": 0, "cloud_pct_avg": 83, "narrative": "Slight Chance Rain Showers then Patchy Fog", "moon_phase": "Waning Crescent", "moon_illum_pct": 34, "moon_upper": "07:27", "moon_lower": "19:52", "moonrise": "01:16", "moonset": "13:29", "sunrise": "07:15", "sunset": "17:20", "press_label": "rising-fast", "press_context": "rising behind a front", "front_phase": "post-front", "score": 39, "tier": "tough", "verdict": "Tough day", "best_window": "6:27 AM – 8:27 AM", "reason": "Rising fast pressure (rising behind a front) + waning crescent overhead window near dawn/dusk"}, {"date": "2026-12-03", "label": "Thu", "is_today": false, "high_f": 65, "low_f": 50, "wind_dir": "ESE", "wind_mph": 2, "cloud_pct_avg": 33, "narrative": "Patchy Fog then Mostly Sunny", "moon_phase": "Waning Crescent", "moon_illum_pct": 25, "moon_upper": "08:10", "moon_lower": "20:35", "moonrise": "02:17", "moonset": "13:57", "sunrise": "07:16", "sunset": "17:20", "press_label": "rising-fast", "press_context": "rising behind a front", "front_phase": "post-front", "score": 34, "tier": "skip", "verdict": "Save the gas", "best_window": "7:10 AM – 9:10 AM", "reason": "Rising fast pressure (rising behind a front) + waning crescent overhead window near dawn/dusk"}, {"date": "2026-12-04", "label": "Fri", "is_today": false, "high_f": 65, "low_f": 46, "wind_dir": "S", "wind_mph": 2, "cloud_pct_avg": 72, "narrative": "Chance Rain Showers", "moon_phase": "Waning Crescent", "moon_illum_pct": 16, "moon_upper": "08:54", "moon_lower": "21:19", "moonrise": "03:17", "moonset": "14:25", "sunrise": "07:17", "sunset": "17:20", "press_label": "falling", "press_context": "falling ahead of a front", "front_phase": "pre-front", "score": 67, "tier": "fair", "verdict": "Workable", "best_window": "7:54 AM – 9:54 AM", "reason": "Falling pressure (falling ahead of a front) + waning crescent overhead window near dawn/dusk"}, {"date": "2026-12-05", "label": "Sat", "is_today": false, "high_f": 62, "low_f": 41, "wind_dir": "W", "wind_mph": 2, "cloud_pct_avg": 22, "narrative": "Sunny", "moon_phase": "Waning Crescent", "moon_illum_pct": 10, "moon_upper": "09:39", "moon_lower": "22:04", "moonrise": "04:17", "moonset": "14:56", "sunrise": "07:18", "sunset": "17:20", "press_label": "rising", "press_context": "no front", "front_phase": "stable", "score": 47, "tier": "tough", "verdict": "Tough day", "best_window": "8:39 AM – 10:39 AM", "reason": "Rising pressure (no front) + waning crescent overhead window near dawn/dusk"}, {"date": "2026-12-06", "label": "Sun", "is_today": false, "high_f": 62, "low_f": 41, "wind_dir": "", "wind_mph": 0, "cloud_pct_avg": 5, "narrative": "Sunny", "moon_phase": "Waning Crescent", "moon_illum_pct": 5, "moon_upper": "10:26", "moon_lower": "22:51", "moonrise": "05:17", "moonset": "15:31", "sunrise": "07:18", "sunset": "17:20", "press_label": "rising", "press_context": "rising behind a front", "front_phase": "post-front", "score": 30, "tier": "skip", "verdict": "Save the gas", "best_window": "9:26 AM – 11:26 AM", "reason": "Rising pressure (rising behind a front) + waning crescent overhead window"}, {"date": "2026-12-07", "label": "Mon", "is_today": false, "high_f": 65, "low_f": 42, "wind_dir": "ENE", "wind_mph": 2, "cloud_pct_avg": 8, "narrative": "Sunny", "moon_phase": "Waning Crescent", "moon_illum_pct": 2, "moon_upper": "11:16", "moon_lower": "23:41", "moonrise": "06:17", "moonset": "16:11", "sunrise": "07:19", "sunset": "17:20", "press_label": "falling", "press_context": "falling ahead of a front", "front_phase": "pre-front", "score": 54, "tier": "tough", "verdict": "Tough day", "best_window": "10:16 AM – 12:16 PM", "reason": "Falling pressure (falling ahead of a front) + waning crescent overhead window"}, {"date": "2026-12-08", "label": "Tue", "is_today": false, "high_f": 66, "low_f": 41, "wind_dir": "ESE", "wind_mph": 2, "cloud_pct_avg": 11, "narrative": "Sunny", "moon_phase": "New Moon", "moon_illum_pct": 0, "moon_upper": "12:06", "moon_lower": "00:31", "moonrise": "07:15", "moonset": "16:56", "sunrise": "07:20", "sunset": "17:20", "press_label": "stable", "press_context": "no front", "front_phase": "stable", "score": 51, "tier": "tough", "verdict": "Tough day", "best_window": "11:06 AM – 1:06 PM", "reason": "Stable pressure (no front) + new moon overhead window"}]}</script>
+<script id="bs-data" type="application/json">{"generated": "2026-12-02T18:57:47-07:00", "version": 2, "today_date": "2026-12-02", "today_hourly": [{"h": 6, "temp": 59}, {"h": 7, "temp": 61}, {"h": 8, "temp": 63}, {"h": 9, "temp": 64}, {"h": 10, "temp": 66}, {"h": 11, "temp": 63}, {"h": 12, "temp": 63}, {"h": 13, "temp": 61}, {"h": 14, "temp": 57}, {"h": 15, "temp": 57}, {"h": 16, "temp": 57}, {"h": 17, "temp": 57}, {"h": 18, "temp": 55}, {"h": 19, "temp": 57}, {"h": 20, "temp": 56}, {"h": 21, "temp": 55}, {"h": 22, "temp": 55}, {"h": 23, "temp": 55}], "by_day": [{"date": "2026-12-02", "label": "Wed", "is_today": true, "high_f": 68, "low_f": 50, "wind_dir": "", "wind_mph": 0, "cloud_pct_avg": 83, "moon_phase": "Waning Crescent", "moon_illum_pct": 34, "tier": "tough", "verdict": "Tough day"}, {"date": "2026-12-03", "label": "Thu", "is_today": false, "high_f": 65, "low_f": 50, "wind_dir": "ESE", "wind_mph": 2, "cloud_pct_avg": 33, "moon_phase": "Waning Crescent", "moon_illum_pct": 25, "tier": "skip", "verdict": "Save the gas"}, {"date": "2026-12-04", "label": "Fri", "is_today": false, "high_f": 65, "low_f": 46, "wind_dir": "S", "wind_mph": 2, "cloud_pct_avg": 72, "moon_phase": "Waning Crescent", "moon_illum_pct": 16, "tier": "fair", "verdict": "Workable"}, {"date": "2026-12-05", "label": "Sat", "is_today": false, "high_f": 62, "low_f": 41, "wind_dir": "W", "wind_mph": 2, "cloud_pct_avg": 22, "moon_phase": "Waning Crescent", "moon_illum_pct": 10, "tier": "tough", "verdict": "Tough day"}, {"date": "2026-12-06", "label": "Sun", "is_today": false, "high_f": 62, "low_f": 41, "wind_dir": "", "wind_mph": 0, "cloud_pct_avg": 5, "moon_phase": "Waning Crescent", "moon_illum_pct": 5, "tier": "skip", "verdict": "Save the gas"}, {"date": "2026-12-07", "label": "Mon", "is_today": false, "high_f": 65, "low_f": 42, "wind_dir": "ENE", "wind_mph": 2, "cloud_pct_avg": 8, "moon_phase": "Waning Crescent", "moon_illum_pct": 2, "tier": "tough", "verdict": "Tough day"}, {"date": "2026-12-08", "label": "Tue", "is_today": false, "high_f": 66, "low_f": 41, "wind_dir": "ESE", "wind_mph": 2, "cloud_pct_avg": 11, "moon_phase": "New Moon", "moon_illum_pct": 0, "tier": "tough", "verdict": "Tough day"}]}</script>
 <script>
 // --- Weather Alerts: auto-scan today + 3-day forecast for wind>15, temp>95, thunderstorms/monsoons ---
 (function(){
@@ -1748,113 +1499,6 @@
   if(state){ render(); scheduleNext(); }
 })();
 
-// --- Live USGS streamflow for lake cards + watershed diagram ---
-(function(){
-  // Map of display-target -> USGS NWIS site number
-  // Only 4 gauges cover the Salt-Verde chain; middle reservoir releases are SRP-managed.
-  var GAUGES = {
-    'roosevelt-in':  '09498500', // Salt River near Roosevelt, AZ  (inflow to Roosevelt)
-    'saguaro-out':   '09502000', // Salt River below Stewart Mountain Dam (outflow from Saguaro)
-    'horseshoe-in':  '09508500', // Verde River above Horseshoe, below Tangle Creek
-    'bartlett-out':  '09510000'  // Verde River below Bartlett Dam
-  };
-
-  function fmt(n){
-    if(n === null || n === undefined || isNaN(n)) return null;
-    var v = Math.round(n);
-    return v.toLocaleString('en-US');
-  }
-
-  function fetchSite(site){
-    var url = 'https://waterservices.usgs.gov/nwis/iv/?format=json&sites=' +
-              site + '&parameterCd=00060&period=P1D';
-    return fetch(url).then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(data){
-        try {
-          var ts = data.value.timeSeries[0];
-          var vals = ts.values[0].value;
-          for(var i = vals.length - 1; i >= 0; i--){
-            var v = parseFloat(vals[i].value);
-            if(!isNaN(v) && v >= 0) return v;
-          }
-        } catch(e){}
-        return null;
-      }).catch(function(){ return null; });
-  }
-
-  // Map flow-key -> {cardSelector (for card update), svgSelector}
-  // Card updates: Roosevelt inflow = Roosevelt In; Saguaro outflow = Saguaro Out; etc.
-  var CARD_MAP = {
-    'roosevelt-in':  { lake: 'roosevelt', dir: 'in'  },
-    'saguaro-out':   { lake: 'saguaro',   dir: 'out' },
-    'horseshoe-in':  { lake: 'horseshoe', dir: 'in'  }, // horseshoe card may not exist — harmless
-    'bartlett-out':  { lake: 'bartlett',  dir: 'out' }
-  };
-
-  function updateCard(lake, dir, cfs){
-    var row = document.querySelector('[data-flow-row="' + lake + '"]');
-    if(!row) return;
-    var el = row.querySelector('[data-snap-cfs-' + dir + ']');
-    if(!el) return;
-    if(cfs === null){
-      el.textContent = 'NA';
-      el.classList.add('sf-na');
-    } else {
-      el.textContent = fmt(cfs);
-      el.classList.remove('sf-na');
-    }
-  }
-
-  function updateSvg(key, cfs){
-    var el = document.querySelector('text[data-flow="' + key + '"]');
-    if(!el) return;
-    if(cfs === null){
-      el.textContent = '↓ NA';
-    } else {
-      el.textContent = '↓ ' + fmt(cfs) + ' cfs';
-    }
-  }
-
-  function updateLakePleasantCard(){
-    // Lake Pleasant is CAP-fed (Colorado River via canal) — no USGS gauge in Salt-Verde system.
-    var row = document.querySelector('[data-flow-row="pleasant"]');
-    if(!row) return;
-    var rowIn = row.querySelector('[data-snap-cfs-in]');
-    var rowOut = row.querySelector('[data-snap-cfs-out]');
-    if(rowIn){ rowIn.textContent = 'CAP'; }
-    if(rowOut){ rowOut.textContent = 'CAP'; }
-  }
-
-  function markSrpInternal(lake, dir){
-    var row = document.querySelector('[data-flow-row="' + lake + '"]');
-    if(!row) return;
-    var el = row.querySelector('[data-snap-cfs-' + dir + ']');
-    if(el){ el.textContent = 'SRP'; }
-  }
-
-  // Cards without live gauges — mark "SRP" (internal release) once.
-  // Roosevelt OUT, Apache IN/OUT, Canyon IN/OUT, Saguaro IN, Horseshoe OUT, Bartlett IN
-  markSrpInternal('roosevelt', 'out');
-  markSrpInternal('apache', 'in');
-  markSrpInternal('apache', 'out');
-  markSrpInternal('canyon', 'in');
-  markSrpInternal('canyon', 'out');
-  markSrpInternal('saguaro', 'in');
-  markSrpInternal('bartlett', 'in');
-  updateLakePleasantCard();
-
-  var keys = Object.keys(GAUGES);
-  Promise.all(keys.map(function(k){ return fetchSite(GAUGES[k]); }))
-    .then(function(results){
-      keys.forEach(function(k, i){
-        var cfs = results[i];
-        updateSvg(k, cfs);
-        var cm = CARD_MAP[k];
-        if(cm) updateCard(cm.lake, cm.dir, cfs);
-      });
-    });
-})();
-
 // --- 7-Day Outlook (Open-Meteo, no key required) ---
 // Pulls daily forecast for the central Phoenix-lakes area and renders tiles + auto-picks the best fishing day.
 (function(){
@@ -1863,7 +1507,7 @@
   if(!grid) return;
   // Centroid of the 6 lakes — close enough for a regional outlook
   var url = 'https://api.open-meteo.com/v1/forecast?latitude=33.68&longitude=-111.65' +
-            '&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant,pressure_msl_max,pressure_msl_min,weather_code,precipitation_probability_max' +
+            '&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant,weather_code,precipitation_probability_max' +
             '&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,precipitation_probability,precipitation' +
             '&temperature_unit=fahrenheit&wind_speed_unit=mph' +
             '&timezone=America%2FPhoenix&forecast_days=7';
@@ -1906,13 +1550,6 @@
       var dir = wMax<2 ? 'Calm' : windDir(wDeg);
       var pop = dly.precipitation_probability_max[i] || 0;
       var ic = wmoIcon(dly.weather_code[i]);
-      // baro trend: compare today's max to yesterday's max
-      var baroNow = (dly.pressure_msl_max[i] + dly.pressure_msl_min[i])/2;
-      var baroPrev = i>0 ? (dly.pressure_msl_max[i-1] + dly.pressure_msl_min[i-1])/2 : baroNow;
-      var baroTrend = (baroNow - baroPrev);
-      var trendClass = Math.abs(baroTrend) < 0.7 ? 'st' : (baroTrend > 0 ? 'up' : 'dn');
-      var trendArrow = Math.abs(baroTrend) < 0.7 ? '→' : (baroTrend > 0 ? '↑' : '↓');
-      var baroInHg = (baroNow * 0.02953).toFixed(2);
       var s = score(hi, wMax, pop);
       dailyData.push({i:i, hi:hi, lo:lo, wMax:wMax, dir:dir, pop:pop, dayFull:dayFull[date.getDay()], score:s});
       if(s > bestScore){ bestScore = s; bestIdx = i; }
@@ -1924,7 +1561,6 @@
               '<div class="fcst-hi">'+hi+'°</div>'+
               '<div class="fcst-lo">Lo '+lo+'°</div>'+
               '<div class="fcst-wind">'+windText+popText+'</div>'+
-              '<div class="fcst-baro"><b>'+baroInHg+'</b> <span class="'+trendClass+'">'+trendArrow+'</span></div>'+
               '</div>';
     }
     grid.innerHTML = html;
@@ -1947,41 +1583,6 @@
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:14px">Forecast temporarily unavailable</div>';
     pickEl.textContent = 'Will retry on next page load.';
   });
-})();
-
-// --- Per-lake live wind (Open-Meteo, no key required) ---
-(function(){
-  var lakes = [
-    {id:'pleasant',  lat:33.87, lon:-112.27},
-    {id:'roosevelt', lat:33.67, lon:-111.14},
-    {id:'apache',    lat:33.58, lon:-111.25},
-    {id:'canyon',    lat:33.54, lon:-111.43},
-    {id:'saguaro',   lat:33.57, lon:-111.53},
-    {id:'bartlett',  lat:33.83, lon:-111.63}
-  ];
-  var lats = lakes.map(function(l){return l.lat;}).join(',');
-  var lons = lakes.map(function(l){return l.lon;}).join(',');
-  var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lats +
-            '&longitude=' + lons +
-            '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m' +
-            '&wind_speed_unit=mph&timezone=America%2FPhoenix';
-  var dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
-  fetch(url).then(function(r){ return r.ok ? r.json() : null; }).then(function(data){
-    if(!data) return;
-    var arr = Array.isArray(data) ? data : [data];
-    arr.forEach(function(d, i){
-      if(!lakes[i]) return;
-      var el = document.querySelector('[data-wind="' + lakes[i].id + '"]');
-      if(!el || !d || !d.current) return;
-      var spd = Math.round(d.current.wind_speed_10m);
-      var deg = d.current.wind_direction_10m;
-      var gust = Math.round(d.current.wind_gusts_10m || 0);
-      var dir = (spd < 2) ? 'Calm' : dirs[Math.round(deg / 22.5) % 16];
-      var txt = (spd < 2) ? 'Calm' : (dir + ' ' + spd + ' mph');
-      if(spd >= 2 && gust >= spd + 5) txt += ' · G' + gust;
-      el.textContent = txt;
-    });
-  }).catch(function(){ /* silent — leave dash */ });
 })();
 
 // --- HABITAT STRUCTURE MAP (AZGFD GPX + live SRP elevation) ---
@@ -2202,10 +1803,10 @@
       var cLon = lons.length ? (Math.min.apply(null,lons)+Math.max.apply(null,lons))/2 : -111.3;
 
       var map = L.map(mapDiv, {zoomControl:true, attributionControl:true}).setView([cLat,cLon], 13);
-      // Use Esri's free World Imagery (satellite) — no API key, better for seeing shoreline
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      // Esri World Topographic Map — no API key
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 18,
-        attribution: 'Imagery © Esri · Habitat © AZGFD'
+        attribution: 'Map © Esri · Habitat © AZGFD'
       }).addTo(map);
 
       var bounds = L.latLngBounds([]);
@@ -2256,52 +1857,7 @@
   var DATA;
   try { DATA = JSON.parse(dataEl.textContent); } catch(e) { return; }
   function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
-  function tierFor(s){
-    if(s>=85) return 'peak';
-    if(s>=70) return 'good';
-    if(s>=55) return 'fair';
-    if(s>=35) return 'tough';
-    return 'skip';
-  }
-  // Which zone label is "active" given the score (visual emphasis)
-  function activeLabel(s){
-    if(s < 40) return 'tough';
-    if(s < 65) return 'work';
-    return 'solid';
-  }
-
-  function gaugeSvg(score){
-    var s = clamp(score, 0, 100);
-    // Needle rotates from -90 (left, score=0) to +90 (right, score=100)
-    var angle = (-90 + s * 1.8).toFixed(1);
-    var act = activeLabel(s);
-    return '' +
-      '<svg class="bs-gauge" viewBox="0 0 100 65" aria-hidden="true">' +
-        // Background track (dark groove behind the colored arcs)
-        '<path d="M 8 52 A 42 42 0 0 1 92 52" class="bs-gauge-arc-bg"/>' +
-        // Red zone: 0% -> 40% (left to ~108deg)
-        '<path d="M 8 52 A 42 42 0 0 1 37 12" class="bs-gauge-arc bs-arc-r"/>' +
-        // Yellow zone: 40% -> 65%
-        '<path d="M 37 12 A 42 42 0 0 1 69 15" class="bs-gauge-arc bs-arc-y"/>' +
-        // Green zone: 65% -> 100%
-        '<path d="M 69 15 A 42 42 0 0 1 92 52" class="bs-gauge-arc bs-arc-g"/>' +
-        // Tick marks at zone boundaries
-        '<line x1="37" y1="12" x2="34.4" y2="15" class="bs-gauge-tick"/>' +
-        '<line x1="69" y1="15" x2="71.6" y2="17.8" class="bs-gauge-tick"/>' +
-        // Needle (rotates around hub)
-        '<g style="transform-origin:50px 52px;transform:rotate(' + angle + 'deg)">' +
-          '<polygon points="48.2,52 50,11 51.8,52" class="bs-gauge-needle"/>' +
-        '</g>' +
-        // Hub (center cap)
-        '<circle cx="50" cy="52" r="4.4" class="bs-gauge-hub-outer"/>' +
-        '<circle cx="50" cy="52" r="1.6" class="bs-gauge-hub-inner"/>' +
-        // Tier labels under the arc
-        '<text x="9"  y="62" class="bs-gauge-label l-l' + (act==='tough'?' active':'') + '">TOUGH</text>' +
-        '<text x="50" y="62" class="bs-gauge-label l-c' + (act==='work'?' active':'')  + '">WORK</text>' +
-        '<text x="91" y="62" class="bs-gauge-label l-r' + (act==='solid'?' active':'') + '">SOLID</text>' +
-      '</svg>';
-  }
-
+  var TIER_RANK = {peak:5, good:4, fair:3, tough:2, skip:1};
   function decorateOutlookTiles(){
     var grid = document.getElementById('fcst-7day');
     if(!grid) return false;
@@ -2309,7 +1865,7 @@
     if(tiles.length === 0) return false;
 
     var byDay = DATA.by_day || [];
-    var bestIdx = -1, bestScore = -1;
+    var bestIdx = -1, bestRank = -1;
 
     tiles.forEach(function(tile){
       if(tile.querySelector('.fcst-bs')) return;
@@ -2321,30 +1877,23 @@
       var _hi=tile.querySelector('.fcst-hi'); if(_hi&&d.high_f!=null)_hi.textContent=d.high_f+'\u00b0';
       var _lo=tile.querySelector('.fcst-lo'); if(_lo&&d.low_f!=null)_lo.textContent='Lo '+d.low_f+'\u00b0';
       var _wd=tile.querySelector('.fcst-wind'); if(_wd){_wd.textContent=(d.wind_mph!=null&&d.wind_mph<2)?'Calm':((d.wind_dir||'')+' '+(d.wind_mph!=null?d.wind_mph:'')).trim();}
-      var s = d.score;
-      if(s > bestScore){ bestScore = s; bestIdx = i; }
+      var _tier = d.tier || 'fair', r = TIER_RANK[_tier] || 0;
+      if(r > bestRank){ bestRank = r; bestIdx = i; }
 
-      tile.classList.add('bs-' + tierFor(s));
+      tile.classList.add('bs-' + _tier);
       if(d.is_today) tile.classList.add('is-today');
-
-      // Hide the daily baro line — bite score already encodes pressure trend
-      var baro = tile.querySelector('.fcst-baro');
-      if(baro) baro.style.display = 'none';
 
       var bs = document.createElement('div');
       bs.className = 'fcst-bs';
-      bs.title = (d.reason || '') + (d.best_window ? ' · best ' + d.best_window : '');
-      var _tier=tierFor(s),
-          _col={peak:'#4fc27a',good:'#4fc27a',fair:'#f5b44c',tough:'#f0913f',skip:'#e96464'}[_tier]||'#f5b44c',
+      var _col={peak:'#4fc27a',good:'#4fc27a',fair:'#f5b44c',tough:'#f0913f',skip:'#e96464'}[_tier]||'#f5b44c',
           _lbl={peak:'PEAK',good:'GOOD',fair:'FAIR',tough:'TOUGH',skip:'SKIP'}[_tier]||_tier.toUpperCase();
       bs.innerHTML =
         '<div class="bs-eyebrow">Bite</div>' +
-        '<div class="bs-num2" style="color:'+_col+'">' + s + '</div>' +
         '<div class="bs-tag2" style="color:'+_col+'">' + _lbl + '</div>';
       tile.appendChild(bs);
     });
 
-    // PICK = highest bite score
+    // PICK = best bite rating (earliest day wins a tie)
     grid.querySelectorAll('.fcst-tile.pick').forEach(function(t){ t.classList.remove('pick'); });
     if(bestIdx >= 0){
       var pickTile = grid.querySelector('[data-i="' + bestIdx + '"]');
@@ -2353,7 +1902,7 @@
       if(pickEl){
         var d = byDay[bestIdx];
         var when = d.is_today ? 'today' : (bestIdx===1 ? 'tomorrow' : d.label);
-        pickEl.innerHTML = '<b>' + d.label + '</b> (' + when + ') — Bite Score <b>' + d.score + '/100</b> · ' + (d.reason || '');
+        pickEl.innerHTML = '<b>' + d.label + '</b>' + (when !== d.label ? ' (' + when + ')' : '') + ' — ' + (d.verdict || '');
       }
     }
     return true;
@@ -2897,7 +2446,7 @@
   setInterval(render, 60 * 60 * 1000);
 })();
 </script>
-<script id="tournaments-data" type="application/json">{"generated": "2026-12-02T18:32:59-07:00", "today": "2026-12-02", "sources": ["Weekend Warrior Bass Series (Southwest Custom Tackle)", "Midweek Bass Anglers of Arizona", "American Bass Association", "Phoenix Bass Masters", "Arizona Bass Federation (TBF)", "National Bass West", "Roostertales Bass Club", "Arizona Kayak Bass Nation", "Arizona B.A.S.S. Nation", "Arizona B.A.S.S. Nation High School"], "by_lake": {"pleasant": [{"date": "2027-01-16", "series": "Weekend Warrior Bass Series", "name": "Weekend Warrior Bass Series Arizona Region — Lake Pleasant", "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)", "ramp": "Pleasant Harbor Marina South Ramp"}, {"date": "2027-03-13", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 4 — Lake Pleasant", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-05-01", "series": "Arizona Bass Federation", "name": "Arizona Bass Federation Qualifier #6 — Lake Pleasant", "organizer": "Arizona Bass Federation (TBF)", "ramp": "TBA"}, {"date": "2027-08-18", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Lake Pleasant", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}], "roosevelt": [{"date": "2026-12-12", "series": "Weekend Warrior Bass Series", "name": "Weekend Warrior Bass Series Arizona Region — Roosevelt", "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)", "ramp": "Cholla Ramp, Windy Hill"}, {"date": "2026-12-19", "series": "Phoenix Bass Masters", "name": "Phoenix Bass Masters — Roosevelt Lake", "organizer": "Phoenix Bass Masters", "ramp": "Grapevine"}, {"date": "2027-01-09", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 2 — Roosevelt Lake", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-01-09", "series": "National Bass West", "name": "National Bass West Arizona Region RD1 — Roosevelt Lake", "organizer": "National Bass West", "ramp": "Windy Hill Bobcat"}, {"date": "2027-01-20", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Roosevelt Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-02-06", "series": "National Bass West", "name": "National Bass West Arizona Region RD2 — Roosevelt Lake", "organizer": "National Bass West", "ramp": "Windy Hill Bobcat"}, {"date": "2027-03-20", "series": "Arizona B.A.S.S. Nation High School", "name": "Arizona B.A.S.S. Nation High School Qualifier #3 — Roosevelt Lake", "organizer": "Arizona B.A.S.S. Nation High School", "ramp": "Windy Hill / Bobcat Ramp"}, {"date": "2027-04-10", "series": "Arizona B.A.S.S. Nation High School", "name": "Arizona B.A.S.S. Nation High School Qualifier #4 — Roosevelt Lake", "organizer": "Arizona B.A.S.S. Nation High School", "ramp": "Windy Hill / Bobcat Ramp"}, {"date": "2027-04-10", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Roosevelt Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-04-10", "series": "Weekend Warrior Bass Series", "name": "Weekend Warrior Bass Series Arizona Region Championship — Roosevelt Lake", "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)", "ramp": "TBA", "multiday": "10–11"}, {"date": "2027-04-11", "series": "Arizona B.A.S.S. Nation", "name": "Arizona B.A.S.S. Nation Qualifier #5 — Roosevelt Lake", "organizer": "Arizona B.A.S.S. Nation", "ramp": "Cholla Ramp"}, {"date": "2027-04-17", "series": "National Bass West", "name": "National Bass West Arizona Region RD4 — Roosevelt Lake", "organizer": "National Bass West", "ramp": "Windy Hill Bobcat"}, {"date": "2027-04-18", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 6 — Roosevelt Lake", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-05-01", "series": "National Bass West", "name": "National Bass West Arizona Region RD5 — Roosevelt Lake", "organizer": "National Bass West", "ramp": "Windy Hill Bobcat"}, {"date": "2027-05-01", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation AOY State Championship — Roosevelt Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA", "multiday": "1–2"}, {"date": "2027-05-19", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Roosevelt Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-05-22", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation Team Event — Roosevelt Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA"}, {"date": "2027-06-05", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Roosevelt Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}], "apache": [{"date": "2027-02-17", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Apache Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-02-27", "series": "Weekend Warrior Bass Series", "name": "Weekend Warrior Bass Series Arizona Region — Apache Lake", "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)", "ramp": "TBA"}, {"date": "2027-03-06", "series": "Arizona Bass Federation", "name": "Arizona Bass Federation Qualifier #4 — Apache Lake", "organizer": "Arizona Bass Federation (TBF)", "ramp": "TBA", "multiday": "6–7"}, {"date": "2027-03-13", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation AOY Event #4 / WCC Qualifier — Apache Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA"}, {"date": "2027-04-10", "series": "Arizona B.A.S.S. Nation", "name": "Arizona B.A.S.S. Nation Qualifier #4 — Apache Lake", "organizer": "Arizona B.A.S.S. Nation", "ramp": "Burnt Corral"}, {"date": "2027-04-17", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 5 — Apache Lake", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-05-15", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Apache Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-11-17", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Apache Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}], "canyon": [{"date": "2027-02-20", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Canyon Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-07-21", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Canyon Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}], "saguaro": [{"date": "2027-01-30", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Saguaro Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-03-27", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Saguaro Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-04-03", "series": "Arizona Bass Federation", "name": "Arizona Bass Federation Qualifier #5 — Saguaro Lake", "organizer": "Arizona Bass Federation (TBF)", "ramp": "TBA"}, {"date": "2027-05-08", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 7 — Lake Saguaro", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-09-15", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Saguaro Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-11-13", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Saguaro Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}], "bartlett": [{"date": "2026-12-16", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers Grudge Match — Bartlett Lake, open to non-members", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-01-09", "series": "Arizona Bass Federation", "name": "Arizona Bass Federation Qualifier #2 — Bartlett Lake", "organizer": "Arizona Bass Federation (TBF)", "ramp": "TBA"}, {"date": "2027-02-13", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 3 — Bartlett Lake", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-02-20", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation AOY Event #3 — Bartlett Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA"}, {"date": "2027-03-20", "series": "Arizona B.A.S.S. Nation", "name": "Arizona B.A.S.S. Nation Qualifier #3 — Bartlett Lake", "organizer": "Arizona B.A.S.S. Nation", "ramp": "Jojoba"}, {"date": "2027-04-24", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Bartlett Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-06-16", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Bartlett Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-09-11", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation Team Event — Bartlett Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA"}, {"date": "2027-12-15", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers Grudge Match — Bartlett Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}], "alamo": [{"date": "2026-12-19", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 1 — Lake Alamo", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-03-06", "series": "National Bass West", "name": "National Bass West Arizona Region RD3 — Alamo Lake", "organizer": "National Bass West", "ramp": "Cholla"}, {"date": "2027-03-17", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Alamo Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}]}}</script>
+<script id="tournaments-data" type="application/json">{"generated": "2026-12-02T18:57:47-07:00", "today": "2026-12-02", "sources": ["Weekend Warrior Bass Series (Southwest Custom Tackle)", "Midweek Bass Anglers of Arizona", "American Bass Association", "Phoenix Bass Masters", "Arizona Bass Federation (TBF)", "National Bass West", "Roostertales Bass Club", "Arizona Kayak Bass Nation", "Arizona B.A.S.S. Nation", "Arizona B.A.S.S. Nation High School"], "by_lake": {"pleasant": [{"date": "2027-01-16", "series": "Weekend Warrior Bass Series", "name": "Weekend Warrior Bass Series Arizona Region — Lake Pleasant", "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)", "ramp": "Pleasant Harbor Marina South Ramp"}, {"date": "2027-03-13", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 4 — Lake Pleasant", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-05-01", "series": "Arizona Bass Federation", "name": "Arizona Bass Federation Qualifier #6 — Lake Pleasant", "organizer": "Arizona Bass Federation (TBF)", "ramp": "TBA"}, {"date": "2027-08-18", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Lake Pleasant", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}], "roosevelt": [{"date": "2026-12-12", "series": "Weekend Warrior Bass Series", "name": "Weekend Warrior Bass Series Arizona Region — Roosevelt", "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)", "ramp": "Cholla Ramp, Windy Hill"}, {"date": "2026-12-19", "series": "Phoenix Bass Masters", "name": "Phoenix Bass Masters — Roosevelt Lake", "organizer": "Phoenix Bass Masters", "ramp": "Grapevine"}, {"date": "2027-01-09", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 2 — Roosevelt Lake", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-01-09", "series": "National Bass West", "name": "National Bass West Arizona Region RD1 — Roosevelt Lake", "organizer": "National Bass West", "ramp": "Windy Hill Bobcat"}, {"date": "2027-01-20", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Roosevelt Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-02-06", "series": "National Bass West", "name": "National Bass West Arizona Region RD2 — Roosevelt Lake", "organizer": "National Bass West", "ramp": "Windy Hill Bobcat"}, {"date": "2027-03-20", "series": "Arizona B.A.S.S. Nation High School", "name": "Arizona B.A.S.S. Nation High School Qualifier #3 — Roosevelt Lake", "organizer": "Arizona B.A.S.S. Nation High School", "ramp": "Windy Hill / Bobcat Ramp"}, {"date": "2027-04-10", "series": "Arizona B.A.S.S. Nation High School", "name": "Arizona B.A.S.S. Nation High School Qualifier #4 — Roosevelt Lake", "organizer": "Arizona B.A.S.S. Nation High School", "ramp": "Windy Hill / Bobcat Ramp"}, {"date": "2027-04-10", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Roosevelt Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-04-10", "series": "Weekend Warrior Bass Series", "name": "Weekend Warrior Bass Series Arizona Region Championship — Roosevelt Lake", "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)", "ramp": "TBA", "multiday": "10–11"}, {"date": "2027-04-11", "series": "Arizona B.A.S.S. Nation", "name": "Arizona B.A.S.S. Nation Qualifier #5 — Roosevelt Lake", "organizer": "Arizona B.A.S.S. Nation", "ramp": "Cholla Ramp"}, {"date": "2027-04-17", "series": "National Bass West", "name": "National Bass West Arizona Region RD4 — Roosevelt Lake", "organizer": "National Bass West", "ramp": "Windy Hill Bobcat"}, {"date": "2027-04-18", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 6 — Roosevelt Lake", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-05-01", "series": "National Bass West", "name": "National Bass West Arizona Region RD5 — Roosevelt Lake", "organizer": "National Bass West", "ramp": "Windy Hill Bobcat"}, {"date": "2027-05-01", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation AOY State Championship — Roosevelt Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA", "multiday": "1–2"}, {"date": "2027-05-19", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Roosevelt Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-05-22", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation Team Event — Roosevelt Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA"}, {"date": "2027-06-05", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Roosevelt Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}], "apache": [{"date": "2027-02-17", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Apache Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-02-27", "series": "Weekend Warrior Bass Series", "name": "Weekend Warrior Bass Series Arizona Region — Apache Lake", "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)", "ramp": "TBA"}, {"date": "2027-03-06", "series": "Arizona Bass Federation", "name": "Arizona Bass Federation Qualifier #4 — Apache Lake", "organizer": "Arizona Bass Federation (TBF)", "ramp": "TBA", "multiday": "6–7"}, {"date": "2027-03-13", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation AOY Event #4 / WCC Qualifier — Apache Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA"}, {"date": "2027-04-10", "series": "Arizona B.A.S.S. Nation", "name": "Arizona B.A.S.S. Nation Qualifier #4 — Apache Lake", "organizer": "Arizona B.A.S.S. Nation", "ramp": "Burnt Corral"}, {"date": "2027-04-17", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 5 — Apache Lake", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-05-15", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Apache Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-11-17", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Apache Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}], "canyon": [{"date": "2027-02-20", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Canyon Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-07-21", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Canyon Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}], "saguaro": [{"date": "2027-01-30", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Saguaro Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-03-27", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Saguaro Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-04-03", "series": "Arizona Bass Federation", "name": "Arizona Bass Federation Qualifier #5 — Saguaro Lake", "organizer": "Arizona Bass Federation (TBF)", "ramp": "TBA"}, {"date": "2027-05-08", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 7 — Lake Saguaro", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-09-15", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Saguaro Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-11-13", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Saguaro Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}], "bartlett": [{"date": "2026-12-16", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers Grudge Match — Bartlett Lake, open to non-members", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-01-09", "series": "Arizona Bass Federation", "name": "Arizona Bass Federation Qualifier #2 — Bartlett Lake", "organizer": "Arizona Bass Federation (TBF)", "ramp": "TBA"}, {"date": "2027-02-13", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 3 — Bartlett Lake", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-02-20", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation AOY Event #3 — Bartlett Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA"}, {"date": "2027-03-20", "series": "Arizona B.A.S.S. Nation", "name": "Arizona B.A.S.S. Nation Qualifier #3 — Bartlett Lake", "organizer": "Arizona B.A.S.S. Nation", "ramp": "Jojoba"}, {"date": "2027-04-24", "series": "Roostertales Bass Club", "name": "Roostertales Bass Club — Bartlett Lake", "organizer": "Roostertales Bass Club", "ramp": "TBA"}, {"date": "2027-06-16", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Bartlett Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}, {"date": "2027-09-11", "series": "Arizona Kayak Bass Nation", "name": "Arizona Kayak Bass Nation Team Event — Bartlett Lake", "organizer": "Arizona Kayak Bass Nation", "ramp": "TBA"}, {"date": "2027-12-15", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers Grudge Match — Bartlett Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}], "alamo": [{"date": "2026-12-19", "series": "American Bass Association", "name": "American Bass Association Central Arizona Event 1 — Lake Alamo", "organizer": "American Bass Association", "ramp": "TBA"}, {"date": "2027-03-06", "series": "National Bass West", "name": "National Bass West Arizona Region RD3 — Alamo Lake", "organizer": "National Bass West", "ramp": "Cholla"}, {"date": "2027-03-17", "series": "Midweek Bass Anglers", "name": "Midweek Bass Anglers — Alamo Lake", "organizer": "Midweek Bass Anglers of Arizona", "ramp": "TBA"}]}}</script>
 <script>
 /* Per-lake tournament badge injector — reads #tournaments-data, shows next upcoming event per lake. */
 (function(){
