@@ -13,6 +13,9 @@ Additive objects (appended after every existing field, see docs/lakes-json.md):
              fetches them live only with --wind, else they are null objects.
   satellite  from sat/status.json (written by scripts/satellite.py / satellite.yml)
   clarity    from sat/status.json (same scene as satellite)
+  ramps      from scripts/data/ramps.json (hand-edited; a malformed file aborts before writing)
+  fishing_today (top level, after `lakes`) from the same bs-data as bite_score: no second
+             scoring algorithm; solunar windows reuse refresh.windows().
 
 Usage:
   python3 emit_lakes_json.py <index.html> <out/lakes.json> [asof_iso.json] [--wind] [--sat sat/status.json]
@@ -40,6 +43,7 @@ SOURCE_MAP = {"cap": "cap", "srp": "srp", "usace": "usace"}
 MAX_BYTES = 32768
 ROOT = Path(__file__).resolve().parent.parent
 SAT_STATUS = ROOT / "sat" / "status.json"
+RAMPS_FILE = ROOT / "scripts" / "data" / "ramps.json"
 TZ = "-07:00"
 
 # Where each card flow number comes from (scripts/refresh.py: vals[key]["cfs_in"/"cfs_out"]).
@@ -56,11 +60,26 @@ FLOW_SOURCES = {
 }
 FLOW_KEYS = ("inflow_cfs", "outflow_cfs", "inflow_source", "outflow_source", "as_of", "stale")
 WIND_KEYS = ("speed_mph", "gust_mph", "dir_deg", "dir_text", "sustained_hours", "as_of",
-             "windward_bank", "windward_segments", "source", "station", "basis")
+             "windward_bank", "windward_segments", "source", "station", "basis", "history_12h")
+WIND_LIST_KEYS = ("windward_segments", "history_12h")  # always arrays, never null
+WIND_HIST_KEYS = ("t", "mph", "dir_deg")
 SAT_KEYS = ("latest_url", "latest_date", "cloud_pct", "scene_id", "source", "sensed_at", "bbox",
             "history", "credit", "note")
 CLARITY_KEYS = ("status", "ndti", "date", "reliable", "reason")
 CLARITY_STATUS = ("clear", "stained", "muddy", None)
+RAMP_KEYS = ("name", "status", "note", "official_url", "checked")
+RAMP_STATUS = ("open", "closed", "limited")
+# Official public pages only (Tonto NF, Maricopa County Parks, Arizona State Parks).
+RAMP_URL_PREFIXES = ("https://www.fs.usda.gov/r03/tonto/", "https://www.maricopacountyparks.net/",
+                     "https://azstateparks.com/")
+RAMP_BANNED = ("midweek bass",)
+PHONE_RE = re.compile(r"\(?\b\d{3}\)?[\s.\-]?\d{3}[\s.\-]\d{4}\b")
+FT_KEYS = ("scope", "score", "rating", "reason", "best_window", "solunar", "pressure_inhg",
+           "pressure_trend", "moon", "sunrise", "sunset", "as_of")
+PT_KEYS = ("label", "raw_label", "rate_inhg_per_6h", "change_24h_inhg", "context")
+PT_LABEL = {"rising-fast": "rising", "rising": "rising", "stable": "steady",
+            "falling": "falling", "falling-fast": "falling"}
+SOL_KEYS = ("start", "end", "kind")
 
 
 def _na(s: str | None) -> bool:
@@ -370,14 +389,139 @@ def emit(html: str, overlay: dict | None = None) -> dict:
         "generated_at": generated,
         "schema_version": 1,
         "lakes": lakes,
+        "fishing_today": fishing_today(bs, today_row),
+    }
+
+
+# ---------------------------------------------------------------- fishing_today (additive)
+def _hhmm_iso(day: str | None, hhmm, offset_min: int = 0) -> str | None:
+    """'YYYY-MM-DD' + 'HH:MM' (+ minutes, may cross midnight) -> ISO 8601 with -07:00. None if unusable."""
+    try:
+        h, m = str(hhmm).split(":")
+        t = datetime.fromisoformat(f"{day}T00:00:00") + timedelta(minutes=int(h) * 60 + int(m) + offset_min)
+    except (TypeError, ValueError):
+        return None
+    return t.isoformat(timespec="seconds") + TZ
+
+
+def _min_iso(day: str | None, mins) -> str | None:
+    """Minutes after local midnight of `day` (refresh.windows() values; may be <0 or >=1440) -> ISO."""
+    if not isinstance(mins, int):
+        return None
+    return _hhmm_iso(day, "00:00", mins)
+
+
+def _numv(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _solunar_helpers():
+    """refresh.windows / tmin / ampm: the exact functions the bite score uses (no second algorithm)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import refresh  # noqa: E402  (definitions only at import time; main() is guarded)
+    return refresh.windows, refresh.tmin, refresh.ampm
+
+
+def fishing_today(bs: dict | None, row: dict | None) -> dict:
+    """Phoenix-wide 'fishing today' summary from the bs-data today row + baro_now. Null-safe."""
+    bs = bs if isinstance(bs, dict) else {}
+    row = row if isinstance(row, dict) else {}
+    baro = bs.get("baro_now") if isinstance(bs.get("baro_now"), dict) else {}
+    day = row.get("date") or bs.get("today_date")
+    score = row.get("score")
+    score = int(score) if _numv(score) is not None else None
+    major, minor, bw_start, bw_end = [], [], None, None
+    best_txt = row.get("best_window") if isinstance(row.get("best_window"), str) else None
+    if day and row:
+        try:
+            windows, tmin, ampm = _solunar_helpers()
+            wins = windows({k: tmin(row.get(k)) for k in ("moon_upper", "moon_lower", "moonrise", "moonset")})
+        except Exception as e:  # noqa: BLE001  (never fail the refresh over solunar detail)
+            print(f"WARN fishing_today solunar: {e}", file=sys.stderr)
+            wins, ampm = [], None
+        for kind, a, b, label in sorted(wins, key=lambda w: w[1]):
+            item = {"start": _min_iso(day, a), "end": _min_iso(day, b), "kind": label}
+            (major if kind == "major" else minor).append(item)
+            # best_window text is score_day's f"{ampm(a)} – {ampm(b)}" of one of these windows
+            if best_txt and bw_start is None and ampm and f"{ampm(a)} \u2013 {ampm(b)}" == best_txt:
+                bw_start, bw_end = item["start"], item["end"]
+    raw = baro.get("trend_label") or row.get("press_label")
+    raw = raw if isinstance(raw, str) else None
+    illum = row.get("moon_illum_pct")
+    return {
+        "scope": "phoenix-wide",
+        "score": score,
+        "rating": str(row["verdict"]) if row.get("verdict") else None,
+        "reason": str(row["reason"]) if row.get("reason") else None,
+        "best_window": {"start": bw_start, "end": bw_end, "text": best_txt},
+        "solunar": {"major": major, "minor": minor},
+        "pressure_inhg": _numv(baro.get("now_inhg")),
+        "pressure_trend": {
+            "label": PT_LABEL.get(raw) if raw else None,
+            "raw_label": raw,
+            "rate_inhg_per_6h": _numv(baro.get("trend_6h_inhg")),
+            "change_24h_inhg": _numv(baro.get("trend_24h_inhg")),
+            "context": row.get("front_phase") if isinstance(row.get("front_phase"), str) else None,
+        },
+        "moon": {"phase": row.get("moon_phase") if isinstance(row.get("moon_phase"), str) else None,
+                 "illumination_pct": int(illum) if _numv(illum) is not None else None},
+        "sunrise": _hhmm_iso(day, row.get("sunrise")) if day else None,
+        "sunset": _hhmm_iso(day, row.get("sunset")) if day else None,
+        "as_of": bs.get("generated") if isinstance(bs.get("generated"), str) and bs.get("generated") else None,
     }
 
 
 def null_wind() -> dict:
     w = {k: None for k in WIND_KEYS}
     w["windward_segments"] = []
+    w["history_12h"] = []
     w["source"] = "NWS"
     return w
+
+
+# ---------------------------------------------------------------- ramps (additive)
+def _check_ramp(where: str, r) -> dict:
+    if not isinstance(r, dict) or set(r) != set(RAMP_KEYS):
+        raise SystemExit(f"{where}: needs exactly {list(RAMP_KEYS)}")
+    if not isinstance(r["name"], str) or not r["name"].strip():
+        raise SystemExit(f"{where}: name must be a non-empty string")
+    if r["status"] not in RAMP_STATUS:
+        raise SystemExit(f"{where}: status must be one of {RAMP_STATUS}")
+    if r["note"] is not None and (not isinstance(r["note"], str) or not r["note"].strip()):
+        raise SystemExit(f"{where}: note must be a non-empty string or null")
+    if not isinstance(r["official_url"], str) or not r["official_url"].startswith(RAMP_URL_PREFIXES):
+        raise SystemExit(f"{where}: official_url must start with one of {RAMP_URL_PREFIXES}")
+    try:
+        if not isinstance(r["checked"], str) or len(r["checked"]) != 10:
+            raise ValueError
+        date.fromisoformat(r["checked"])
+    except ValueError:
+        raise SystemExit(f"{where}: checked must be YYYY-MM-DD") from None
+    text = " ".join(str(r[k] or "") for k in RAMP_KEYS)
+    if PHONE_RE.search(text):
+        raise SystemExit(f"{where}: phone numbers are not allowed")
+    if any(b in text.lower() for b in RAMP_BANNED):
+        raise SystemExit(f"{where}: banned text")
+    return {k: r[k] for k in RAMP_KEYS}
+
+
+def load_ramps(path: Path | None = None) -> dict:
+    """{lake: [ramp, ...]} from scripts/data/ramps.json. Strict: a missing or malformed file raises
+    SystemExit (like validate()), so a bad hand edit stops the run before anything is written."""
+    path = Path(path or RAMPS_FILE)
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"ramps.json: unreadable ({e})") from None
+    lakes = doc.get("lakes") if isinstance(doc, dict) else None
+    if not isinstance(lakes, dict) or set(lakes) != set(LAKE_KEYS):
+        raise SystemExit(f"ramps.json: `lakes` must have exactly the keys {list(LAKE_KEYS)}")
+    out = {}
+    for k in LAKE_KEYS:
+        if not isinstance(lakes[k], list):
+            raise SystemExit(f"ramps.json: {k} must be a list")
+        out[k] = [_check_ramp(f"ramps.json: {k}[{i}]", r) for i, r in enumerate(lakes[k])]
+    return out
 
 
 def load_sat_status(path: Path | None = None) -> dict:
@@ -419,17 +563,20 @@ def clarity_obj(st: dict | None) -> dict:
     return out
 
 
-def add_extras(doc: dict, wind: dict | None = None, sat_status: dict | None = None) -> dict:
-    """Append wind / satellite / clarity to every lake (after all existing fields; additive only)."""
+def add_extras(doc: dict, wind: dict | None = None, sat_status: dict | None = None,
+               ramps: dict | None = None) -> dict:
+    """Append wind / satellite / clarity / ramps to every lake (after all existing fields; additive only)."""
     wind = wind or {}
     sat_status = sat_status if sat_status is not None else load_sat_status()
+    ramps = ramps if ramps is not None else load_ramps()
     for lk in doc["lakes"]:
         k = lk["key"]
         w = wind.get(k)
-        lk["wind"] = {kk: (w.get(kk) if kk != "windward_segments" else (w.get(kk) or [])) for kk in WIND_KEYS} \
+        lk["wind"] = {kk: (w.get(kk) if kk not in WIND_LIST_KEYS else (w.get(kk) or [])) for kk in WIND_KEYS} \
             if isinstance(w, dict) else null_wind()
         lk["satellite"] = satellite_obj(sat_status.get(k))
         lk["clarity"] = clarity_obj(sat_status.get(k))
+        lk["ramps"] = [dict(r) for r in ramps.get(k, [])]
     return doc
 
 
@@ -447,6 +594,14 @@ def _validate_extras(lk: dict) -> None:
             raise SystemExit(f"lakes.json: {k} wind.windward_segments shape/size")
         if w["speed_mph"] is None and w["as_of"] is not None:
             raise SystemExit(f"lakes.json: {k} wind as_of without speed")
+        hist = w["history_12h"]
+        if not isinstance(hist, list) or len(hist) > 12:
+            raise SystemExit(f"lakes.json: {k} wind.history_12h shape/size")
+        for p in hist:
+            if (not isinstance(p, dict) or tuple(p) != WIND_HIST_KEYS or not isinstance(p["t"], str)
+                    or isinstance(p["mph"], bool) or not isinstance(p["mph"], int)
+                    or (p["dir_deg"] is not None and (isinstance(p["dir_deg"], bool) or not isinstance(p["dir_deg"], int)))):
+                raise SystemExit(f"lakes.json: {k} wind.history_12h point shape")
     s = lk.get("satellite")
     if s is not None:
         if not isinstance(s, dict) or tuple(s) != SAT_KEYS or not isinstance(s["history"], list) or len(s["history"]) > 8:
@@ -459,6 +614,42 @@ def _validate_extras(lk: dict) -> None:
             raise SystemExit(f"lakes.json: {k} clarity shape")
         if c["reliable"] != (c["status"] is not None) or (c["status"] is None) != (c["ndti"] is None):
             raise SystemExit(f"lakes.json: {k} clarity status/ndti/reliable mismatch")
+    rp = lk.get("ramps")
+    if rp is not None:
+        if not isinstance(rp, list):
+            raise SystemExit(f"lakes.json: {k} ramps not a list")
+        for i, r in enumerate(rp):
+            if not isinstance(r, dict) or tuple(r) != RAMP_KEYS:
+                raise SystemExit(f"lakes.json: {k} ramps[{i}] shape")
+            _check_ramp(f"lakes.json: {k} ramps[{i}]", r)
+
+
+def _validate_fishing_today(ft) -> None:
+    if not isinstance(ft, dict) or tuple(ft) != FT_KEYS or ft["scope"] != "phoenix-wide":
+        raise SystemExit("lakes.json: fishing_today shape")
+    if ft["score"] is not None and (isinstance(ft["score"], bool) or not isinstance(ft["score"], int)
+                                    or not 0 <= ft["score"] <= 100):
+        raise SystemExit("lakes.json: fishing_today.score")
+    bw = ft["best_window"]
+    if not isinstance(bw, dict) or tuple(bw) != ("start", "end", "text") or (bw["start"] is None) != (bw["end"] is None):
+        raise SystemExit("lakes.json: fishing_today.best_window")
+    sol = ft["solunar"]
+    if not isinstance(sol, dict) or tuple(sol) != ("major", "minor"):
+        raise SystemExit("lakes.json: fishing_today.solunar shape")
+    for kind in ("major", "minor"):
+        if not isinstance(sol[kind], list) or len(sol[kind]) > 2:
+            raise SystemExit(f"lakes.json: fishing_today.solunar.{kind}")
+        for w in sol[kind]:
+            if not isinstance(w, dict) or tuple(w) != SOL_KEYS or not all(isinstance(w[x], str) for x in SOL_KEYS):
+                raise SystemExit(f"lakes.json: fishing_today.solunar.{kind} window")
+    pt = ft["pressure_trend"]
+    if not isinstance(pt, dict) or tuple(pt) != PT_KEYS or pt["label"] not in ("rising", "steady", "falling", None):
+        raise SystemExit("lakes.json: fishing_today.pressure_trend")
+    for v in (ft["pressure_inhg"], pt["rate_inhg_per_6h"], pt["change_24h_inhg"]):
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
+            raise SystemExit("lakes.json: fishing_today pressure not numeric")
+    if not isinstance(ft["moon"], dict) or tuple(ft["moon"]) != ("phase", "illumination_pct"):
+        raise SystemExit("lakes.json: fishing_today.moon")
 
 
 def validate(doc: dict, raw: bytes) -> None:
@@ -485,6 +676,8 @@ def validate(doc: dict, raw: bytes) -> None:
         if not isinstance(fl["stale"], bool):
             raise SystemExit(f"lakes.json: {lk['key']} flows.stale not bool")
         _validate_extras(lk)
+    if "fishing_today" in doc:
+        _validate_fishing_today(doc["fishing_today"])
     text = raw.decode("utf-8")
     if "NaN" in text or "Infinity" in text:
         raise SystemExit("lakes.json: non-finite number")

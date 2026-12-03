@@ -7,7 +7,8 @@ Standalone check:  python3 scripts/wind.py      (prints every lake's wind object
 Data: api.weather.gov. For each lake, /points/{lat},{lon} -> observationStations
 (cached in scripts/data/nws_stations.json so a normal run is ~1 request per lake),
 then the last ~24 h of observations from the nearest station that has enough data
-(fall back to the next station). Only if no station has observations do we use the
+(fall back to the next station). Each station is fetched at most once per run, even when
+several lakes share it. history_12h is up to 12 hourly points from that same station. Only if no station has observations do we use the
 current hour of the gridpoint hourly forecast (`basis: "forecast"`). Otherwise every
 value is null. Nothing is ever invented, and no exception escapes compute_all().
 
@@ -49,13 +50,15 @@ MAX_OBS_AGE_H = 3       # newest observation must be at most this old to use a s
 MIN_OBS = 8             # station needs at least this many wind reports in 24 h
 LAST_GOOD_H = 6         # on failure, reuse the previous wind object if its as_of is this recent
 STATIONS_PER_LAKE = 4
+HISTORY_H = 12          # history_12h: hourly points over this many hours ending at the newest report
 
 DIRS16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
 DIRS8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 LONG8 = {"N": "North", "NE": "Northeast", "E": "East", "SE": "Southeast",
          "S": "South", "SW": "Southwest", "W": "West", "NW": "Northwest"}
 WIND_KEYS = ("speed_mph", "gust_mph", "dir_deg", "dir_text", "sustained_hours", "as_of",
-             "windward_bank", "windward_segments", "source", "station", "basis")
+             "windward_bank", "windward_segments", "source", "station", "basis", "history_12h")
+LIST_KEYS = ("windward_segments", "history_12h")  # always arrays, never null
 
 
 # ---------------------------------------------------------------- http
@@ -124,7 +127,7 @@ def iso_mst(t: datetime) -> str:
 def null_wind() -> dict:
     return {"speed_mph": None, "gust_mph": None, "dir_deg": None, "dir_text": None, "sustained_hours": None,
             "as_of": None, "windward_bank": None, "windward_segments": [], "source": "NWS", "station": None,
-            "basis": None}
+            "basis": None, "history_12h": []}
 
 
 # ---------------------------------------------------------------- stations (cached)
@@ -181,6 +184,36 @@ def fetch_obs(station: str, now: datetime) -> list[dict]:
         out.append({"t": t, "mph": mph, "gust": to_mph(p.get("windGust")), "dir": to_deg(p.get("windDirection"))})
     out.sort(key=lambda o: o["t"], reverse=True)
     return out
+
+
+def fetch_obs_cached(station: str, now: datetime, obs_cache: dict) -> list[dict]:
+    """fetch_obs once per station per run (lakes share stations). A failed fetch is remembered too."""
+    if station not in obs_cache:
+        try:
+            obs_cache[station] = fetch_obs(station, now)
+        except RuntimeError as e:
+            obs_cache[station] = e
+    v = obs_cache[station]
+    if isinstance(v, Exception):
+        raise RuntimeError(str(v))
+    return v
+
+
+def history_12h(obs: list[dict]) -> list[dict]:
+    """Up to 12 hourly points, oldest first: the latest report in each 60-min bucket counted back
+    from the newest report (same bucketing as sustained_hours). Empty buckets are skipped, not filled."""
+    if not obs:
+        return []
+    t0 = obs[0]["t"]
+    pts = []
+    for h in range(HISTORY_H):
+        hi, lo = t0 - timedelta(hours=h), t0 - timedelta(hours=h + 1)
+        o = next((x for x in obs if lo < x["t"] <= hi), None)
+        if o is None:
+            continue
+        pts.append({"t": iso_mst(o["t"]), "mph": int(round(o["mph"])),
+                    "dir_deg": int(round(o["dir"])) % 360 if o.get("dir") is not None else None})
+    return pts[::-1]
 
 
 def sustained_hours(obs: list[dict], cur_dir: float | None) -> int:
@@ -363,12 +396,14 @@ def windward(key: str, dir_deg: float) -> tuple[str, list]:
 
 
 # ---------------------------------------------------------------- per lake
-def lake_wind(key: str, lat: float, lon: float, cache: dict, now: datetime) -> tuple[dict, bool]:
+def lake_wind(key: str, lat: float, lon: float, cache: dict, now: datetime,
+              obs_cache: dict | None = None) -> tuple[dict, bool]:
     info, changed = stations_for(key, lat, lon, cache)
+    obs_cache = {} if obs_cache is None else obs_cache
     cur, obs, station, basis = None, [], None, None
     for st in info["stations"]:
         try:
-            o = fetch_obs(st["id"], now)
+            o = fetch_obs_cached(st["id"], now, obs_cache)
         except RuntimeError:
             continue
         if len(o) >= MIN_OBS and (now - o[0]["t"]) <= timedelta(hours=MAX_OBS_AGE_H):
@@ -392,6 +427,7 @@ def lake_wind(key: str, lat: float, lon: float, cache: dict, now: datetime) -> t
     w["as_of"] = iso_mst(cur["t"])
     w["station"] = station
     w["basis"] = basis
+    w["history_12h"] = history_12h(obs) if basis == "observed" else []
     if spd < CALM_MPH:
         w["windward_bank"] = "Calm"
     elif cur.get("dir") is not None:
@@ -416,11 +452,12 @@ def compute_all(lakes: dict, prev: dict | None = None, log=print) -> dict:
     except Exception:  # noqa: BLE001
         cache = {}
     dirty = False
+    obs_cache: dict = {}  # station id -> observations (or the fetch error), shared by all lakes this run
     for key, (lat, lon) in lakes.items():
         try:
             if lat is None or lon is None:
                 raise RuntimeError("no lat/lon")
-            w, ch = lake_wind(key, float(lat), float(lon), cache, now)
+            w, ch = lake_wind(key, float(lat), float(lon), cache, now, obs_cache)
             dirty = dirty or ch
             if w["as_of"] is None and _recent(prev.get(key), now):
                 w = prev[key]
@@ -430,7 +467,7 @@ def compute_all(lakes: dict, prev: dict | None = None, log=print) -> dict:
         except Exception as e:  # noqa: BLE001
             w = prev[key] if _recent(prev.get(key), now) else null_wind()
             log(f"WARN wind {key}: {e} ({'last good kept' if w.get('as_of') else 'null'})")
-        out[key] = {k: w.get(k) if k != "windward_segments" else (w.get(k) or []) for k in WIND_KEYS}
+        out[key] = {k: w.get(k) if k not in LIST_KEYS else (w.get(k) or []) for k in WIND_KEYS}
     if dirty:
         save_cache(cache)
     return out
@@ -459,7 +496,8 @@ def main() -> int:
     for k, w in res.items():
         segs = w["windward_segments"]
         print(f"{k:10s} {wind_text(w):32s} sustained={w['sustained_hours']} station={w['station']} "
-              f"as_of={w['as_of']} basis={w['basis']} segs={len(segs)} pts={sum(len(s) for s in segs)}")
+              f"as_of={w['as_of']} basis={w['basis']} segs={len(segs)} pts={sum(len(s) for s in segs)} "
+              f"hist={len(w['history_12h'])}")
     if "--json" in sys.argv:
         print(json.dumps(res, separators=(",", ":")))
     return 0

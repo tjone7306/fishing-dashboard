@@ -1,0 +1,33 @@
+{
+ "_about": "Boat-ramp status per lake for lakes.json `ramps` (see docs/lakes-json.md). Edit by hand. Each entry: name, status (open|closed|limited), note (string or null), official_url (official public page only: fs.usda.gov/r03/tonto, maricopacountyparks.net, azstateparks.com), checked (YYYY-MM-DD you last read that page). No phone numbers. Every lake key must be present (use [] for none). A malformed file stops the refresh before anything is written.",
+ "lakes": {
+  "pleasant": [
+   {"name": "10 Lane Boat Ramp", "status": "open", "note": "Listed as a designated launch; no closure posted on the park's boat-ramp page.", "official_url": "https://www.maricopacountyparks.net/park-locator/lake-pleasant-regional-park/park-activities/boat-ramps/", "checked": "2026-12-02"},
+   {"name": "4 Lane Boat Ramp", "status": "open", "note": "North end of the lake. Listed as a designated launch; no closure posted on the park's boat-ramp page.", "official_url": "https://www.maricopacountyparks.net/park-locator/lake-pleasant-regional-park/park-activities/boat-ramps/", "checked": "2026-12-02"},
+   {"name": "Agua Fria Boat Launch", "status": "limited", "note": "Depends on water level; typically only at higher water. Small boats and paddlecraft. Current availability not stated; see official page.", "official_url": "https://www.maricopacountyparks.net/park-locator/lake-pleasant-regional-park/park-activities/boat-ramps/", "checked": "2026-12-02"}
+  ],
+  "roosevelt": [
+   {"name": "Roosevelt Lake boat launches", "status": "open", "note": "Tonto NF lists the Roosevelt Lake day-use and camping areas as Site Open. Ramps are not named there; ramp-level status not confirmed; see official page.", "official_url": "https://www.fs.usda.gov/r03/tonto/recreation/roosevelt-lake-day-use-and-camping-areas", "checked": "2026-12-02"}
+  ],
+  "apache": [
+   {"name": "Apache Lake boat launches", "status": "open", "note": "Tonto NF lists Apache Lake as Site Open. Ramps are not named there; ramp-level status not confirmed; see official page.", "official_url": "https://www.fs.usda.gov/r03/tonto/recreation/apache-lake", "checked": "2026-12-02"}
+  ],
+  "canyon": [
+   {"name": "Palo Verde Boating Site", "status": "closed", "note": "Closed through 2027-02-28: Tonto NF Canyon Lake Drawdown Public Safety Closure. All Canyon Lake recreation sites and the lakebed are closed.", "official_url": "https://www.fs.usda.gov/r03/tonto/alerts/canyon-lake-drawdown-public-safety-closure", "checked": "2026-12-02"},
+   {"name": "Laguna Boating Site", "status": "closed", "note": "Closed through 2027-02-28: Tonto NF Canyon Lake Drawdown Public Safety Closure. All Canyon Lake recreation sites and the lakebed are closed.", "official_url": "https://www.fs.usda.gov/r03/tonto/alerts/canyon-lake-drawdown-public-safety-closure", "checked": "2026-12-02"},
+   {"name": "Canyon Lake Marina", "status": "closed", "note": "Closed through 2027-02-28: Tonto NF Canyon Lake Drawdown Public Safety Closure. All Canyon Lake recreation sites and the lakebed are closed.", "official_url": "https://www.fs.usda.gov/r03/tonto/alerts/canyon-lake-drawdown-public-safety-closure", "checked": "2026-12-02"}
+  ],
+  "saguaro": [
+   {"name": "Saguaro Lake boat launches", "status": "open", "note": "Tonto NF lists Saguaro Lake as Site Open. Ramps are not named there; ramp-level status not confirmed; see official page. Boats may be turned away when boat parking is full.", "official_url": "https://www.fs.usda.gov/r03/tonto/recreation/saguaro-lake", "checked": "2026-12-02"}
+  ],
+  "bartlett": [
+   {"name": "Bartlett Reservoir boat launches", "status": "limited", "note": "Tonto NF: open year-round as water levels permit; warns of floating and submerged storm debris. Ramps are not named there; ramp-level status not confirmed.", "official_url": "https://www.fs.usda.gov/r03/tonto/recreation/bartlett-reservoir", "checked": "2026-12-02"}
+  ],
+  "alamo": [
+   {"name": "Main Boat Ramp", "status": "open", "note": "Paved; the park's continuously available ramp. Listed open by the park.", "official_url": "https://azstateparks.com/alamo-lake/on-the-water/boating", "checked": "2026-12-02"},
+   {"name": "Cholla Boat Ramp", "status": "open", "note": "Listed open by the park. May close if water levels are too low.", "official_url": "https://azstateparks.com/alamo-lake/on-the-water/boating", "checked": "2026-12-02"},
+   {"name": "Low Water Ramp", "status": "open", "note": "Listed open by the park.", "official_url": "https://azstateparks.com/alamo-lake/on-the-water/boating", "checked": "2026-12-02"},
+   {"name": "High Water Boat Ramp", "status": "limited", "note": "Opened only when water is high enough to launch safely; not in the park's list of open ramps.", "official_url": "https://azstateparks.com/alamo-lake/on-the-water/boating", "checked": "2026-12-02"}
+  ]
+ }
+}
