@@ -17,6 +17,10 @@ Additive objects (appended after every existing field, see docs/lakes-json.md):
   fishing_today (top level, after `lakes`) from the same bs-data as bite_score: no second
              scoring algorithm; solunar windows reuse refresh.windows().
 
+The public homepage no longer embeds the full bs-data or card flow numbers (app-only), so the
+CLI below yields null bite / fishing_today / flows values; scripts/refresh.py passes them in
+via emit(bs=..., flows=...).
+
 Usage:
   python3 emit_lakes_json.py <index.html> <out/lakes.json> [asof_iso.json] [--wind] [--sat sat/status.json]
 """
@@ -222,12 +226,23 @@ def asof_is_stale(asof: str | None, now: datetime) -> bool:
         return True
 
 
-def card_flows(card: str | None, key: str, asof: str | None, now: datetime) -> dict:
-    """Server-rendered card flows (data-snap-cfs-in/out). Never the client-side USGS JS."""
+def _flow_val(v):
+    """refresh.py vals[key]["cfs_in"/"cfs_out"]: a number, or a placeholder ("SRP", "NA", None) -> None.
+    Rounded the same way the card used to print it (fint), so values are unchanged."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
+        return None
+    return int(round(v))
+
+
+def card_flows(card: str | None, key: str, asof: str | None, now: datetime, given: dict | None = None) -> dict:
+    """Lake flows. `given` ({"in": v, "out": v}, from refresh.py) wins; otherwise the legacy
+    server-rendered card spans (data-snap-cfs-in/out), which the public homepage no longer has."""
     vals = {}
     for side in ("in", "out"):
         val = None
-        if card:
+        if isinstance(given, dict):
+            val = _flow_val(given.get(side))
+        elif card:
             m = re.search(rf'<span data-snap-cfs-{side}([^>]*)>([^<]*)</span>', card)
             if m and "sf-na" not in m.group(1):
                 val = num(m.group(2))
@@ -268,9 +283,12 @@ def next_tournament(events: list | None, today: date):
     return {"name": str(name), "date": d.isoformat()}
 
 
-def emit(html: str, overlay: dict | None = None) -> dict:
+def emit(html: str, overlay: dict | None = None, bs: dict | None = None, flows: dict | None = None) -> dict:
+    """`bs` / `flows` let refresh.py pass this run's full data: the homepage only embeds a
+    minimal bs-data (no score, windows or pressure) and no flow numbers (app-only)."""
     overlay = overlay or {}
-    bs = script_json(html, "bs-data") or {}
+    flows = flows or {}
+    bs = bs if isinstance(bs, dict) else (script_json(html, "bs-data") or {})
     tourney = script_json(html, "tournaments-data") or {}
     today_s = bs.get("today_date") or tourney.get("today")
     try:
@@ -325,7 +343,7 @@ def emit(html: str, overlay: dict | None = None) -> dict:
                     "bite_score": bite_score,
                     "bite_rating": bite_rating,
                     "next_tournament": next_tournament(by_lake.get(key), today),
-                    "flows": card_flows(None, key, None, now),
+                    "flows": card_flows(None, key, None, now, flows.get(key)),
                 }
             )
             continue
@@ -381,7 +399,7 @@ def emit(html: str, overlay: dict | None = None) -> dict:
                 "bite_score": bite_score,
                 "bite_rating": bite_rating,
                 "next_tournament": next_tournament(by_lake.get(key), today),
-                "flows": card_flows(card, key, asof, now),
+                "flows": card_flows(card, key, asof, now, flows.get(key)),
             }
         )
 

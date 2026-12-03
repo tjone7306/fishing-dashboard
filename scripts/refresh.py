@@ -11,6 +11,10 @@ HARD RULES (same as the skill):
     and is flagged stale in lakes.json. If the core weather feeds fail, or every lake
     source fails, or any integrity check fails, exit non-zero and write nothing.
   * Never touch layout/markup beyond the value spans the skill names.
+  * The website is the free tier: levels, basic weather, tournaments and a one-word bite
+    rating. Bite score number/factors, solunar and best windows, pressure, wind + wind-blown
+    bank, flows, ramps, satellite and clarity are app-only (lakes.json). integrity() aborts
+    if any of that reaches a rendered page (see PUBLIC_FORBIDDEN).
 Writes the commit message to .refresh_commit_msg (repo root, gitignored by the
 workflow) and prints a summary.
 """
@@ -245,53 +249,76 @@ def apply_alamo_card_copy(c, v):
     return c
 
 
-SRP_CANYON_DRAWDOWN = "https://www.srpnet.com/grid-water-management/water-management/lakes/canyon-lake-drawdown-project"
-CANYON_RAMPS_CLOSED = (
-    "The Palo Verde and Boulder Recreation Site ramps, and the Canyon Lake Marina, "
-    "are closed to the public during SRP's Mormon Flat Dam drawdown. Low water is expected. "
-    "SRP is targeting a mid-January 2027 reopening; the Forest Service closure order runs "
-    "through Feb. 28, 2027."
+# ---------------------------------------------------------------- public site vs app-only data
+# The website shows levels, basic weather, tournaments and a one-word bite rating. Everything
+# else this script computes (bite score number and factors, solunar/best windows, pressure, wind
+# + wind-blown bank, flows, ramps, satellite, clarity) is app-only: it still goes to lakes.json,
+# but never into the rendered pages or their embedded data blocks.
+APP_TEASER_TEXT = ("Wind-blown banks, satellite views, best times and ramp status are in the "
+                   "B4UFish iPhone app, coming soon.")
+PUBLIC_DAY_KEYS = ("date", "label", "is_today", "high_f", "low_f", "wind_dir", "wind_mph",
+                   "cloud_pct_avg", "moon_phase", "moon_illum_pct", "tier", "verdict")
+# Never allowed in a rendered page (integrity() aborts the refresh, so nothing is written).
+PUBLIC_FORBIDDEN = (
+    (r"\bbank</", "wind-blown bank text"), (r"(?i)solunar", "solunar"),
+    (r"(?i)barometer|baro_now|hero-baro|fcst-baro", "barometer"), (r"(?i)inflow|outflow", "inflow/outflow"),
+    (r"data-snap-cfs|data-flow-row|data-flow=", "flow numbers"), (r"(?i)satellite|World_Imagery", "satellite"),
+    (r"(?i)clarity", "clarity"), (r'<span class="k">Ramps</span>', "Ramps row"), (r"data-wind=", "wind row"),
+    (r'class="bsf"', "bite score factor breakdown"),
 )
-CANYON_RAMPS_LD = (
-    CANYON_RAMPS_CLOSED
-    + " Source: SRP Canyon Lake Drawdown Project, " + SRP_CANYON_DRAWDOWN + "."
-)
-CANYON_RAMPS_HTML = (
-    CANYON_RAMPS_CLOSED
-    + ' <a href="' + SRP_CANYON_DRAWDOWN
-    + '" target="_blank" rel="noopener noreferrer">Source: SRP →</a>'
-)
+PUBLIC_BS_KEYS = ("generated", "version", "today_date", "today_hourly", "by_day")
+PUBLIC_HOUR_KEYS = ("h", "temp")
 
 
-def apply_canyon_ramp_faq():
-    """Keep the Canyon guide FAQ honest while the drawdown note is active."""
-    p = ROOT / "lake" / "az" / "canyon" / "index.html"
-    g = p.read_text(encoding="utf-8")
-    orig = g
-    n = active_level_note("canyon")
-    if n:
-        vis = (
-            "<details><summary>Which boat ramps are open?</summary>"
-            f"<p>{CANYON_RAMPS_HTML}</p></details>"
-        )
-        g = re.sub(
-            r"<details><summary>Which boat ramps are open\?</summary><p>.*?</p></details>",
-            vis,
-            g,
-            count=1,
-            flags=re.S,
-        )
-        # JSON-LD question is phrased "at Canyon Lake"
-        g = re.sub(
-            r'(\{\s*"@type":\s*"Question",\s*"name":\s*"Which boat ramps are at Canyon Lake\?",\s*'
-            r'"acceptedAnswer":\s*\{\s*"@type":\s*"Answer",\s*"text":\s*")([^"]*)(")',
-            rf"\g<1>{CANYON_RAMPS_LD}\g<3>",
-            g,
-            count=1,
-            flags=re.S,
-        )
-    if g != orig:
-        p.write_text(g, encoding="utf-8")
+def public_bs(bs):
+    """Minimal bs-data for the page: one-word rating + basic weather. No score, no windows,
+    no pressure, no hourly wind/cloud. The full `bs` is kept for lakes.json (fishing_today)."""
+    return {
+        "generated": bs["generated"], "version": bs["version"], "today_date": bs["today_date"],
+        "today_hourly": [{k: e[k] for k in PUBLIC_HOUR_KEYS} for e in bs["today_hourly"]],
+        "by_day": [{k: d.get(k) for k in PUBLIC_DAY_KEYS} for d in bs["by_day"]],
+    }
+
+
+def public_forbidden_hits(html):
+    """Names of app-only content found in a rendered page ([] = clean). The app teaser itself
+    names the app-only features, so it is skipped."""
+    html = re.sub(r"<!--app-teaser-->.*?<!--/app-teaser-->", "", html, flags=re.S)
+    hits = [name for pat, name in PUBLIC_FORBIDDEN if re.search(pat, html)]
+    m = re.search(r'<script id="bs-data" type="application/json">(.*?)</script>', html, re.S)
+    if m:
+        try:
+            d = json.loads(m.group(1))
+        except ValueError:
+            return hits + ["bs-data unreadable"]
+        if (set(d) - set(PUBLIC_BS_KEYS)
+                or any(set(e) - set(PUBLIC_HOUR_KEYS) for e in d.get("today_hourly") or [])
+                or any(set(r) - set(PUBLIC_DAY_KEYS) for r in d.get("by_day") or [])):
+            hits.append("app-only bs-data keys")
+    return hits
+
+
+def app_teaser_html(kind):
+    if kind == "card":  # homepage, above the lake cards (existing .note style)
+        return f'<div class="note" data-app-teaser style="margin:0 0 12px">{_esc(APP_TEASER_TEXT)}</div>'
+    return (f'<p class="note" data-app-teaser style="margin:8px 0 0;font-size:.82rem;color:var(--muted)">'
+            f'{_esc(APP_TEASER_TEXT)}</p>')  # guide live card (guides have no .note CSS)
+
+
+def ensure_app_teasers(h):
+    """Re-render the app teaser on the homepage (returned) and every lake guide (written)."""
+    h, found = set_block(h, "app-teaser", app_teaser_html("card"))
+    if not found:
+        raise Abort("patch target not found: app-teaser (homepage)")
+    for slug in GUIDE.values():
+        p = ROOT / "lake" / "az" / slug / "index.html"
+        g = p.read_text(encoding="utf-8")
+        g2, found = set_block(g, "app-teaser", app_teaser_html("guide"))
+        if not found:
+            raise Abort(f"patch target not found: app-teaser ({slug} guide)")
+        if g2 != g:
+            p.write_text(g2, encoding="utf-8")
+    return h
 
 
 def hm12(dt):
@@ -779,15 +806,9 @@ def patch_card(h, key, v, asof_text, asof_cls, wx):
         c = sub1(r'<div class="bar"><i class="[a-z]+" style="width:\d+%"></i></div>',
                  f'<div class="bar"><i class="{pct_cls}" style="width:{bar_w}%"></i></div>', c, f"{key} bar")
         c = sub1(r'(<span class="k">Storage</span><span class="v">)[^<]*(</span>)', rf'\g<1>{fint(v["stor"])} AF\g<2>', c, f"{key} storage")
-        for side in ("in", "out"):
-            val = v.get(f"cfs_{side}")
-            rep = f'<span data-snap-cfs-{side}>{fint(val)}</span>' if isinstance(val, (int, float)) else f'<span data-snap-cfs-{side} class="sf-na">{val or "NA"}</span>'
-            c = sub1(rf'<span data-snap-cfs-{side}[^>]*>[^<]*</span>', rep, c, f"{key} cfs-{side}")
+        # Inflow/outflow (cfs) are app-only: they go to lakes.json `flows` (see main), never the card.
         if 'data-surface="' in c:
             c = sub1(r'data-surface="[^"]*"', f'data-surface="{f2(v["elev"])}"', c, f"{key} surface")
-        if key == "pleasant":
-            c = sub1(r'(<span class="k">Pumped in</span><span class="v">)[^<]*( cfs · from CAP canal</span>)',
-                     rf'\g<1>{fint(v["cfs_in"])}\g<2>', c, "pleasant pumped")
         if key == "alamo":
             c = apply_alamo_card_copy(c, v)
     if asof_text:
@@ -796,17 +817,6 @@ def patch_card(h, key, v, asof_text, asof_cls, wx):
     if wx:
         c = sub1(r'(<span class="v" data-wx-local>)[^<]*(</span>)', rf'\g<1>{wx}\g<2>', c, f"{key} wx")
     return h[:a] + c + h[b:]
-
-
-def patch_ws(h, srp, cap):
-    for key, v in [(k, srp["lakes"][k]) for k in ("roosevelt", "apache", "canyon", "saguaro", "horseshoe", "bartlett")] + ([("pleasant", cap)] if cap else []):
-        pat = rf'(<g class="ws-lake" data-ws-lake="{key}"[^>]*></g>\s*<text class="reservoir-label"[^>]*>[^<]*</text>\s*<text class="reservoir-pct"[^>]*>)[^<]*(</text>\s*<text class="reservoir-sub"[^>]*>)[^<]*(</text>)'
-        h = sub1(pat, rf'\g<1>{v["pct"]}%\g<2>{round(v["stor"] / 1000):,}K AF · {round(v["elev"]):,} ft\g<3>', h, f"ws {key}")
-    def fl(name, val):
-        nonlocal h
-        txt = f"↓ {fint(val)} cfs" if isinstance(val, (int, float)) else f"↓ {val}"
-        h = sub1(rf'(<text class="flow-label-(?:in|out)" data-flow="{name}"[^>]*>)[^<]*(</text>)', rf'\g<1>{txt}\g<2>', h, f"flow {name}")
-    return h, fl
 
 
 def patch_summary(h, srp, prev_html):
@@ -827,23 +837,7 @@ def patch_summary(h, srp, prev_html):
     dtxt = (f'vs year ago {"+" if t["pct"] - ya >= 0 else MINUS}{abs(t["pct"] - ya)}%' if ya is not None else "vs year ago NA")
     blk = sub1(r'(<div class="k">System fill</div><div class="v" style="color:)[^"]*(">)\d+%(</div><div class="delta">)[^<]*(</div>)',
                rf'\g<1>{col}\g<2>{t["pct"]}%\g<3>{dtxt}\g<4>', blk, "sys fill")
-    inflow = flow(srp, "Total inflow"); inflow_y = flow(srp, "Total inflow", "yday")
-    if inflow is None:  # Verde gauge n/r: sum what is reported, honestly labeled via delta
-        parts = [flow(srp, "Salt River at Roosevelt"), flow(srp, "Tonto Creek"), flow(srp, "Verde River at Tangle")]
-        inflow = None if any(p is None for p in parts) else sum(parts)
-    out = flow(srp, "Total outflow"); out_y = flow(srp, "Total outflow", "yday")
-    def stat(blk, label, val, yv, unit="cfs"):
-        vtxt = fint(val) if val is not None else "NA"
-        blk = sub1(rf'(<div class="k">{label}</div>\s*<div class="v"[^>]*>)[^<]*(<span)', rf'\g<1>{vtxt} \g<2>', blk, label)
-        if val is not None and yv is not None:
-            d = val - yv
-            dl = f'<div class="delta {"up" if d >= 0 else "down"}">{"+" if d >= 0 else MINUS}{fint(abs(d))} cfs vs yesterday</div>'
-        else:
-            dl = '<div class="delta">NA vs yesterday</div>'
-        blk = sub1(rf'(<div class="k">{label}</div>\s*<div class="v"[^>]*>.*?</div>\s*)<div class="delta[^"]*">[^<]*</div>', rf'\g<1>{dl}', blk, label + " delta")
-        return blk
-    blk = stat(blk, "Total inflow", inflow, inflow_y)
-    blk = stat(blk, "Total release", out, out_y)
+    # Total inflow / release (cfs) are app-only (lakes.json); the homepage shows storage and fill only.
     return h[:s] + blk + h[e:]
 
 
@@ -1170,7 +1164,8 @@ def integrity(h):
     checks = [
         (h.count("<!DOCTYPE") == 1, "one DOCTYPE"), (h.count("</html>") == 1, "one </html>"),
         (100_000 <= len(h.encode()) <= 260_000, "size"), ('id="bs-data"' in h, "bs-data"),
-        ("function gaugeSvg" in h, "gaugeSvg"), ("function decorateOutlookTiles" in h, "decorateOutlookTiles"),
+        ("function decorateOutlookTiles" in h, "decorateOutlookTiles"),
+        (h.count("<!--app-teaser-->") == 1, "app teaser"),
         (h.count("hourlyGraphV11") == 1, "hourlyGraphV11"), ('id="tournaments-data"' in h and 'class="lk-tourney"' in h or "lk-tourney" in h, "tournaments"),
         (h.count('id="lake-links"') == 1, "lake-links"),
         ("<!--b4u-pageviews-->" in h and "/pv.js" in h, "pageviews beacon"), (h.count('id="lake-nav"') == 1, "lake-nav"),
@@ -1185,9 +1180,19 @@ def integrity(h):
         checks.append((bool(re.search(r'data-wx-local>[^<]+<', c)), f"{k} wx"))
     for slug in GUIDE.values():
         checks.append((f'/lake/az/{slug}/' in h, f"footer link {slug}"))
+    checks += [(False, f"app-only content on homepage: {x}") for x in public_forbidden_hits(h)]
     bad = [n for ok, n in checks if not ok]
     if bad:
         raise Abort("integrity failed: " + ", ".join(bad))
+
+
+def public_pages_clean():
+    """Lake hub + guides (already written this run) must carry no app-only content."""
+    bad = []
+    for p in [ROOT / "lake" / "az" / "index.html"] + [ROOT / "lake" / "az" / s / "index.html" for s in GUIDE.values()]:
+        bad += [f"{p.relative_to(ROOT)}: {x}" for x in public_forbidden_hits(p.read_text(encoding="utf-8"))]
+    if bad:
+        raise Abort("app-only content on public pages: " + ", ".join(bad))
 
 
 # ---------------------------------------------------------------- main
@@ -1280,8 +1285,9 @@ def main():
     h = sub1(r'(id="date-badge">)[^<]*(</span>)', rf'\g<1>{NOW.strftime("%A, %B ")}{NOW.day}, {NOW.year}\g<2>', h, "date badge")
     upd = f'{NOW.strftime("%A, %B ")}{NOW.day}, {NOW.year} at {hm12(NOW)} MST'
     h = sub1(r'(<div class="updated">Last updated <b>)[^<]*(</b></div>)', rf'\g<1>{upd}\g<2>', h, "last updated")
+    # Page gets the minimal block only; the full `bs` feeds lakes.json (emitter.emit below).
     h = sub1(r'(<script id="bs-data" type="application/json">).*?(</script>)',
-             lambda m: m.group(1) + json.dumps(bs, ensure_ascii=False) + m.group(2), h, "bs-data")
+             lambda m: m.group(1) + json.dumps(public_bs(bs), ensure_ascii=False) + m.group(2), h, "bs-data")
     # tournaments: from tournaments.json (prunes past events, fills badges + guide lines)
     h = apply_tournaments(h)
 
@@ -1289,33 +1295,15 @@ def main():
     for k in LAKES7:
         h = patch_card(h, k, vals.get(k), *(badges.get(k, (None, None))), wx.get(k))
         h = apply_card_note(h, k, vals[k]["pct"] if k in vals else None)
-        if windmod is not None:
-            # Fill the existing per-lake "Wind" value span (text only, no markup/CSS change).
-            # Missing span -> skipped, never an abort. The page's own Open-Meteo script may
-            # overwrite it client-side with live wind for the six lakes it covers.
-            h, _n = re.subn(rf'(<span class="v" data-wind="{k}">)[^<]*(</span>)',
-                            lambda m, k=k: m.group(1) + _esc(windmod.wind_text(winds.get(k))) + m.group(2), h, count=1)
-            if _n != 1:
-                log(f"WARN wind span for {k} not found; card wind unchanged")
+        # Wind (speed/direction/wind-blown bank) is app-only: lakes.json `wind`, never the card.
     if srp:
-        h, fl = patch_ws(h, srp, cap)
-        fl("roosevelt-in", vals["roosevelt"]["cfs_in"]); fl("saguaro-out", vals["saguaro"]["cfs_out"])
-        fl("horseshoe-in", flow(srp, "Verde River at Tangle") if flow(srp, "Verde River at Tangle") is not None else "NA")
-        fl("horseshoe-out", vals["bartlett"]["cfs_in"]); fl("bartlett-out", vals["bartlett"]["cfs_out"])
-        h = patch_summary(h, srp, orig)
-    elif cap:
-        log("WARN watershed SRP columns unchanged (SRP failed)")
-    if cap:
-        h = sub1(r'(<text class="flow-label-in" data-flow="pleasant-in"[^>]*>)[^<]*(</text>)', rf'\g<1>↓ {fint(cap["cfs_in"])} cfs\g<2>', h, "pleasant-in")
-        h = sub1(r'(<text class="flow-label-out" data-flow="pleasant-out"[^>]*>)[^<]*(</text>)', rf'\g<1>↓ {fint(cap["cfs_out"])} cfs\g<2>', h, "pleasant-out")
-        if not srp:
-            h = sub1(r'(<g class="ws-lake" data-ws-lake="pleasant"[^>]*></g>\s*<text class="reservoir-label"[^>]*>[^<]*</text>\s*<text class="reservoir-pct"[^>]*>)[^<]*(</text>\s*<text class="reservoir-sub"[^>]*>)[^<]*(</text>)',
-                     rf'\g<1>{cap["pct"]}%\g<2>{round(cap["stor"] / 1000):,}K AF · {round(cap["elev"]):,} ft\g<3>', h, "ws pleasant")
+        h = patch_summary(h, srp, orig)  # system storage + fill only (flows are app-only)
+    h = ensure_app_teasers(h)
 
     integrity(h)
 
-    # guide pages
-    bite = f'{today_row["score"]} — {today_row["verdict"]}'
+    # guide pages: one-word rating only (the score number is app-only)
+    bite = today_row["verdict"]
     dstr = f'{NOW.strftime("%b")} {NOW.day}, {NOW.year}'
     guides_changed = []
     for k in LAKES7:
@@ -1343,7 +1331,7 @@ def main():
 
     for k in LAKES7:
         apply_guide_note(k, vals[k]["pct"] if k in vals else None)
-    apply_canyon_ramp_faq()
+    public_pages_clean()
 
     # maps (optional, never blocks)
     try:
@@ -1391,8 +1379,21 @@ def main():
     except ImportError:
         log("WARN shapely not installed; maps unchanged")
 
-    # lakes.json (stable contract; only additive fields)
-    doc = emitter.emit(h, asof_iso)
+    # lakes.json (stable contract; only additive fields). The page no longer carries the app-only
+    # data, so the emitter gets it from this run: the full bite-score block and the card flows
+    # (a failed source keeps its last good flows from the previous lakes.json, as the card used to).
+    try:
+        prev_doc = json.loads((ROOT / "lakes.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        prev_doc = {}
+    prev_flows = {lk.get("key"): lk.get("flows") or {} for lk in prev_doc.get("lakes", []) if isinstance(lk, dict)}
+    flow_vals = {}
+    for k in LAKES7:
+        if k in vals:
+            flow_vals[k] = {"in": vals[k].get("cfs_in"), "out": vals[k].get("cfs_out")}
+        elif k in prev_flows:
+            flow_vals[k] = {"in": prev_flows[k].get("inflow_cfs"), "out": prev_flows[k].get("outflow_cfs")}
+    doc = emitter.emit(h, asof_iso, bs=bs, flows=flow_vals)
     for lk in doc["lakes"]:
         k = lk["key"]
         a, b = card_span(h, k)

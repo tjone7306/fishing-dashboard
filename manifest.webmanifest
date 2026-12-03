@@ -1,7 +1,7 @@
 {
   "name": "B4U.FISH — Phoenix Lakes Fishing Dashboard",
   "short_name": "B4U.FISH",
-  "description": "Live water levels, weather, moon & solunar bite windows, radar, and tournaments for Phoenix-area lakes.",
+  "description": "Live water levels, weather, moon phases, radar, and tournaments for Phoenix-area lakes.",
   "start_url": "./?src=pwa",
   "scope": "./",
   "display": "standalone",

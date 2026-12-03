@@ -62,10 +62,9 @@ Alamo is a USACE flood-control reservoir. Its **full pool** is the top of conser
 - **Map**: the label reads `−N FT BELOW FULL (1,160.4 FT)` and the legend reads `FULL POOL 1,160.4 FT`. It switches to `+N FT ABOVE FULL / CONSERVATION POOL` only above 1,160.4 ft.
 
 ## Flows (`flows`, added)
-Every lake has a `flows` object. It holds only the numbers `scripts/refresh.py` already writes
-server-side into the homepage card (`data-flow-row` → `data-snap-cfs-in` / `data-snap-cfs-out`, from
-`vals[key]["cfs_in"/"cfs_out"]`). It does **not** use the live USGS values that the page's JavaScript
-fills in the visitor's browser. No extra data sources are fetched.
+Every lake has a `flows` object. It holds the numbers the refresh script gathers this run
+(`vals[key]["cfs_in"/"cfs_out"]`, passed to `emit_lakes_json.emit(flows=...)`, rounded to whole cfs).
+Flows are app-only: since 2026-12-02 they are no longer rendered on the website. No extra data sources are fetched.
 
 | field | type | meaning |
 |---|---|---|
@@ -76,7 +75,7 @@ fills in the visitor's browser. No extra data sources are fetched.
 | `as_of` | string | same value and format as the lake's `data_as_of`. CAP: live record timestamp (ISO 8601 with offset). SRP: daily report date (`YYYY-MM-DD`). USACE: reading timestamp. |
 | `stale` | boolean | the lake's `stale` OR `source_ok` is false |
 
-**Null semantics.** A value is a number only when the card has a real number. If the card shows a
+**Null semantics.** A value is a number only when the source gave a real number. If it is a
 placeholder (`SRP`, `CAP`, `NA`) or the source reported nothing, the value is `null` **and** its
 `*_source` is `null`. A source is never named for a missing value. `0` is a real reading (e.g. Pleasant's
 river outlet is closed), not a missing one.
@@ -93,7 +92,7 @@ river outlet is closed), not a missing one.
 
 **Freshness.** Flows refresh with the lake's level data on the same schedule. SRP numbers are daily report
 values for the date in `as_of`; they are not live. CAP numbers are as of the CAP record time. If a source
-fails, the card keeps its last good numbers, so `flows` repeats them with `stale: true`.
+fails, the last good numbers are taken from the previous lakes.json, so `flows` repeats them with `stale: true`.
 `emit_lakes_json.validate` checks the shape: the six keys in order, numeric-or-null values, each `*_source`
 null exactly when its value is null, and a boolean `stale`.
 
@@ -142,9 +141,7 @@ the label is the overall tendency, not every cove.
 
 Limitations: stations can be 20–40 km from the lake (e.g. Tonto Basin `TTBA3` for Roosevelt, Apache and Bartlett; Smith
 Peak RAWS `QHQA3`, a mountain-top station, for Alamo), so local canyon winds can differ. Wind changes faster than the 3×-daily refresh.
-The homepage card's Wind row is pre-filled by the refresh (e.g. `SW 12 mph · East bank`). The page's existing
-Open-Meteo script still replaces that text with live wind (no bank) after load for the six lakes it covers. Alamo keeps
-the refresh text.
+Wind is app-only: the website no longer shows a per-lake Wind row or the wind-blown bank (removed 2026-12-02).
 
 ## Satellite (`satellite`, added)
 Written once a day by `.github/workflows/satellite.yml` (`scripts/satellite.py`, 12:41 PM America/Phoenix) into
@@ -202,8 +199,9 @@ blooms, shallow bottoms, shade and haze. Clear but very dark water can be flagge
 It describes the open-water median on the scene date, not the bank you fish.
 
 ## Fishing today (`fishing_today`, added, top level)
-One Phoenix-wide object (the bite score is not per lake). It is built from the same `bs-data` block in the same patched
-`index.html` that `bite_score` / `bite_rating` come from: the `by_day` row with `is_today`, plus `baro_now`. There is no second
+One Phoenix-wide object (the bite score is not per lake). It is built from the same full bite-score block (`bs`, passed
+to `emit_lakes_json.emit(bs=...)`) that `bite_score` / `bite_rating` come from. The homepage only embeds a minimal
+`bs-data` (one-word rating + basic weather; no score, windows or pressure): the `by_day` row with `is_today`, plus `baro_now`. There is no second
 scoring algorithm. Solunar windows come from `windows()` in `scripts/refresh.py`, the same function the score uses.
 The data behind bs-data comes from the NWS Phoenix forecast, the KPHX METAR (pressure) and USNO (sun and moon). Every key is always present.
 A value is null when bs-data lacks it; arrays are `[]`.
