@@ -26,6 +26,14 @@
     Cache-Control = "public, max-age=0, must-revalidate"
     Access-Control-Allow-Origin = "*"
 
+# Sentinel-2 lake images (sat/<lake>/<YYYY-MM-DD>.jpg, date-named so never rewritten) and
+# sat/status.json, committed daily by .github/workflows/satellite.yml. 1-day cache; CORS for the app.
+[[headers]]
+  for = "/sat/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+    Access-Control-Allow-Origin = "*"
+
 [[headers]]
   for = "/pv.js"
   [headers.values]

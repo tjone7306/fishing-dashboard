@@ -1,1 +1,3 @@
 .gen-dump/
+__pycache__/
+sat/**/*.tmp*
