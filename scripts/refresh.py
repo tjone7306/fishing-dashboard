@@ -1253,6 +1253,25 @@ def main():
         except Exception as e:  # noqa: BLE001
             wx[k] = None; log(f"WARN NWS local {k}: {e} (card keeps last value)")
 
+    # Wind + wind-blown bank (additive; scripts/wind.py never raises, so wind can never fail the
+    # refresh: a lake with no data gets null values, or its last good object if < 6 h old).
+    winds, windmod = {}, None
+    try:
+        import wind as windmod  # noqa: E402  (stdlib only, ~1 NWS request per lake)
+        try:
+            _prev = json.loads((ROOT / "lakes.json").read_text(encoding="utf-8"))
+            prev_wind = {lk.get("key"): lk.get("wind") for lk in _prev.get("lakes", [])}
+        except (OSError, ValueError):
+            prev_wind = {}
+        pts = {}
+        for k in LAKES7:
+            m = re.search(rf'<details[^>]*\bdata-lake="{k}"[^>]*>', h)
+            pts[k] = ((emitter.num(emitter.attr(m.group(0), "data-lat")), emitter.num(emitter.attr(m.group(0), "data-lon")))
+                      if m else (None, None))
+        winds = windmod.compute_all(pts, prev_wind, log=log)
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN wind skipped: {e}")
+
     old_bs = emitter.script_json(h, "bs-data")
     bs = build_bs(old_bs)  # required: raises -> abort
     today_row = bs["by_day"][0]
@@ -1270,6 +1289,14 @@ def main():
     for k in LAKES7:
         h = patch_card(h, k, vals.get(k), *(badges.get(k, (None, None))), wx.get(k))
         h = apply_card_note(h, k, vals[k]["pct"] if k in vals else None)
+        if windmod is not None:
+            # Fill the existing per-lake "Wind" value span (text only, no markup/CSS change).
+            # Missing span -> skipped, never an abort. The page's own Open-Meteo script may
+            # overwrite it client-side with live wind for the six lakes it covers.
+            h, _n = re.subn(rf'(<span class="v" data-wind="{k}">)[^<]*(</span>)',
+                            lambda m, k=k: m.group(1) + _esc(windmod.wind_text(winds.get(k))) + m.group(2), h, count=1)
+            if _n != 1:
+                log(f"WARN wind span for {k} not found; card wind unchanged")
     if srp:
         h, fl = patch_ws(h, srp, cap)
         fl("roosevelt-in", vals["roosevelt"]["cfs_in"]); fl("saguaro-out", vals["saguaro"]["cfs_out"])
@@ -1417,6 +1444,9 @@ def main():
             log(f"WARN {k}: percent_full {lk['percent_full']} > 100 but {lk['below_full_ft']} ft below full pool; check the full-pool basis")
         if lk["elevation_ft"] is None or lk["percent_full"] is None or lk["below_full_ft"] is None:
             raise Abort(f"lakes.json would be partial for {k}")
+    # Additive objects appended after every existing field: wind (this run), satellite + clarity
+    # (sat/status.json, committed by the satellite workflow; read only, never git-added here).
+    emitter.add_extras(doc, winds, emitter.load_sat_status())
     doc["generated_at"] = NOW.isoformat(timespec="seconds")
     raw = (json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
     emitter.validate(doc, raw)

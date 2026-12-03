@@ -17,11 +17,14 @@ Per lake: bbox = shoreline bbox (scripts/data/shorelines.json) + 8% margin. Sear
 For each candidate date the crop-local cloud fraction (SCL 3 shadow, 8/9/10 cloud/cirrus, over the
 crop's valid pixels) and nodata fraction (SCL 0) are computed; the newest scene with cloud <= 20 % and
 nodata < 5 % wins. Output: sat/<lake>/<YYYY-MM-DD>.jpg (date = scene sensing date in UTC; Sentinel-2
-passes Arizona ~18:00 UTC = ~11 AM MST, so it is also the America/Phoenix date), long edge 1024 px,
-JPEG q82, covering exactly `bbox` in lon/lat (equirectangular). Files older than 30 days are deleted.
+passes Arizona ~18:00 UTC = ~11 AM MST, so it is also the America/Phoenix date), covering exactly
+`bbox` in lon/lat (equirectangular). Size cap 190 000 bytes per JPEG: encoded at long edge 1024 px with
+quality 82, 78, ... 60 until it fits; if q60 is still too big the image is downscaled to a long edge of
+896, then 768 px and the quality ladder is retried (the last attempt is kept even if it is still over).
+Files older than 30 days are deleted.
 Idempotent: dates already on disk are never re-rendered.
 
-Clarity (heuristic, see docs/lakes-json.md): NDTI = (Red - Green) / (Red + Green), median over WATER
+Clarity (heuristic, see docs/lakes-json.md), computed from the raw band COGs, never from the JPEG: NDTI = (Red - Green) / (Red + Green), median over WATER
 pixels only (SCL == 6, inside the lake polygon, eroded by one 20 m SCL pixel to drop the shoreline),
 needs >= 300 pixels and a lake that is not cloud-covered, and is rejected for sun glint when the median
 NIR reflectance over water exceeds 0.05. Reflectance = DN * scale + offset, where the -0.1 offset of
@@ -34,6 +37,7 @@ scene keeps its last good image (with its real date) or gets nulls plus a `note`
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import os
@@ -88,7 +92,10 @@ SCL_SNOW = 11
 
 # ---- rendering
 LONG_EDGE = 1024
-JPEG_QUALITY = 82
+JPEG_MAX_BYTES = 190_000                        # size cap per saved JPEG
+JPEG_QUALITIES = tuple(range(82, 59, -4))       # 82, 78, 74, 70, 66, 62  (+ floor 60 below)
+JPEG_QUALITY_FLOOR = 60
+DOWNSCALE_EDGES = (896, 768)                    # tried in order when q60 at the current size is still too big
 
 # ---- clarity heuristic (NDTI = (Red - Green) / (Red + Green), median over clean water pixels).
 # Calibrated 2026-12-02 on every passing Nov 2026 scene of all 7 lakes (Earth Search L2A). Medians seen:
@@ -337,10 +344,38 @@ def render(provider, group, grid: Grid, out_path: Path) -> None:
         if hi - lo > 20 and (hi - lo) < 230:  # light linear stretch only when the scene is flat
             rgb = (rgb - lo) * (245.0 / (hi - lo)) + 5
     img = np.clip(rgb, 0, 255).astype("uint8").transpose(1, 2, 0)
+    data, q, edge = encode_capped(Image.fromarray(img, "RGB"))
+    log(f"      wrote {out_path.name}: {len(data)} bytes, q{q}, long edge {edge}px")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_suffix(".tmp.jpg")
-    Image.fromarray(img, "RGB").save(tmp, "JPEG", quality=JPEG_QUALITY, optimize=True, progressive=True)
+    tmp.write_bytes(data)
     tmp.replace(out_path)
+
+
+def _jpeg(im: Image.Image, quality: int) -> bytes:
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
+    return buf.getvalue()
+
+
+def encode_capped(im: Image.Image) -> tuple[bytes, int, int]:
+    """JPEG-encode under JPEG_MAX_BYTES: quality 82 -> 60 in steps of 4 (floor 60) at full size, then the
+    same ladder at each DOWNSCALE_EDGES long edge. Resizing the whole image keeps it covering exactly the
+    same bbox. Returns (bytes, quality, long_edge); the last attempt is returned if nothing fits."""
+    qualities = list(JPEG_QUALITIES) + ([JPEG_QUALITY_FLOOR] if JPEG_QUALITIES[-1] != JPEG_QUALITY_FLOOR else [])
+    w, h = im.size
+    edges = [max(w, h)] + [e for e in DOWNSCALE_EDGES if e < max(w, h)]
+    data, q, edge = b"", qualities[0], edges[0]
+    for edge in edges:
+        cur = im
+        if edge != max(w, h):
+            f = edge / max(w, h)
+            cur = im.resize((max(1, round(w * f)), max(1, round(h * f))), Image.LANCZOS)
+        for q in qualities:
+            data = _jpeg(cur, q)
+            if len(data) <= JPEG_MAX_BYTES:
+                return data, q, edge
+    return data, q, edge
 
 
 # ---------------------------------------------------------------- per lake

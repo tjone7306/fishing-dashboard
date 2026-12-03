@@ -1,0 +1,100 @@
+name: satellite
+
+# Daily Sentinel-2 lake images + clarity -> sat/ (scripts/satellite.py), then re-runs
+# daily-refresh so lakes.json picks up the new sat/status.json.
+# 19:41 UTC = 12:41 PM America/Phoenix (no DST), after the 12:07 PM refresh and after
+# Sentinel-2's ~11 AM local overpass has had time to be processed.
+# Sources need no account or key: Element84 Earth Search (AWS open data) primary,
+# Microsoft Planetary Computer (anonymous SAS token) fallback.
+on:
+  schedule:
+    - cron: "41 19 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  actions: write
+
+# Same group as daily-refresh.yml: the two workflows never commit/push at the same time
+# (one waits for the other instead of racing on main).
+concurrency:
+  group: daily-refresh
+  cancel-in-progress: false
+
+jobs:
+  satellite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          # Need history so a rebase onto a newer main can find the merge base.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: pip install --quiet rasterio numpy pillow shapely requests
+      - name: Fetch lake images (one lake failing never fails the others)
+        env:
+          TZ: America/Phoenix
+        run: python3 scripts/satellite.py
+      - name: Commit sat/ if changed
+        id: commit
+        env:
+          TZ: America/Phoenix
+        run: |
+          set -eu
+          git config user.name "b4u-fish-refresh[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "pushed=false" >> "$GITHUB_OUTPUT"
+
+          commit_sat() {
+            git add -A sat
+            if git diff --cached --quiet; then
+              echo "No sat/ changes; nothing to commit."
+              return 1
+            fi
+            git commit -m "satellite $(date '+%Y-%m-%d %H:%M') MST"
+            return 0
+          }
+
+          if ! commit_sat; then
+            exit 0
+          fi
+
+          # Only this workflow writes sat/, so conflicts are unlikely; if main moved, rebase.
+          # On a conflict, abort, re-run on the latest main (idempotent) and retry.
+          # Normal push only, never force.
+          for i in 1 2 3; do
+            git fetch origin main
+            if [ -n "$(git status --porcelain)" ]; then
+              echo "Stashing files left out of the commit:"
+              git status --porcelain
+              git stash push --include-untracked -m "satellite leftovers (attempt $i)"
+            fi
+            if git rebase origin/main; then
+              if git push origin HEAD:main; then
+                echo "pushed=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              echo "push rejected (attempt $i); retrying"
+            else
+              echo "rebase conflict (attempt $i); abort and re-run satellite on latest main"
+              git rebase --abort || true
+              git reset --hard origin/main
+              python3 scripts/satellite.py
+              if ! commit_sat; then
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "push failed after retries" >&2
+          exit 1
+      - name: Re-run daily-refresh so lakes.json picks up sat/status.json
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run daily-refresh.yml --ref main
