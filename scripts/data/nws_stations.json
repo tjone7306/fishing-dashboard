@@ -1,0 +1,219 @@
+{
+ "alamo": {
+  "grid": {
+   "office": "PSR",
+   "x": 109,
+   "y": 100
+  },
+  "lat": 34.234,
+  "lon": -113.578,
+  "stations": [
+   {
+    "dist_km": 25.0,
+    "id": "QHQA3",
+    "name": "SMITH PEAK"
+   },
+   {
+    "dist_km": 67.2,
+    "id": "MATW",
+    "name": "Tiger Wash Fan"
+   },
+   {
+    "dist_km": 77.3,
+    "id": "MAWA",
+    "name": "Wickenburg Airport"
+   },
+   {
+    "dist_km": 108.0,
+    "id": "RVYC1",
+    "name": "RICE VALLEY"
+   }
+  ]
+ },
+ "apache": {
+  "grid": {
+   "office": "PSR",
+   "x": 190,
+   "y": 60
+  },
+  "lat": 33.58,
+  "lon": -111.2333,
+  "stations": [
+   {
+    "dist_km": 32.9,
+    "id": "TTBA3",
+    "name": "TONTO BASIN"
+   },
+   {
+    "dist_km": 48.0,
+    "id": "KFFZ",
+    "name": "Mesa / Falcon Field"
+   },
+   {
+    "dist_km": 48.5,
+    "id": "KIWA",
+    "name": "Phoenix-Mesa Gateway Airport"
+   },
+   {
+    "dist_km": 51.6,
+    "id": "QGLA3",
+    "name": "GLOBE"
+   }
+  ]
+ },
+ "bartlett": {
+  "grid": {
+   "office": "PSR",
+   "x": 177,
+   "y": 72
+  },
+  "lat": 33.8167,
+  "lon": -111.6333,
+  "stations": [
+   {
+    "dist_km": 30.1,
+    "id": "TTBA3",
+    "name": "TONTO BASIN"
+   },
+   {
+    "dist_km": 35.1,
+    "id": "KSDL",
+    "name": "Scottsdale Airport"
+   },
+   {
+    "dist_km": 40.0,
+    "id": "KFFZ",
+    "name": "Mesa / Falcon Field"
+   },
+   {
+    "dist_km": 42.4,
+    "id": "KDVT",
+    "name": "Phoenix, Phoenix-Deer Valley Municipal Airport"
+   }
+  ]
+ },
+ "canyon": {
+  "grid": {
+   "office": "PSR",
+   "x": 182,
+   "y": 59
+  },
+  "lat": 33.54,
+  "lon": -111.46,
+  "stations": [
+   {
+    "dist_km": 26.6,
+    "id": "KFFZ",
+    "name": "Mesa / Falcon Field"
+   },
+   {
+    "dist_km": 30.5,
+    "id": "KIWA",
+    "name": "Phoenix-Mesa Gateway Airport"
+   },
+   {
+    "dist_km": 39.0,
+    "id": "TTBA3",
+    "name": "TONTO BASIN"
+   },
+   {
+    "dist_km": 43.7,
+    "id": "KSDL",
+    "name": "Scottsdale Airport"
+   }
+  ]
+ },
+ "pleasant": {
+  "grid": {
+   "office": "PSR",
+   "x": 154,
+   "y": 78
+  },
+  "lat": 33.877,
+  "lon": -112.2733,
+  "stations": [
+   {
+    "dist_km": 28.2,
+    "id": "KDVT",
+    "name": "Phoenix, Phoenix-Deer Valley Municipal Airport"
+   },
+   {
+    "dist_km": 38.9,
+    "id": "KGEU",
+    "name": "Glendale, Glendale Municipal Airport"
+   },
+   {
+    "dist_km": 39.5,
+    "id": "KLUF",
+    "name": "Luke Air Force Base / Phoenix"
+   },
+   {
+    "dist_km": 43.8,
+    "id": "KSDL",
+    "name": "Scottsdale Airport"
+   }
+  ]
+ },
+ "roosevelt": {
+  "grid": {
+   "office": "PSR",
+   "x": 194,
+   "y": 63
+  },
+  "lat": 33.67,
+  "lon": -111.15,
+  "stations": [
+   {
+    "dist_km": 26.8,
+    "id": "TTBA3",
+    "name": "TONTO BASIN"
+   },
+   {
+    "dist_km": 52.1,
+    "id": "QGLA3",
+    "name": "GLOBE"
+   },
+   {
+    "dist_km": 58.6,
+    "id": "KFFZ",
+    "name": "Mesa / Falcon Field"
+   },
+   {
+    "dist_km": 60.8,
+    "id": "KIWA",
+    "name": "Phoenix-Mesa Gateway Airport"
+   }
+  ]
+ },
+ "saguaro": {
+  "grid": {
+   "office": "PSR",
+   "x": 179,
+   "y": 61
+  },
+  "lat": 33.568,
+  "lon": -111.545,
+  "stations": [
+   {
+    "dist_km": 20.8,
+    "id": "KFFZ",
+    "name": "Mesa / Falcon Field"
+   },
+   {
+    "dist_km": 29.6,
+    "id": "KIWA",
+    "name": "Phoenix-Mesa Gateway Airport"
+   },
+   {
+    "dist_km": 35.4,
+    "id": "KSDL",
+    "name": "Scottsdale Airport"
+   },
+   {
+    "dist_km": 39.7,
+    "id": "TTBA3",
+    "name": "TONTO BASIN"
+   }
+  ]
+ }
+}
