@@ -45,6 +45,14 @@
   status = 301
   force = true
 
+# B4UFish privacy policy (privacy/index.html). Serve /privacy as a 200 rewrite so the
+# canonical URL returns the page body directly instead of a Pretty URL 301 to /privacy/.
+[[redirects]]
+  from = "/privacy"
+  to = "/privacy/index.html"
+  status = 200
+  force = true
+
 # Keep the Search Console HTML file at this exact path (no Pretty URL 301).
 # Google will not follow redirects when verifying ownership.
 [[redirects]]

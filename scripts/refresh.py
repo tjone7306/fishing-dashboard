@@ -5,6 +5,7 @@ Run from the repo root:  python3 scripts/refresh.py
 Fetches CAP (Lake Pleasant), SRP/DWR daily report, USACE (Alamo), NWS (Phoenix +
 per-lake gridpoints), KPHX METAR, USNO moon/sun and Open-Meteo pressure; patches
 index.html, lake/az/*/index.html, lake/az/*/map.svg, lakes.json and sitemap.xml lastmod in place. Also keeps the Google Search Console verification file and homepage meta tag, and re-asserts the homepage fishing-and-boat toolkit section.
+Re-asserts the homepage footer Privacy link and lists /privacy in the sitemap (privacy/index.html is never touched).
 
 HARD RULES (same as the skill):
   * Never fabricate. If a lake's source fails, that lake keeps its last good values
@@ -1086,6 +1087,7 @@ SITEMAP_URLS = [
     ("https://b4u.fish/lake/az/saguaro/", "0.8"),
     ("https://b4u.fish/lake/az/bartlett/", "0.8"),
     ("https://b4u.fish/lake/az/alamo/", "0.8"),
+    ("https://b4u.fish/privacy", "0.3"),
 ]
 
 
@@ -1244,6 +1246,24 @@ def ensure_apps_toolkit(h):
     raise Abort("patch target not found: apps-toolkit")
 
 
+# Privacy policy link in the homepage #lake-links footer. The page itself (privacy/index.html)
+# is static and never touched by this script.
+PRIVACY_FOOTER_HTML = ('  <span style="margin:0 4px">·</span>\n'
+                       '  <a href="/privacy" style="color:var(--muted);text-decoration:none;white-space:nowrap">Privacy</a>\n')
+
+
+def ensure_privacy_footer(h):
+    """Keep the Privacy link inside <footer id="lake-links">."""
+    m = re.search(r'<footer id="lake-links"[^>]*>.*?</footer>', h, re.S)
+    if not m:
+        raise Abort("patch target not found: lake-links footer")
+    if 'href="/privacy"' in m.group(0):
+        return h
+    end = m.end() - len("</footer>")
+    log("privacy footer: restored homepage Privacy link")
+    return h[:end] + PRIVACY_FOOTER_HTML + h[end:]
+
+
 def integrity(h):
     checks = [
         (h.count("<!DOCTYPE") == 1, "one DOCTYPE"), (h.count("</html>") == 1, "one </html>"),
@@ -1257,6 +1277,7 @@ def integrity(h):
         ("Coming soon to the App Store" in h, "B4UFish coming soon"),
         (h.count("hourlyGraphV11") == 1, "hourlyGraphV11"), ('id="tournaments-data"' in h and 'class="lk-tourney"' in h or "lk-tourney" in h, "tournaments"),
         (h.count('id="lake-links"') == 1, "lake-links"),
+        (bool(re.search(r'<a href="/privacy"[^>]*>Privacy</a>', h)), "privacy link"),
         ("<!--b4u-pageviews-->" in h and "/pv.js" in h, "pageviews beacon"), (h.count('id="lake-nav"') == 1, "lake-nav"),
         (not re.search(r"\{\{[^}]*\}\}", h), "placeholders"),
     ]
@@ -1389,6 +1410,7 @@ def main():
         h = patch_summary(h, srp, orig)  # system storage + fill only (flows are app-only)
     h = ensure_app_teasers(h)
     h = ensure_apps_toolkit(h)
+    h = ensure_privacy_footer(h)
 
     integrity(h)
 
