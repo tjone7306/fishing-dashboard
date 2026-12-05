@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-04T03:01:41-07:00",
+ "generated_at": "2026-12-04T19:02:36-07:00",
  "date_basis": "UTC sensing date (Sentinel-2 passes ~18:00 UTC, same as the America/Phoenix date)",
  "lakes": {
   "pleasant": {
@@ -80,11 +80,6 @@
      "url": "https://b4u.fish/sat/roosevelt/2026-11-09.jpg",
      "date": "2026-11-09",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/roosevelt/2026-11-04.jpg",
-     "date": "2026-11-04",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
@@ -130,11 +125,6 @@
      "url": "https://b4u.fish/sat/apache/2026-11-09.jpg",
      "date": "2026-11-09",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/apache/2026-11-04.jpg",
-     "date": "2026-11-04",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
@@ -179,11 +169,6 @@
     {
      "url": "https://b4u.fish/sat/canyon/2026-11-09.jpg",
      "date": "2026-11-09",
-     "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/canyon/2026-11-04.jpg",
-     "date": "2026-11-04",
      "cloud_pct": 0
     }
    ],
@@ -244,11 +229,6 @@
     {
      "url": "https://b4u.fish/sat/saguaro/2026-11-07.jpg",
      "date": "2026-11-07",
-     "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/saguaro/2026-11-04.jpg",
-     "date": "2026-11-04",
      "cloud_pct": 0
     }
    ],
