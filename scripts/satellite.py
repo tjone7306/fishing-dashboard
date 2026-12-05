@@ -12,7 +12,8 @@ Only the lake crop is read from each COG (rasterio windowed /vsicurl reads throu
 fixed EPSG:4326 grid), so a lake on two MGRS tiles is simply mosaicked: tiles are pasted in order of
 coverage and later tiles only fill pixels the earlier ones left empty.
 
-Per lake: bbox = shoreline bbox (scripts/data/shorelines.json) + 8% margin. Search the last 20 days
+Per lake: bbox = shoreline bbox (scripts/data/shorelines.json) + 8% margin, or the lake's `crop_bbox`
+verbatim when it has one (Mead/Powell/Mohave: a fishing-area crop; `ring` is then only the water inside it). Search the last 20 days
 (30 when the lake has no images yet = backfill, capped at 8), scene eo:cloud_cover < 60, newest first.
 For each candidate date the crop-local cloud fraction (SCL 3 shadow, 8/9/10 cloud/cirrus, over the
 crop's valid pixels) and nodata fraction (SCL 0) are computed; the newest scene with cloud <= 20 % and
@@ -69,7 +70,9 @@ STATUS = SAT / "status.json"
 SHORELINES = ROOT / "scripts" / "data" / "shorelines.json"
 PUBLIC_BASE = "https://b4u.fish/sat"
 UA = "b4u.fish lake dashboard (https://b4u.fish)"
-LAKES = ("pleasant", "roosevelt", "apache", "canyon", "saguaro", "bartlett", "alamo")
+LAKES = ("pleasant", "roosevelt", "apache", "canyon", "saguaro", "bartlett", "alamo",
+         # statewide lakes (images only; not in lakes.json). mead/powell/mohave are cropped, see crop_bbox.
+         "horseshoe", "mead", "powell", "mohave", "lyman", "sancarlos", "havasu", "cragin")
 
 EARTH_SEARCH = "https://earth-search.aws.element84.com/v1/search"
 PC_SEARCH = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
@@ -380,6 +383,8 @@ def encode_capped(im: Image.Image) -> tuple[bytes, int, int]:
 
 # ---------------------------------------------------------------- per lake
 def lake_bbox(lake: dict) -> list[float]:
+    if lake.get("crop_bbox"):  # explicit image frame for reservoirs too long to show whole (build_shorelines.CROPS)
+        return [round(v, 5) for v in lake["crop_bbox"]]
     w, s, e, n = lake["bbox"]
     dx, dy = (e - w) * BBOX_MARGIN, (n - s) * BBOX_MARGIN
     return [round(w - dx, 5), round(s - dy, 5), round(e + dx, 5), round(n + dy, 5)]
@@ -498,12 +503,36 @@ def cleanup(today: date) -> list[str]:
     return removed
 
 
+def check_shorelines(shores: dict) -> int:
+    """Dry run: every lake in LAKES has a closed ring inside a sane image frame (0.5-60 km per side)."""
+    bad = 0
+    for key in LAKES:
+        lake = shores.get(key)
+        if not lake or len(lake.get("ring") or []) < 4 or len(lake.get("bbox") or []) != 4:
+            log(f"{key:10s} MISSING shoreline/ring/bbox")
+            bad += 1
+            continue
+        w, s, e, n = lake_bbox(lake)
+        g = Grid([w, s, e, n], long_edge=LONG_EDGE)
+        wkm, hkm = (e - w) * 111.32 * math.cos(math.radians((s + n) / 2)), (n - s) * 110.574
+        xs, ys = [p[0] for p in lake["ring"]], [p[1] for p in lake["ring"]]
+        inside = w <= min(xs) and max(xs) <= e and s <= min(ys) and max(ys) <= n
+        ok = inside and lake["ring"][0] == lake["ring"][-1] and 0.5 <= min(wkm, hkm) and max(wkm, hkm) <= 60
+        bad += not ok
+        log(f"{key:10s} {'ok ' if ok else 'BAD'} frame {wkm:5.1f} x {hkm:5.1f} km  {g.width}x{g.height}px  "
+            f"{g.pixel_m:4.1f} m/px  ring {len(lake['ring'])} pts{'  crop' if lake.get('crop_bbox') else ''}")
+    return 1 if bad else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--lakes", default=",".join(LAKES))
     ap.add_argument("--no-write-images", action="store_true", help="analysis only (calibration); writes nothing")
+    ap.add_argument("--check", action="store_true", help="validate shorelines/bboxes for LAKES (no network, writes nothing)")
     args = ap.parse_args(argv)
     shores = json.loads(SHORELINES.read_text(encoding="utf-8"))["lakes"]
+    if args.check:
+        return check_shorelines(shores)
     today = datetime.now(timezone.utc).date()
     try:
         prev_doc = json.loads(STATUS.read_text(encoding="utf-8"))

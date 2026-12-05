@@ -11,9 +11,11 @@ Source order:
      natural=water / landuse=reservoir features whose name matches, near the lake point.
   2. If every Overpass server is busy/unreachable: the main OSM API
      (api.openstreetmap.org/api/0.6/relation/<id>/full.json) for the lake's known relation id.
-     Same OSM data; 7 small reads, well within the OSM API usage policy for a one-off build.
+     Same OSM data; a few small reads, well within the OSM API usage policy for a one-off build.
 
-Usage:  python3 scripts/build_shorelines.py [--tolerance 0.0004] [--osm-api-only]
+Usage:  python3 scripts/build_shorelines.py [--tolerance 0.0004] [--osm-api-only] [--merge horseshoe,mead,...]
+        --merge rebuilds only the listed lakes and keeps every other lake in the existing JSON as-is
+        (used 2026-12-04 to add the eight statewide lakes without touching the original seven).
 Needs:  pip install shapely requests
 
 Prints a verification table (area vs published full-pool surface area, bbox contains
@@ -29,7 +31,7 @@ import time
 from pathlib import Path
 
 import requests
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polygonize, unary_union
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,6 +64,34 @@ LAKES = {
     "saguaro": (33.568, -111.545, "Saguaro Lake", 6000, 1280, 10287893),
     "bartlett": (33.8167, -111.6333, "Bartlett", 8000, 2815, 1082242),
     "alamo": (34.234, -113.578, "Alamo Lake", 10000, 3500, 1078749),  # ~3,500 ac near the 1,125 ft target
+    # Statewide lakes (added 2026-12-04; slugs match the B4UFish app StatewideCatalog). Not in lakes.json:
+    # the point is the app's point (Mead: Boulder Basin, see CROPS). Ids from Nominatim 2026-12-04.
+    # San Carlos is a closed way in OSM, not a relation, hence "way/<id>".
+    "horseshoe": (33.99788479, -111.72353901, "Horseshoe", 8000, 2800, 20138515),
+    "mead": (36.06, -114.76, "Lake Mead", 15000, 158000, 1275469),
+    "powell": (36.99261838, -111.47845079, "Lake Powell", 15000, 161000, 370015),
+    "mohave": (35.42989177, -114.64757333, "Mohave", 15000, 28200, 373805),
+    "lyman": (34.37448424, -109.3848182, "Lyman", 6000, 1500, 406161),
+    "sancarlos": (33.1753361, -110.5280194, "San Carlos", 8000, 19500, "way/73101803"),
+    "havasu": (34.450302, -114.370267, "Havasu", 15000, 19300, 374012),
+    "cragin": (34.55226568, -111.18849707, "Cragin|Blue Ridge", 6000, 250, 389199),
+}
+
+# Crops for reservoirs too long to read at the 1024 px / 190 KB image cap (satellite.py). The full OSM
+# water polygon is intersected with the crop box (w, s, e, n); the largest piece inside it, simplified
+# like every other lake, becomes "ring" (so the cloud/clarity mask is only the water inside the crop)
+# and "bbox" is that piece's bounds. The crop box itself is written as "crop_bbox", which satellite.py
+# uses verbatim as the image frame (no 8% margin). Lakes without a crop are unchanged (full lake).
+#   mead    Boulder Basin + Las Vegas Bay (Hoover Dam to the Narrows), ~22 x 18 km of a ~180 km lake.
+#   powell  Wahweap Bay / Glen Canyon Dam / Antelope Point at Page, ~22 x 19 km of a ~300 km lake.
+#   mohave  Katherine Landing / Davis Dam basin (widest part), ~13 x 17 km. The full lake is ~90 km by
+#           1-6 km, i.e. a 10-60 px ribbon at 1024 px.
+# Havasu is kept whole: ~33 x 31 km frame (~32 m/px at 1024 px); the main basin off Lake Havasu City is
+# 2-4 km wide (~60-120 px), so it still reads as a lake. Horseshoe, Lyman, San Carlos, Cragin: full lake.
+CROPS = {
+    "mead": (-114.86, 36.00, -114.62, 36.16),
+    "powell": (-111.62, 36.93, -111.38, 37.10),
+    "mohave": (-114.66, 35.17, -114.52, 35.32),
 }
 
 
@@ -84,8 +114,17 @@ def overpass(query: str, rounds: int = 2) -> dict:
     raise RuntimeError(f"Overpass unavailable: {last}")
 
 
-def osm_api_relation(rel_id: int) -> dict:
-    """Relation via the main OSM API, converted to Overpass 'out geom' shape."""
+def osm_api_relation(rel_id: int | str) -> dict:
+    """Relation (int id) or closed way ("way/<id>") via the main OSM API, in Overpass 'out geom' shape."""
+    if isinstance(rel_id, str) and rel_id.startswith("way/"):
+        wid = int(rel_id[4:])
+        r = requests.get(f"{OSM_API}/way/{wid}/full.json", headers={"User-Agent": UA}, timeout=120)
+        r.raise_for_status()
+        els = r.json()["elements"]
+        nodes = {e["id"]: (e["lat"], e["lon"]) for e in els if e["type"] == "node"}
+        way = next(e for e in els if e["type"] == "way" and e["id"] == wid)
+        geom = [{"lat": nodes[n][0], "lon": nodes[n][1]} for n in way["nodes"] if n in nodes]
+        return {"elements": [{"type": "way", "id": wid, "tags": way.get("tags", {}), "geometry": geom}]}
     r = requests.get(f"{OSM_API}/relation/{rel_id}/full.json", headers={"User-Agent": UA}, timeout=120)
     r.raise_for_status()
     els = r.json()["elements"]
@@ -157,7 +196,7 @@ def fetch_lake(key, lat, lon, rx, radius, rel_id, osm_api_only) -> tuple[dict, s
     return osm_api_relation(rel_id), "OSM API"
 
 
-def build(tol: float, osm_api_only: bool) -> dict:
+def build(tol: float, osm_api_only: bool, only: list[str] | None = None, base: dict | None = None) -> dict:
     out = {
         "attribution": f"{OSM_ATTR}; Alamo: {NHD_ATTR}",
         "source": "OpenStreetMap (USGS NHD where OSM is poor); outer ring of the lake's natural=water multipolygon, islands filled, "
@@ -166,7 +205,12 @@ def build(tol: float, osm_api_only: bool) -> dict:
         "built": time.strftime("%Y-%m-%d"),
         "lakes": {},
     }
+    if base is not None:  # --merge: keep the other lakes exactly as they are in the existing file
+        out["built"] = f'{base.get("built", "?")}; merged {time.strftime("%Y-%m-%d")}: {",".join(only or [])}'
+        out["lakes"] = dict(base.get("lakes", {}))
     for key, (lat, lon, rx, radius, acres, rel_id) in LAKES.items():
+        if only is not None and key not in only:
+            continue
         data, via = fetch_lake(key, lat, lon, rx, radius, rel_id, osm_api_only)
         cands = []
         for el in data.get("elements", []):
@@ -177,6 +221,13 @@ def build(tol: float, osm_api_only: bool) -> dict:
             raise SystemExit(f"{key}: no OSM water polygon found")
         cands.sort(key=lambda c: c[0], reverse=True)
         a, poly, el = cands[0]
+        crop = CROPS.get(key)
+        if crop:
+            clipped = poly.intersection(box(*crop))
+            parts = [clipped] if clipped.geom_type == "Polygon" else [g for g in getattr(clipped, "geoms", []) if g.geom_type == "Polygon"]
+            if not parts:
+                raise SystemExit(f"{key}: crop {crop} contains no water")
+            poly = Polygon(max(parts, key=lambda g: g.area).exterior)
         simp = poly.simplify(tol, preserve_topology=True)
         if simp.geom_type != "Polygon":
             simp = max(simp.geoms, key=lambda g: g.area)
@@ -192,11 +243,14 @@ def build(tol: float, osm_api_only: bool) -> dict:
             "bbox": [round(w, 5), round(s, 5), round(e, 5), round(n, 5)],
             "ring": ring,
         }
+        if crop:
+            out["lakes"][key]["crop_bbox"] = list(crop)
+            out["lakes"][key]["full_area_km2"] = round(a, 2)
         pub = acres * 0.00404686
         inside_bbox = w <= lon <= e and s <= lat <= n
         print(f"{key:10s} {str(out['lakes'][key]['osm'] or 'NHD'):17s} {str(out['lakes'][key]['name'])[:24]:24s} via {via:12s} "
               f"area {a:6.2f} km2 (simplified {out['lakes'][key]['area_km2']:6.2f}; published ~{pub:5.1f}) "
-              f"pts {len(ring):4d} bbox-contains-point {inside_bbox} point-to-shore {simp.distance(Point(lon, lat)) * 111:.2f} km")
+              f"{'(CROPPED; full lake) ' if crop else ''}pts {len(ring):4d} bbox-contains-point {inside_bbox} point-to-shore {simp.distance(Point(lon, lat)) * 111:.2f} km")
         time.sleep(1)
     return out
 
@@ -205,14 +259,25 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tolerance", type=float, default=0.0004)
     ap.add_argument("--osm-api-only", action="store_true", help="skip Overpass, read known relation ids")
+    ap.add_argument("--merge", default="", help="comma list: rebuild only these lakes, keep the rest of the existing JSON")
     args = ap.parse_args()
-    doc = build(args.tolerance, args.osm_api_only)
+    if args.merge:
+        only = [k.strip() for k in args.merge.split(",") if k.strip()]
+        bad = [k for k in only if k not in LAKES]
+        if bad:
+            raise SystemExit(f"--merge: unknown lakes {bad}")
+        base = json.loads(OUT.read_text(encoding="utf-8"))
+        if base.get("simplify_tolerance_deg") != args.tolerance:
+            raise SystemExit(f"--merge: tolerance {args.tolerance} != existing {base.get('simplify_tolerance_deg')}")
+        doc = build(args.tolerance, args.osm_api_only, only, base)
+    else:
+        doc = build(args.tolerance, args.osm_api_only)
     raw = json.dumps(doc, separators=(",", ":")) + "\n"
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(raw, encoding="utf-8")
     print(f"wrote {OUT} {len(raw)} bytes")
-    if len(raw) > 150_000:
-        print("WARNING: shorelines.json exceeds 150 KB; raise --tolerance", file=sys.stderr)
+    if len(raw) > 250_000:
+        print("WARNING: shorelines.json exceeds 250 KB; raise --tolerance", file=sys.stderr)
         return 1
     return 0
 
