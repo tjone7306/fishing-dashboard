@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b2a3a">
+<title>TEST: Lake satellite views (B4U Fish)</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root {
+    --bg: #0b2a3a; --ink: #f3f7fa; --muted: #a9bfcc; --accent: #ffb703; --panel: #10364a;
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-text-size-adjust: 100%; }
+  body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overscroll-behavior: none; }
+  button, select, input { font: inherit; font-size: 16px; }
+
+  header.top { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+    padding: calc(8px + var(--sat)) calc(12px + var(--sar)) 8px calc(12px + var(--sal));
+    background: var(--bg); border-bottom: 1px solid rgba(255,255,255,.12); z-index: 1001; }
+  header.top h1 { font-size: 16px; margin: 0; font-weight: 700; flex: 1 1 auto; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .test-badge { background: #d62828; color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .06em;
+    padding: 3px 8px; border-radius: 6px; flex: 0 0 auto; }
+  header.top select { min-height: 44px; flex: 0 1 auto; width: 40vw; max-width: 220px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25);
+    background: var(--panel); color: var(--ink); padding: 0 10px; }
+
+  #map { flex: 1 1 auto; min-height: 0; width: 100%; background: #0b2a3a; }
+  #msg { position: absolute; left: 50%; transform: translateX(-50%); top: calc(76px + var(--sat)); z-index: 1000;
+    max-width: calc(100% - 24px); background: rgba(16,54,74,.95); color: var(--ink); border: 1px solid rgba(255,255,255,.2);
+    padding: 10px 14px; border-radius: 10px; font-size: 16px; display: none; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  #msg.err { background: #5c1a1a; border-color: #d62828; }
+
+  footer.credits { flex: 0 0 auto; font-size: 13px; color: var(--muted); background: var(--bg);
+    padding: 6px calc(12px + var(--sar)) calc(6px + var(--sab)) calc(12px + var(--sal));
+    border-top: 1px solid rgba(255,255,255,.12); line-height: 1.35; }
+  footer.credits b { color: var(--ink); }
+
+  /* Pins */
+  .lake-pin { background: none; border: 0; }
+  .lake-pin .ring { width: 52px; height: 52px; border-radius: 50%; border: 3px solid #fff; overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0,0,0,.55); background: #556; cursor: pointer; }
+  .lake-pin .ring img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .lake-pin.none .ring { background: #8a949b; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 20px; font-weight: 700; }
+  .lake-pin .lbl { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); white-space: nowrap;
+    font-size: 11px; font-weight: 700; color: #fff; background: rgba(0,0,0,.65); padding: 1px 6px; border-radius: 8px;
+    pointer-events: none; }
+  .lake-pin.none .lbl { background: rgba(90,90,90,.85); }
+  .zoomed-out .lake-pin .lbl { display: none; }
+  .leaflet-popup-content { font-size: 15px; }
+  .leaflet-container a.leaflet-popup-close-button { width: 32px; height: 32px; font-size: 24px; }
+  .leaflet-control-attribution { font-size: 11px; max-width: 70vw; }
+
+  /* Viewer */
+  #viewer { position: fixed; z-index: 2000; background: var(--panel); color: var(--ink); display: none;
+    flex-direction: column; box-shadow: 0 -6px 30px rgba(0,0,0,.5); }
+  #viewer.open { display: flex; }
+  #viewer .vhead { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+  #viewer h2 { font-size: 19px; margin: 0; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn { min-height: 44px; min-width: 44px; border-radius: 10px; border: 1px solid rgba(255,255,255,.28);
+    background: rgba(255,255,255,.08); color: var(--ink); padding: 0 14px; cursor: pointer; font-weight: 600; }
+  .btn:active { background: rgba(255,255,255,.2); }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .btn.arrow { font-size: 26px; line-height: 1; padding: 0; width: 48px; }
+  #viewer .vbody { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 12px 12px; flex: 1 1 auto; min-height: 0; }
+  .imgbox { position: relative; width: 100%; background: #061820; border-radius: 10px; overflow: hidden;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .imgbox img { display: block; width: 100%; height: min(52dvh, 62vw); object-fit: contain; pointer-events: none;
+    -webkit-user-drag: none; transition: opacity .15s; }
+  .imgbox .loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 15px; pointer-events: none; }
+  .imgbox .swipe-hint { position: absolute; bottom: 6px; right: 8px; font-size: 12px; background: rgba(0,0,0,.55);
+    padding: 2px 8px; border-radius: 8px; color: #ddd; pointer-events: none; }
+  .meta { margin: 10px 0 4px; }
+  .meta .date { font-size: 20px; font-weight: 700; }
+  .meta .sub { color: var(--muted); font-size: 15px; margin-top: 2px; }
+  .chip { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-left: 4px;
+    background: #44606f; color: #fff; text-transform: capitalize; }
+  .chip.clear { background: #2a9d8f; } .chip.stained { background: #b07d2a; } .chip.muddy { background: #8d5a3b; }
+  .slider-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .slider-row input[type=range] { flex: 1 1 auto; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent);
+    touch-action: none; }
+  .ticks { display: flex; justify-content: space-between; margin: 0 56px; font-size: 12px; color: var(--muted); }
+  .ticks button { background: none; border: 0; color: inherit; font-size: 12px; padding: 4px 0; min-height: 32px;
+    cursor: pointer; flex: 0 0 auto; width: 0; display: flex; justify-content: center; white-space: nowrap; }
+  .ticks button.on { color: var(--accent); font-weight: 700; }
+  .ticks-cap { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 2px 4px 0; }
+  .credit { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .note { margin-top: 8px; font-size: 14px; color: #ffd8a8; }
+  #backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 1999; display: none; }
+  #backdrop.open { display: block; }
+
+  /* Phone: bottom sheet */
+  @media (max-width: 767px) {
+    #viewer { left: 0; right: 0; bottom: 0; max-height: 92dvh; border-radius: 16px 16px 0 0;
+      padding-left: var(--sal); padding-right: var(--sar); padding-bottom: var(--sab); }
+    #viewer .grab { width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.35); margin: 8px auto 0; }
+  }
+  /* Desktop: side panel */
+  @media (min-width: 768px) {
+    #viewer { top: 0; right: 0; bottom: 0; width: 440px; max-width: 100%;
+      padding-top: var(--sat); padding-right: var(--sar); padding-bottom: var(--sab); }
+    #viewer .grab { display: none; }
+    .imgbox img { height: auto; max-height: 60dvh; }
+    #backdrop.open { display: none; }
+    body.vopen header.top, body.vopen footer.credits { padding-right: calc(452px + var(--sar)); }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="test-badge" title="Test page, not linked or indexed">TEST</span>
+  <h1>Lake satellite views</h1>
+  <select id="jump" aria-label="Jump to a lake"><option value="">Jump to lake…</option></select>
+</header>
+<div id="map" role="region" aria-label="Map of Arizona lakes"></div>
+<div id="msg" role="status" aria-live="polite"></div>
+<footer class="credits">
+  <b>Test page, not indexed.</b>
+  Lake images: <span id="footCredit">Contains modified Copernicus Sentinel data</span> (Sentinel-2 L2A via Element84 Earth Search).
+  Basemap: Esri, Maxar, Earthstar Geographics, and the GIS User Community.
+</footer>
+
+<div id="backdrop"></div>
+<section id="viewer" role="dialog" aria-modal="true" aria-labelledby="vName" aria-hidden="true">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="vhead">
+    <h2 id="vName">Lake</h2>
+    <button class="btn" id="vZoom" type="button">Map</button>
+    <button class="btn" id="vClose" type="button">Close</button>
+  </div>
+  <div class="vbody">
+    <div class="imgbox" id="imgbox">
+      <img id="vImg" alt="">
+      <div class="loading" id="vLoading">Loading…</div>
+      <div class="swipe-hint" id="vHint">Swipe for other dates</div>
+    </div>
+    <div class="meta">
+      <div class="date" id="vDate"></div>
+      <div class="sub" id="vSub"></div>
+    </div>
+    <div class="slider-row">
+      <button class="btn arrow" id="vPrev" type="button" aria-label="Newer pass">&#8249;</button>
+      <input type="range" id="vRange" min="0" max="0" step="1" value="0" aria-label="Pass date (newest on the left)">
+      <button class="btn arrow" id="vNext" type="button" aria-label="Older pass">&#8250;</button>
+    </div>
+    <div class="ticks" id="vTicks"></div>
+    <div class="ticks-cap"><span>Newest</span><span>Older</span></div>
+    <div class="note" id="vNote" hidden></div>
+    <div class="credit" id="vCredit"></div>
+  </div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  'use strict';
+
+  var EXTRA_NAMES = {
+    horseshoe: 'Horseshoe Lake', mead: 'Lake Mead (Boulder Basin)', powell: 'Lake Powell (Wahweap)',
+    mohave: 'Lake Mohave', lyman: 'Lyman Lake', sancarlos: 'San Carlos Lake', havasu: 'Lake Havasu',
+    cragin: 'C.C. Cragin (Blue Ridge)'
+  };
+  var AZ_BOUNDS = [[31.33, -114.82], [37.0, -109.04]];
+  var OVERLAY_ZOOM = 11;
+
+  var msgEl = document.getElementById('msg');
+  function showMsg(text, isErr) {
+    msgEl.textContent = text;
+    msgEl.className = isErr ? 'err' : '';
+    msgEl.style.display = text ? 'block' : 'none';
+  }
+
+  if (typeof L === 'undefined') {
+    showMsg('The map library could not load. Check your connection and reload.', true);
+    return;
+  }
+
+  // ---------- helpers ----------
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function parseYmd(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || '');
+    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  }
+  function fmtLong(s) {
+    var d = parseYmd(s);
+    return d ? DAYS[d.getUTCDay()] + ', ' + MONS[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear() : (s || '');
+  }
+  function fmtShort(s) {
+    var d = parseYmd(s);
+    return d ? MONS[d.getUTCMonth()] + ' ' + d.getUTCDate() : (s || '');
+  }
+  function daysAgo(s) {
+    var d = parseYmd(s); if (!d) return null;
+    var now = new Date();
+    var today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((today - d.getTime()) / 86400000);
+  }
+  // status.json uses absolute https://b4u.fish/... URLs; load those same-origin so the page
+  // also works on deploy previews and a local server.
+  function imgUrl(u) {
+    try {
+      var x = new URL(u, location.href);
+      if (/(^|\.)b4u\.fish$/i.test(x.hostname)) return x.pathname + x.search;
+      return x.href;
+    } catch (e) { return u; }
+  }
+  function creditFor(lake, pass) {
+    var y = pass && pass.date ? String(pass.date).slice(0, 4) : null;
+    if (!y && lake.credit) { var m = /(\d{4})/.exec(lake.credit); if (m) y = m[1]; }
+    return 'Contains modified Copernicus Sentinel data' + (y ? ' ' + y : '');
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fetchJson(url) {
+    return fetch(url, { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error(url + ' HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  // ---------- map ----------
+  var map = L.map('map', { zoomControl: true, worldCopyJump: false, tap: true });
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 18, maxNativeZoom: 18,
+    attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+  }).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 18, opacity: 0.85, attribution: 'Labels &copy; Esri'
+  }).addTo(map);
+  map.attributionControl.addAttribution('Lakes: Copernicus Sentinel-2');
+  function fitAz() {
+    map.fitBounds(AZ_BOUNDS, { padding: [10, 10] });
+  }
+  fitAz();
+  window.addEventListener('resize', function () { map.invalidateSize(); });
+
+  var lakes = []; // {key,name,lat,lon,bbox,history,clarity,credit,note,marker,overlay}
+  var byKey = {};
+
+  // ---------- data ----------
+  Promise.all([
+    fetchJson('/sat/status.json'),
+    fetchJson('/lakes.json').catch(function (e) { console.warn('lakes.json failed', e); return null; })
+  ]).then(function (res) {
+    var status = res[0] || {}, lj = res[1];
+    var sl = status.lakes || {};
+    var meta = {};
+    if (lj && Array.isArray(lj.lakes)) lj.lakes.forEach(function (l) { meta[l.key] = l; });
+    var keys = Object.keys(sl);
+    if (!keys.length) { showMsg('No satellite data available right now.', true); return; }
+    keys.forEach(function (key) {
+      var s = sl[key] || {}, m = meta[key] || {};
+      var bbox = Array.isArray(s.bbox) && s.bbox.length === 4 ? s.bbox : null;
+      var lat = typeof m.lat === 'number' ? m.lat : (bbox ? (bbox[1] + bbox[3]) / 2 : null);
+      var lon = typeof m.lon === 'number' ? m.lon : (bbox ? (bbox[0] + bbox[2]) / 2 : null);
+      if (lat == null || lon == null) return;
+      var hist = (Array.isArray(s.history) ? s.history : []).filter(function (h) { return h && h.url && h.date; });
+      hist.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }); // newest first
+      var lake = {
+        key: key, name: m.name || EXTRA_NAMES[key] || key, lat: lat, lon: lon, bbox: bbox,
+        history: hist, clarity: s.clarity || null, credit: s.credit || '', note: s.note || null
+      };
+      lakes.push(lake); byKey[key] = lake;
+    });
+    lakes.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var jump = document.getElementById('jump');
+    lakes.forEach(function (lake) {
+      addPin(lake);
+      var o = document.createElement('option');
+      o.value = lake.key; o.textContent = lake.name + (lake.history.length ? '' : ' (no clear pass)');
+      jump.appendChild(o);
+    });
+    var yr = (status.generated_at || '').slice(0, 4);
+    document.getElementById('footCredit').textContent = 'Contains modified Copernicus Sentinel data' + (yr ? ' ' + yr : '');
+    updateOverlays();
+    var hk = (location.hash || '').replace('#', '');
+    if (hk && byKey[hk]) openViewer(byKey[hk]);
+  }).catch(function (e) {
+    console.error(e);
+    showMsg('Could not load satellite data (' + (e && e.message ? e.message : 'network error') + '). Try reloading.', true);
+  });
+
+  function addPin(lake) {
+    var latest = lake.history[0];
+    var html, cls = 'lake-pin';
+    if (latest) {
+      html = '<div class="ring"><img src="' + esc(imgUrl(latest.url)) + '" alt="" loading="lazy" decoding="async"></div>' +
+             '<div class="lbl">' + esc(fmtShort(latest.date)) + '</div>';
+    } else {
+      cls += ' none';
+      html = '<div class="ring">?</div><div class="lbl">no pass</div>';
+    }
+    var icon = L.divIcon({ className: cls, html: html, iconSize: [52, 52], iconAnchor: [26, 26], popupAnchor: [0, -26] });
+    var mk = L.marker([lake.lat, lake.lon], {
+      icon: icon, keyboard: true, riseOnHover: true,
+      title: lake.name + (latest ? ' - latest clear pass ' + fmtLong(latest.date) : ' - no clear pass lately'),
+      alt: lake.name
+    }).addTo(map);
+    if (latest) {
+      mk.on('click', function () { openViewer(lake); });
+    } else {
+      mk.bindPopup('<b>' + esc(lake.name) + '</b><br>No clear pass lately' +
+        (lake.note ? '<br><small>' + esc(lake.note) + '</small>' : '') +
+        '<br><small>(cloud-free Sentinel-2 images in the last 30 days)</small>');
+    }
+    lake.marker = mk;
+  }
+
+  // ---------- image overlays when zoomed in ----------
+  function updateOverlays() {
+    var z = map.getZoom(), view = map.getBounds();
+    lakes.forEach(function (lake) {
+      if (!lake.bbox || !lake.history.length) return;
+      var b = L.latLngBounds([lake.bbox[1], lake.bbox[0]], [lake.bbox[3], lake.bbox[2]]);
+      var want = z >= OVERLAY_ZOOM && view.intersects(b);
+      var url = imgUrl(lake.history[lake.idx || 0].url);
+      if (want) {
+        if (!lake.overlay) {
+          lake.overlay = L.imageOverlay(url, b, { opacity: 0.95, interactive: false, className: 'sat-ov' }).addTo(map);
+        } else if (lake.overlay._url !== url) {
+          lake.overlay.setUrl(url);
+        }
+        if (!map.hasLayer(lake.overlay)) lake.overlay.addTo(map);
+        lake.marker.setOpacity(0.0);
+      } else {
+        if (lake.overlay && map.hasLayer(lake.overlay)) map.removeLayer(lake.overlay);
+        lake.marker.setOpacity(1);
+      }
+    });
+  }
+  map.on('zoomend moveend', updateOverlays);
+  function updateZoomClass() { map.getContainer().classList.toggle('zoomed-out', map.getZoom() < 8); }
+  map.on('zoomend', updateZoomClass); updateZoomClass();
+
+  // ---------- viewer ----------
+  var viewer = document.getElementById('viewer'), backdrop = document.getElementById('backdrop');
+  var vName = document.getElementById('vName'), vImg = document.getElementById('vImg');
+  var vLoading = document.getElementById('vLoading'), vDate = document.getElementById('vDate');
+  var vSub = document.getElementById('vSub'), vRange = document.getElementById('vRange');
+  var vPrev = document.getElementById('vPrev'), vNext = document.getElementById('vNext');
+  var vTicks = document.getElementById('vTicks'), vCredit = document.getElementById('vCredit');
+  var vNote = document.getElementById('vNote'), vHint = document.getElementById('vHint');
+  var cur = null, idx = 0, preloaded = [], lastFocus = null;
+
+  function openViewer(lake) {
+    if (!lake.history.length) { lake.marker.openPopup(); return; }
+    cur = lake; idx = 0; lake.idx = 0;
+    lastFocus = document.activeElement;
+    vName.textContent = lake.name;
+    var n = lake.history.length;
+    vRange.max = String(n - 1); vRange.value = '0';
+    vRange.disabled = n < 2;
+    vHint.style.display = n > 1 ? '' : 'none';
+    // preload all passes for this lake
+    preloaded = lake.history.map(function (h) { var im = new Image(); im.decoding = 'async'; im.src = imgUrl(h.url); return im; });
+    // step labels
+    vTicks.innerHTML = '';
+    lake.history.forEach(function (h, i) {
+      var b = document.createElement('button');
+      var prev = i > 0 ? lake.history[i - 1].date : null;
+      // Month only on the first label or when the month changes, so 8 steps fit on a phone.
+      var sameMonth = prev && prev.slice(0, 7) === h.date.slice(0, 7);
+      b.type = 'button'; b.textContent = sameMonth ? String(parseYmd(h.date).getUTCDate()) : fmtShort(h.date);
+      b.setAttribute('aria-label', fmtLong(h.date));
+      b.addEventListener('click', function () { show(i); });
+      vTicks.appendChild(b);
+    });
+    if (lake.note) { vNote.hidden = false; vNote.textContent = lake.note; } else { vNote.hidden = true; }
+    viewer.classList.add('open'); backdrop.classList.add('open'); document.body.classList.add('vopen');
+    viewer.setAttribute('aria-hidden', 'false');
+    show(0);
+    try { history.replaceState(null, '', '#' + lake.key); } catch (e) {}
+    setTimeout(function () { document.getElementById('vClose').focus({ preventScroll: true }); }, 0);
+  }
+  function closeViewer() {
+    if (!cur) return;
+    viewer.classList.remove('open'); backdrop.classList.remove('open'); document.body.classList.remove('vopen');
+    viewer.setAttribute('aria-hidden', 'true');
+    cur = null; preloaded = [];
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function show(i) {
+    if (!cur) return;
+    var n = cur.history.length;
+    i = Math.max(0, Math.min(n - 1, i));
+    idx = i; cur.idx = i;
+    var h = cur.history[i];
+    var src = imgUrl(h.url);
+    if (vImg.getAttribute('src') !== src) {
+      vLoading.style.display = 'flex'; vLoading.textContent = 'Loading…';
+      vImg.style.opacity = '0.4';
+      vImg.onload = function () { vLoading.style.display = 'none'; vImg.style.opacity = '1'; };
+      vImg.onerror = function () { vLoading.style.display = 'flex'; vLoading.textContent = 'Image failed to load'; };
+      vImg.src = src;
+      if (vImg.complete && vImg.naturalWidth) vImg.onload();
+    }
+    vImg.alt = cur.name + ' satellite image, ' + fmtLong(h.date);
+    vDate.textContent = fmtLong(h.date);
+    var parts = [];
+    var ago = daysAgo(h.date);
+    if (ago != null) parts.push(ago === 0 ? 'today' : ago === 1 ? '1 day ago' : ago + ' days ago');
+    if (typeof h.cloud_pct === 'number') parts.push(h.cloud_pct + '% cloud');
+    parts.push('pass ' + (i + 1) + ' of ' + n);
+    var sub = esc(parts.join(' · '));
+    var c = cur.clarity;
+    if (c && c.status && (!c.date || c.date === h.date)) {
+      sub += ' <span class="chip ' + esc(String(c.status).toLowerCase()) + '">' + esc(c.status) + '</span>' +
+             (c.reliable === false ? ' <small>(low confidence)</small>' : '');
+    }
+    vSub.innerHTML = sub;
+    vRange.value = String(i);
+    vRange.setAttribute('aria-valuetext', fmtLong(h.date));
+    vPrev.disabled = i === 0; vNext.disabled = i === n - 1;
+    Array.prototype.forEach.call(vTicks.children, function (b, j) { b.classList.toggle('on', j === i); });
+    vCredit.textContent = creditFor(cur, h) + ' (Sentinel-2 true color).';
+    if (cur.overlay) updateOverlays();
+  }
+
+  vRange.addEventListener('input', function () { show(parseInt(vRange.value, 10) || 0); });
+  vRange.addEventListener('change', function () { show(parseInt(vRange.value, 10) || 0); });
+  vPrev.addEventListener('click', function () { show(idx - 1); });
+  vNext.addEventListener('click', function () { show(idx + 1); });
+  document.getElementById('vClose').addEventListener('click', closeViewer);
+  backdrop.addEventListener('click', closeViewer);
+  document.getElementById('vZoom').addEventListener('click', function () {
+    if (!cur) return;
+    var lake = cur;
+    var target = lake.bbox ? L.latLngBounds([lake.bbox[1], lake.bbox[0]], [lake.bbox[3], lake.bbox[2]]) : null;
+    var phone = window.matchMedia('(max-width: 767px)').matches;
+    if (phone) closeViewer();
+    // On desktop keep the lake clear of the side panel.
+    if (target) map.fitBounds(target, { paddingTopLeft: [20, 20], paddingBottomRight: [phone ? 20 : 460, 20], maxZoom: 13 });
+    else map.setView([lake.lat, lake.lon], 12);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!cur) return;
+    if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); closeViewer(); }
+    else if (e.target !== vRange && e.key === 'ArrowLeft') { show(idx - 1); }
+    else if (e.target !== vRange && e.key === 'ArrowRight') { show(idx + 1); }
+  });
+  document.getElementById('jump').addEventListener('change', function () {
+    var lake = byKey[this.value];
+    this.value = '';
+    if (!lake) return;
+    map.setView([lake.lat, lake.lon], Math.max(map.getZoom(), 9));
+    openViewer(lake);
+  });
+
+  // Horizontal swipe on the image: swipe left = older, swipe right = newer.
+  (function () {
+    var box = document.getElementById('imgbox');
+    var sx = 0, sy = 0, active = false, pid = null;
+    function start(x, y) { sx = x; sy = y; active = true; }
+    function end(x, y) {
+      if (!active) return; active = false;
+      var dx = x - sx, dy = y - sy;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) show(dx < 0 ? idx + 1 : idx - 1);
+    }
+    if (window.PointerEvent) {
+      box.addEventListener('pointerdown', function (e) {
+        pid = e.pointerId; start(e.clientX, e.clientY);
+        try { box.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      box.addEventListener('pointerup', function (e) { if (e.pointerId === pid) end(e.clientX, e.clientY); });
+      box.addEventListener('pointercancel', function () { active = false; });
+    } else {
+      box.addEventListener('touchstart', function (e) { var t = e.touches[0]; start(t.clientX, t.clientY); }, { passive: true });
+      box.addEventListener('touchend', function (e) { var t = e.changedTouches[0]; end(t.clientX, t.clientY); });
+    }
+  })();
+
+  // Swipe the sheet's grab handle down to close on phones.
+  (function () {
+    var grab = viewer.querySelector('.grab'), y0 = null;
+    grab.style.touchAction = 'none';
+    grab.addEventListener('pointerdown', function (e) { y0 = e.clientY; });
+    grab.addEventListener('pointerup', function (e) { if (y0 != null && e.clientY - y0 > 40) closeViewer(); y0 = null; });
+  })();
+
+  // Test hooks (used by local headless checks only).
+  window.__satTest = { open: function (k) { if (byKey[k]) openViewer(byKey[k]); }, show: function (i) { show(i); },
+    state: function () { return { lake: cur && cur.key, idx: idx, date: vDate.textContent, pins: lakes.length }; } };
+})();
+</script>
+</body>
+</html>
