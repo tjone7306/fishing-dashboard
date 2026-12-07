@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-07T06:00:27-07:00",
+  "generated": "2026-12-07T12:00:20-07:00",
   "today": "2026-12-07",
   "schema_version": 1,
   "events": [
@@ -586,6 +586,5 @@
       "source_url": null,
       "source_url_internal": "Tim-provided 2027 schedule image, Dec 1 2026. This date is on Tim's 2027 image; the club's public 2027 schedule page lists 12 events and omits December, so the image is the confirming source for the 2027 Grudge Match."
     }
-  ],
-  "checked_at": "2026-12-07T07:30:00-07:00"
+  ]
 }
