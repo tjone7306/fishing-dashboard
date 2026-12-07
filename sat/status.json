@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-05T18:18:25-07:00",
+ "generated_at": "2026-12-06T18:28:47-07:00",
  "date_basis": "UTC sensing date (Sentinel-2 passes ~18:00 UTC, same as the America/Phoenix date)",
  "lakes": {
   "pleasant": {
@@ -290,11 +290,6 @@
      "url": "https://b4u.fish/sat/bartlett/2026-11-07.jpg",
      "date": "2026-11-07",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/bartlett/2026-11-06.jpg",
-     "date": "2026-11-06",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
@@ -399,11 +394,6 @@
     {
      "url": "https://b4u.fish/sat/horseshoe/2026-11-07.jpg",
      "date": "2026-11-07",
-     "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/horseshoe/2026-11-06.jpg",
-     "date": "2026-11-06",
      "cloud_pct": 0
     }
    ],
