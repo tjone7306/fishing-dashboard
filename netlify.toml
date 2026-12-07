@@ -39,6 +39,13 @@
   [headers.values]
     Cache-Control = "public, max-age=300, must-revalidate"
 
+# Coarse visitor country / US-state for the pageview beacon (pv.js).
+# netlify/edge-functions/geo.js returns {country, region} 2-letter codes only (no IP,
+# city, or coordinates) and sets no-store cache headers so responses are never shared.
+[[edge_functions]]
+  path = "/geo"
+  function = "geo"
+
 [[redirects]]
   from = "/index.html"
   to = "/"

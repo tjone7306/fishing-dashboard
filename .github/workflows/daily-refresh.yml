@@ -1,10 +1,13 @@
 name: daily-refresh
 
-# 5:07 AM, 8:07 AM, 12:07 PM, 5:07 PM America/Phoenix (UTC-7, no DST), with
-# fallbacks at 5:17 AM, 8:17 AM, 12:17 PM, 5:17 PM. Minute 7 avoids
-# GitHub Actions load at the top of the hour, which can delay or skip scheduled
-# runs. Replaces the Claude Cowork `lake-report-v2` scheduled skill.
-# Fallback crons at :17 cover GitHub dropping the :07 slot; a scheduled run
+# Scheduled refreshes, America/Phoenix (UTC-7, no DST):
+#   4:47 AM (early morning slot), 5:37 AM with a 5:43 AM fallback,
+#   8:07 AM, 12:07 PM, 5:07 PM, with fallbacks at 8:17 AM, 12:17 PM, 5:17 PM.
+# GitHub Actions can delay or silently drop scheduled runs under load, and
+# minutes :00-:20 are the worst; the old 5:07/5:17 AM slots (12 UTC) were
+# dropped entirely, so the morning runs now sit at :47/:37/:43 instead.
+# Replaces the Claude Cowork `lake-report-v2` scheduled skill.
+# Fallback crons cover GitHub dropping the primary slot; a scheduled run
 # skips if a "daily refresh" commit already landed in the last 15 minutes
 # (manual workflow_dispatch always runs).
 # GitHub disables scheduled workflows after 60 days without repo activity.
@@ -12,11 +15,12 @@ name: daily-refresh
 # a user commit on the default branch does.
 on:
   schedule:
-    - cron: "7 12 * * *"
+    - cron: "47 11 * * *"
+    - cron: "37 12 * * *"
+    - cron: "43 12 * * *"
     - cron: "7 15 * * *"
     - cron: "7 19 * * *"
     - cron: "7 0 * * *"
-    - cron: "17 12 * * *"
     - cron: "17 15 * * *"
     - cron: "17 19 * * *"
     - cron: "17 0 * * *"
