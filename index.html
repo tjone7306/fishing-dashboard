@@ -1,4 +1,1607 @@
-[... earlier output omitted: 1604 lines, 144955 characters dropped from the start ...]
+<!DOCTYPE html>
+<!-- build 20260625T235415Z -->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="google-site-verification" content="7B8jMB2j6RdzXT-umzRv661rqqlalCKa4fd1nXQDavI" />
+<meta name="theme-color" content="#0a1420" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="icon-b4u-192.png" />
+<link rel="apple-touch-icon" href="apple-touch-icon-b4u.png" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="B4U.FISH" />
+<title>Phoenix Lake Levels — Daily Fishing Dashboard</title>
+<meta name="description" content="Daily water levels, weather, a daily bite rating, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo." />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+  :root{
+    --bg:#0a1420;
+    --surface:#13202e;
+    --surface-2:#18293a;
+    --border:rgba(255,255,255,.08);
+    --text:#eaf1f8;
+    --muted:#8ea6be;
+    --accent:#5eb4e7;
+    --good:#4fc27a;
+    --warn:#f5b44c;
+    --bad:#e96464;
+    --in:#7dc6ed;
+    --out:#f08b8b;
+    --snow:#c9deef;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.5;font-size:16px;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover,a:focus{text-decoration:underline}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px 16px 64px}
+  /* header */
+  header{margin-bottom:20px}
+  header h1{margin:0 0 4px;font-size:1.5rem;font-weight:700;letter-spacing:-.2px}
+  header .sub{color:var(--muted);font-size:.95rem;margin-bottom:10px}
+  header .date{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(94,180,231,.12);color:var(--accent);font-size:.82rem;border:1px solid rgba(94,180,231,.25)}
+  header .updated{margin-top:8px;color:var(--muted);font-size:.78rem}
+  header .updated b{color:var(--text);font-weight:600}
+  /* section headings */
+  h2{font-size:.78rem;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-weight:600;margin:28px 0 10px}
+  h2:first-of-type{margin-top:20px}
+  /* cards */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+  .card + .card{margin-top:12px}
+  .card h3{margin:0 0 4px;font-size:1.05rem;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .card-sub{color:var(--muted);font-size:.85rem;margin:0 0 10px}
+  /* grid */
+  .grid{display:grid;gap:12px}
+  @media(min-width:720px){
+    .wrap{padding:28px 24px 80px}
+    header h1{font-size:1.75rem}
+    .grid.cols-2{grid-template-columns:1fr 1fr;gap:16px}
+    .card{padding:20px}
+  }
+  /* metric rows */
+  .row{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05);gap:12px;min-height:38px}
+  .row:last-child{border-bottom:0}
+  .row .k{color:var(--muted);font-size:.9rem}
+  .row .v{font-weight:600;font-size:.98rem;text-align:right;font-variant-numeric:tabular-nums}
+  /* pills */
+  .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.76rem;font-weight:600;white-space:nowrap;letter-spacing:.2px}
+  .pill.ok{background:rgba(79,194,122,.14);color:var(--good);border:1px solid rgba(79,194,122,.35)}
+  .pill.mid{background:rgba(245,180,76,.14);color:var(--warn);border:1px solid rgba(245,180,76,.35)}
+  .pill.low{background:rgba(233,100,100,.14);color:var(--bad);border:1px solid rgba(233,100,100,.4)}
+  .pill.na{background:rgba(142,166,190,.12);color:var(--muted);border:1px solid rgba(142,166,190,.28)}
+  /* big pct */
+  .pct{font-weight:700;font-size:1.6rem;font-variant-numeric:tabular-nums;line-height:1}
+  .pct.good{color:var(--good)}
+  .pct.warn{color:var(--warn)}
+  .pct.bad{color:var(--bad)}
+  .pct.na{color:var(--muted)}
+  /* progress bar */
+  .bar{height:6px;background:rgba(255,255,255,.06);border-radius:999px;overflow:hidden;margin:10px 0 4px}
+  .bar > i{display:block;height:100%;background:var(--accent);border-radius:999px}
+  .bar > i.good{background:var(--good)}
+  .bar > i.warn{background:var(--warn)}
+  .bar > i.bad{background:var(--bad)}
+  /* sort bar */
+  .sort-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .sort-btn{background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:8px 14px;font:inherit;font-size:.85rem;cursor:pointer;min-height:38px;display:inline-flex;align-items:center;gap:6px}
+  .sort-btn:hover,.sort-btn:focus{border-color:var(--accent);color:var(--accent)}
+  .sort-btn.active{background:rgba(94,180,231,.14);border-color:var(--accent);color:var(--accent)}
+  .sort-btn::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);display:inline-block;box-shadow:0 0 0 3px rgba(94,180,231,.2)}
+  .sort-status{color:var(--muted);font-size:.82rem}
+  /* 7-day outlook — scannable day tiles, live from Open-Meteo */
+  .fcst-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:4px}
+  @media (max-width:760px){.fcst-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  @media (max-width:420px){.fcst-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .fcst-tile{background:linear-gradient(180deg,#1d2c3d 0%,#131e2b 100%);border:1px solid var(--border);border-top:2px solid rgba(255,255,255,.10);border-radius:12px;padding:10px 6px 9px;text-align:center;display:flex;flex-direction:column;gap:3px;position:relative;overflow:hidden;min-width:0}
+  .fcst-tile.bs-peak,.fcst-tile.bs-good{border-top-color:#4fc27a}
+  .fcst-tile.bs-fair{border-top-color:#f5b44c}
+  .fcst-tile.bs-tough{border-top-color:#f0913f}
+  .fcst-tile.bs-skip{border-top-color:#e96464}
+  .fcst-tile.pick{border-color:rgba(79,194,122,.55);background:linear-gradient(180deg,rgba(79,194,122,.10),var(--surface-2))}
+  /* v10: text removed; the green frame on .fcst-tile.pick speaks for itself */ .fcst-tile.pick::before{content:none}
+  .fcst-day{font-size:.78rem;font-weight:700;letter-spacing:.8px;color:var(--muted);text-transform:uppercase}
+  .fcst-ic{font-size:1.7rem;line-height:1;margin:2px 0 1px}
+  .fcst-hi{font-size:1.4rem;font-weight:800;line-height:1.1;color:var(--text);font-variant-numeric:tabular-nums}
+  .fcst-lo{font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
+  .fcst-wind{font-size:.78rem;color:var(--text);margin-top:4px;line-height:1.2}
+  .fcst-pick-line{margin-top:10px;padding:9px 12px;background:rgba(79,194,122,.08);border:1px solid rgba(79,194,122,.3);border-radius:10px;font-size:.86rem;line-height:1.4;color:#c8e8d5}
+  .fcst-pick-line b{color:var(--good,#4fc27a);font-weight:700}
+  .bs-how-toggle{margin-left:8px;background:none;border:none;color:var(--good,#4fc27a);font:inherit;font-size:.8rem;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;white-space:nowrap}
+  .bs-how-toggle:hover,.bs-how-toggle:focus{color:#7fe0a6}
+  .bs-how{margin-top:8px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;font-size:.82rem;line-height:1.45;color:var(--text)}
+  .bs-how h4{margin:0 0 7px;font-size:.8rem;color:var(--muted);font-weight:600;letter-spacing:.2px}
+  .bs-how .bsf{display:flex;gap:9px;padding:3px 0}
+  .bs-how .bsf .w{flex:0 0 26px;text-align:right;color:var(--good,#4fc27a);font-weight:700;font-variant-numeric:tabular-nums}
+  .bs-how .bsf .t{color:var(--muted)}
+  .bs-how .bsf .t b{color:var(--text);font-weight:600}
+  .bs-how .tot{margin-top:7px;padding-top:7px;border-top:1px solid var(--border);color:var(--muted);font-size:.78rem}
+  @media (max-width:420px){
+    .fcst-tile{padding:10px 4px 9px}
+    .fcst-ic{font-size:1.5rem}
+    .fcst-hi{font-size:1.25rem}
+    /* v10: pick text hidden */
+  }
+  .dist{display:inline-block;color:var(--accent);font-size:.78rem;font-weight:500;margin-left:4px}
+  /* flow inline */
+  .flow-line{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:baseline;justify-content:flex-end}
+  .flow-line .sf-in{color:#7dc6ed;font-weight:600;white-space:nowrap}
+  .flow-line .sf-out{color:#f08b8b;font-weight:600;white-space:nowrap}
+  .flow-line .sf-arrow{font-weight:700;margin-left:2px}
+  .flow-line .sf-sep{color:var(--border);opacity:.8}
+  .flow-line .sf-na{color:var(--muted);font-weight:700}
+  /* fish-today button + end-time picker */
+  .fish-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.05)}
+  .fish-btn{background:transparent;color:var(--accent);border:1px solid rgba(94,180,231,.35);border-radius:999px;padding:6px 12px;font:inherit;font-size:.8rem;cursor:pointer;min-height:34px;display:inline-flex;align-items:center;gap:6px}
+  .fish-btn:hover,.fish-btn:focus{background:rgba(94,180,231,.1);border-color:var(--accent)}
+  .fish-btn.hidden{display:none}
+  .time-chips{display:none;align-items:center;gap:6px;flex-wrap:wrap}
+  .time-chips.open{display:flex}
+  .time-chips .prompt{color:var(--muted);font-size:.8rem;margin-right:2px}
+  .chip{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:6px 11px;font:inherit;font-size:.8rem;cursor:pointer;min-height:34px}
+  .chip:hover,.chip:focus{border-color:var(--accent);color:var(--accent)}
+  .chip.cancel{color:var(--muted)}
+  /* focus-mode banner */
+  #focus-bar{position:sticky;top:0;z-index:40;background:linear-gradient(180deg,rgba(94,180,231,.18),rgba(94,180,231,.08));border-bottom:1px solid rgba(94,180,231,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:10px 14px;margin:-20px -16px 16px;display:none}
+  #focus-bar.on{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  #focus-bar.ping{background:linear-gradient(180deg,rgba(79,194,122,.28),rgba(79,194,122,.12));border-bottom-color:rgba(79,194,122,.5);animation:pulse 1.2s ease-out 3}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(79,194,122,.55)}100%{box-shadow:0 0 0 14px rgba(79,194,122,0)}}
+  #focus-bar .fb-icon{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(94,180,231,.25);flex-shrink:0}
+  #focus-bar.ping .fb-icon{background:var(--good);box-shadow:0 0 0 4px rgba(79,194,122,.3)}
+  #focus-bar .fb-main{flex:1;min-width:0;font-size:.88rem;line-height:1.3}
+  #focus-bar .fb-main b{color:var(--text);font-weight:700}
+  #focus-bar .fb-sub{color:var(--muted);font-size:.78rem;display:block;margin-top:2px}
+  #focus-bar .fb-btn{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:6px 12px;font:inherit;font-size:.8rem;cursor:pointer;min-height:34px}
+  #focus-bar .fb-btn:hover,#focus-bar .fb-btn:focus{border-color:var(--accent);color:var(--accent)}
+  #focus-bar .fb-btn.exit{color:var(--muted)}
+  @media(min-width:720px){
+    #focus-bar{margin:-28px -24px 20px;padding:12px 24px}
+  }
+  /* hourly temperature graph (replaces cramped tile row) */
+  .hour-graph{width:100%;height:auto;display:block;margin:6px 0 0;max-height:320px}
+  .hour-graph .hg-dot{transform-box:fill-box;transform-origin:center;animation:hgthump 1.9s ease-in-out infinite}
+  .hour-graph .hg-hi{fill:#f1554a;stroke:#0f1720}
+  .hour-graph .hg-lo{fill:#5eb4e7;stroke:#0f1720;animation-delay:.95s}
+  .hour-graph .hg-hi-t{fill:#ff7c66}
+  .hour-graph .hg-lo-t{fill:#7cc5ef}
+  @keyframes hgthump{0%,66%,100%{transform:scale(1)}80%{transform:scale(1.55)}}
+  @media(prefers-reduced-motion:reduce){.hour-graph .hg-dot{animation:none}}
+  .hour-summary{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;font-size:.82rem}
+  .hour-summary .hp{background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:5px 11px;display:inline-flex;align-items:center;gap:5px;color:var(--text);white-space:nowrap}
+  .hour-summary .hp b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+  .hour-summary .hp .mute{color:var(--muted);font-weight:500;font-size:.74rem}
+  .hour-summary .hp.hi{background:rgba(245,180,76,.08);border-color:rgba(245,180,76,.3)}
+  .hour-summary .hp.hi b{color:#f5b44c}
+  .hour-summary .hp.lo{background:rgba(94,180,231,.08);border-color:rgba(94,180,231,.3)}
+  .hour-summary .hp.lo b{color:var(--accent)}
+  /* moon */
+  .moon{display:flex;align-items:center;gap:16px}
+  .moon .disc{width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 88% 50%,#f0e8c8 0 6%,#1e2a36 7% 100%);flex-shrink:0;box-shadow:inset -8px -4px 16px rgba(0,0,0,.6)}
+  .moon .moon-info{flex:1;min-width:0}
+  .moon .phase{font-weight:600;font-size:1rem;margin-bottom:2px}
+  .moon .meta{color:var(--muted);font-size:.85rem}
+  .times{list-style:none;padding:0;margin:14px 0 0}
+  .times li{padding:6px 0;border-top:1px solid rgba(255,255,255,.05);font-size:.92rem}
+  .times li:first-child{border-top:0}
+  .times li b{color:var(--accent);font-weight:600;margin-right:6px}
+  /* tip */
+  .tip{background:rgba(245,180,76,.06);border-left:3px solid var(--warn);padding:10px 12px;border-radius:0 8px 8px 0;margin-top:12px;color:#f5e2b8;font-size:.9rem;line-height:1.5}
+  .tip b{color:var(--warn)}
+  .note{color:var(--muted);font-size:.82rem;margin-top:10px;line-height:1.5}
+  /* source links */
+  .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .links a{display:inline-flex;align-items:center;padding:8px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;font-size:.88rem;min-height:38px;color:var(--text);text-decoration:none}
+  .links a:hover,.links a:focus{border-color:var(--accent);color:var(--accent);text-decoration:none}
+  .links a::after{content:" ↗";color:var(--muted);margin-left:4px;font-size:.82rem}
+  .links a:hover::after,.links a:focus::after{color:var(--accent)}
+  /* footer */
+  footer{margin-top:36px;padding-top:20px;border-top:1px solid var(--border);color:var(--muted);font-size:.82rem;text-align:center;line-height:1.7}
+  footer a{color:var(--muted);text-decoration:underline;text-decoration-color:rgba(142,166,190,.3)}
+  footer a:hover,footer a:focus{color:var(--accent);text-decoration-color:var(--accent)}
+  /* utility */
+  .kv{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+  .kv > div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:.92rem}
+  .kv > div:last-child,.kv > div:nth-last-child(2){border-bottom:0}
+  .kv .k{color:var(--muted)}
+  .kv .v{font-weight:600;font-variant-numeric:tabular-nums}
+  @media(max-width:480px){
+    .kv{grid-template-columns:1fr}
+    .kv > div{border-bottom:1px solid rgba(255,255,255,.04)}
+    .kv > div:last-child{border-bottom:0}
+  }
+  /* weather alerts banner */
+  #weather-alerts{display:none;margin:-20px -16px 16px;padding:14px 16px;background:linear-gradient(180deg,#c72c2c,#a21c1c);border-bottom:2px solid #ff6b6b;color:#fff;font-weight:700;box-shadow:0 2px 12px rgba(199,44,44,.35)}
+  #weather-alerts.warn{background:linear-gradient(180deg,#e89020,#c77510);border-bottom-color:#ffb84d}
+  #weather-alerts.on{display:block}
+  #weather-alerts .wa-title{font-size:1rem;letter-spacing:.5px;text-transform:uppercase;display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  #weather-alerts .wa-title::before{content:"⚠";font-size:1.35rem;line-height:1}
+  #weather-alerts ul{margin:0;padding-left:22px;font-size:.95rem;font-weight:600;line-height:1.55}
+  #weather-alerts ul li{margin:2px 0}
+  @media(min-width:720px){
+    #weather-alerts{margin:-28px -24px 20px;padding:16px 24px}
+  }
+  /* buy-license CTA */
+  .license-cta{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:14px 0 6px;padding:16px 20px;background:linear-gradient(135deg,#4fc27a 0%,#2f9659 100%);color:#fff;font-weight:700;font-size:1.05rem;letter-spacing:.3px;border-radius:12px;text-decoration:none;border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 14px rgba(79,194,122,.3);transition:transform .12s ease,box-shadow .12s ease,background .12s ease}
+  .license-cta:hover,.license-cta:focus{text-decoration:none;background:linear-gradient(135deg,#5cd088 0%,#36a664 100%);transform:translateY(-1px);box-shadow:0 6px 18px rgba(79,194,122,.4);color:#fff}
+  .license-cta::before{content:"🎣";font-size:1.3rem;line-height:1}
+  .license-cta::after{content:"↗";opacity:.85;font-size:1rem;margin-left:2px}
+  /* SRP streamflow link button */
+  .flow-srp-btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:10px;font:inherit;font-size:.88rem;font-weight:600;text-decoration:none;margin-top:4px;transition:border-color .12s,color .12s,background .12s}
+  .flow-srp-btn:hover,.flow-srp-btn:focus{border-color:var(--accent);color:var(--accent);background:rgba(94,180,231,.08);text-decoration:none}
+  .flow-srp-btn::after{content:"↗";color:var(--muted);font-size:.82rem}
+  .flow-srp-btn:hover::after,.flow-srp-btn:focus::after{color:var(--accent)}
+  /* === Watershed system panel === */
+  .ws-summary{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+  .ws-summary .stat{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+  .ws-summary .stat .k{color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px}
+  .ws-summary .stat .v{font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+  .ws-summary .stat .delta{font-size:.78rem;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+  .ws-summary .stat .delta.up{color:var(--good)}
+  .ws-summary .stat .delta.down{color:var(--bad)}
+  @media(max-width:640px){ .ws-summary{grid-template-columns:repeat(2,1fr)} }
+  .ws-scheme{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px 16px;margin-bottom:12px;overflow:hidden}
+  .ws-scheme h3{margin:0 0 14px;font-size:1.15rem;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .ws-scheme .legend{font-size:.84rem;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+  .ws-scheme .legend span{display:inline-flex;align-items:center;gap:4px}
+  .ws-scheme .legend i{width:12px;height:3px;border-radius:2px;display:inline-block}
+  .ws-scheme .legend .i-in{background:var(--in)}
+  .ws-scheme .legend .i-out{background:var(--out)}
+  .ws-scheme .legend .i-snow{background:var(--snow)}
+  svg.scheme{display:block;width:100%;height:auto}
+  svg.scheme text{fill:var(--text);font-family:inherit}
+  svg.scheme .reservoir-rim{fill:var(--surface-2);stroke:var(--border);stroke-width:1.2}
+  svg.scheme .reservoir-label{font-size:16.5px;font-weight:700;text-anchor:middle}
+  svg.scheme .reservoir-pct{font-size:23px;font-weight:700;text-anchor:middle;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:#0b1722;stroke-width:3.4px;stroke-linejoin:round}
+  svg.scheme .reservoir-sub{font-size:13.5px;fill:#b7c6d6;text-anchor:middle}
+  svg.scheme .flow-in{stroke:var(--in);fill:none;stroke-linecap:round}
+  svg.scheme .flow-out{stroke:var(--out);fill:none;stroke-linecap:round}
+  svg.scheme .flow-label-in{font-size:15px;fill:var(--in);font-weight:700;font-variant-numeric:tabular-nums}
+  svg.scheme .flow-label-out{font-size:15px;fill:var(--out);font-weight:700;font-variant-numeric:tabular-nums}
+  svg.scheme .snow{fill:var(--snow)}
+  svg.scheme .snow-label{font-size:14px;fill:var(--snow);font-weight:600;text-anchor:middle}
+  svg.scheme .branch-label{font-size:13px;fill:#9fb4c8;text-transform:uppercase;letter-spacing:1.2px;text-anchor:middle;font-weight:700}
+  @keyframes ws-flow{to{stroke-dashoffset:-24}}
+  svg.scheme .flow-in,svg.scheme .flow-out{stroke-dasharray:6 4;animation:ws-flow 1.6s linear infinite}
+  svg.scheme .flow-out{animation-duration:1.3s}
+  @keyframes ws-shimmer{0%,100%{opacity:.35}50%{opacity:.75}}
+  svg.scheme .water-shine{animation:ws-shimmer 3.2s ease-in-out infinite;pointer-events:none}
+  @keyframes ws-snowfall{0%{transform:translateY(0);opacity:.9}100%{transform:translateY(38px);opacity:0}}
+  svg.scheme .flake{animation:ws-snowfall 3s linear infinite}
+  svg.scheme .flake.b{animation-delay:-1s;animation-duration:3.5s}
+  svg.scheme .flake.c{animation-delay:-2s;animation-duration:4s}
+  svg.scheme .flake.d{animation-delay:-.5s;animation-duration:2.7s}
+  @keyframes ws-riseTank{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg.scheme .tank-fill{transform-origin:0 100%;transform-box:fill-box;animation:ws-riseTank 1.4s cubic-bezier(.22,.8,.3,1) both}
+  @keyframes ws-fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+  svg.scheme .reservoir-label,svg.scheme .reservoir-pct,svg.scheme .reservoir-sub,svg.scheme .flow-label-in,svg.scheme .flow-label-out,svg.scheme .branch-label,svg.scheme .snow-label{animation:ws-fadeUp .8s ease-out both;animation-delay:1.2s}
+  @keyframes ws-drawLine{to{stroke-dashoffset:0}}
+  .ws-spark svg polyline{stroke-dasharray:360;stroke-dashoffset:360;animation:ws-drawLine 1.8s ease-out forwards;animation-delay:.4s}
+  @keyframes ws-countIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+  .ws-summary .stat .v,.ws-summary .stat .delta{animation:ws-countIn .9s ease-out both}
+  .ws-summary .stat:nth-child(1) .v{animation-delay:.05s}
+  .ws-summary .stat:nth-child(2) .v{animation-delay:.15s}
+  .ws-summary .stat:nth-child(3) .v{animation-delay:.25s}
+  .ws-summary .stat:nth-child(4) .v{animation-delay:.35s}
+  @media (prefers-reduced-motion: reduce){
+    svg.scheme .flow-in,svg.scheme .flow-out,svg.scheme .water-shine,svg.scheme .flake,svg.scheme .tank-fill,svg.scheme .reservoir-label,svg.scheme .reservoir-pct,svg.scheme .reservoir-sub,svg.scheme .flow-label-in,svg.scheme .flow-label-out,svg.scheme .branch-label,svg.scheme .snow-label,.ws-spark svg polyline,.ws-summary .stat .v,.ws-summary .stat .delta{animation:none!important}
+    .ws-spark svg polyline{stroke-dashoffset:0}
+  }
+  .ws-spark-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media(max-width:720px){ .ws-spark-grid{grid-template-columns:repeat(2,1fr)} }
+  @media(max-width:420px){ .ws-spark-grid{grid-template-columns:1fr} }
+  .ws-spark{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px}
+  .ws-spark .top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+  .ws-spark .name{font-size:.88rem;font-weight:600}
+  .ws-spark .pct{font-size:1.1rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .ws-spark .pct.good{color:var(--good)}
+  .ws-spark .pct.warn{color:var(--warn)}
+  .ws-spark .pct.bad{color:var(--bad)}
+  .ws-spark .delta{font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums}
+  .ws-spark .delta.up{color:var(--good)}
+  .ws-spark .delta.down{color:var(--bad)}
+  .ws-spark svg{display:block;width:100%;height:40px}
+  .ws-foot{color:var(--muted);font-size:.78rem;margin-top:12px;line-height:1.55}
+  /* --- Compact lake rows --- */
+  .grid.cols-2#snap-list{gap:8px}
+  .lake-card.compact{padding:0;overflow:hidden}
+  .lake-card.compact > summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:134px minmax(0,1fr) 16px;column-gap:16px;row-gap:5px;padding:14px 16px;align-items:center;grid-template-areas:"shape name caret" "shape stats caret" "shape flow caret"}
+  .lk-stats{grid-area:stats;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;min-width:0}
+  .lk-shape{grid-area:shape;align-self:stretch;min-height:122px;display:flex;align-items:center;justify-content:center;background:radial-gradient(130% 130% at 50% 28%,#18303f,#0a141d);border-radius:13px;overflow:hidden;padding:8px;border:1px solid rgba(120,180,225,.10);animation:lkfloat 7s ease-in-out infinite}
+  .lk-shape svg{max-width:100%;max-height:114px;display:block;filter:drop-shadow(0 2px 5px rgba(0,0,0,.45))}
+  .lkwater{animation:lkwave 4.5s ease-in-out infinite}
+  @media (max-width:560px){.lk-shape{min-height:104px}.lk-shape svg{max-height:96px}}
+  @keyframes lkpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.075)}}
+  @keyframes lkfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+  @keyframes lkwave{0%,100%{stroke-opacity:.4}50%{stroke-opacity:.9}}
+  .lake-card:nth-of-type(2) .lk-pct{animation-delay:.4s}.lake-card:nth-of-type(2) .lk-shape{animation-delay:.6s}
+  .lake-card:nth-of-type(3) .lk-pct{animation-delay:.8s}.lake-card:nth-of-type(3) .lk-shape{animation-delay:1.2s}
+  .lake-card:nth-of-type(4) .lk-pct{animation-delay:1.2s}.lake-card:nth-of-type(4) .lk-shape{animation-delay:1.8s}
+  .lake-card:nth-of-type(5) .lk-pct{animation-delay:1.6s}.lake-card:nth-of-type(5) .lk-shape{animation-delay:2.4s}
+  .lake-card:nth-of-type(6) .lk-pct{animation-delay:2s}.lake-card:nth-of-type(6) .lk-shape{animation-delay:3s}
+  @media (prefers-reduced-motion:reduce){.lk-pct,.lk-shape,.lkwater{animation:none!important}}
+  .lake-card.compact > summary::-webkit-details-marker{display:none}
+  .lake-card.compact > summary::marker{content:''}
+  .lake-card.compact > summary:hover{background:rgba(255,255,255,.02)}
+  .lk-name{grid-area:name;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;font-weight:600;font-size:1.22rem;letter-spacing:.2px;color:#f3f8fc}
+  .lk-name .dist{color:var(--muted);font-size:.8rem;white-space:nowrap;font-weight:400}
+  .lk-pct{flex:0 0 auto;text-align:left;font-weight:700;font-variant-numeric:tabular-nums;font-size:2.7rem;line-height:.85;letter-spacing:-1px;animation:lkpulse 3.4s ease-in-out infinite;transform-origin:left center}
+  .lk-pct.good{color:var(--good)}.lk-pct.warn{color:var(--warn)}.lk-pct.bad{color:var(--bad)}.lk-pct.na{color:var(--muted)}
+  .lk-flow{grid-area:flow;font-size:.92rem;display:flex;gap:7px;align-items:baseline;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+  .lk-flow .sf-in{color:#7dc6ed;font-weight:600;white-space:nowrap}
+  .lk-flow .sf-out{color:#f08b8b;font-weight:600;white-space:nowrap}
+  .lk-flow .sf-sep{color:var(--border);opacity:.6}
+  .lk-flow .sf-na{color:var(--muted)}
+  .lk-elev{flex:0 0 auto;text-align:right;font-size:1rem;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted)}
+  .lk-elev b{color:#eaf1f8;font-weight:700;font-size:1.18rem}
+  .lk-elev.na{color:var(--muted)}
+
+  .lk-asof{font-size:.66rem;color:var(--muted);background:rgba(255,255,255,.04);padding:1.5px 7px;border-radius:999px;white-space:nowrap;font-weight:500;letter-spacing:.2px;line-height:1.4;display:inline-flex;align-items:center;gap:4px}
+  .lk-asof::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.7}
+  .lk-asof.fresh{color:#7fd3a3;background:rgba(79,194,122,.10)}
+  .lk-asof.ok{color:var(--muted);background:rgba(255,255,255,.05)}
+  .lk-asof.warn{color:var(--warn);background:rgba(245,180,76,.12)}
+  .lk-asof.bad{color:var(--bad);background:rgba(233,100,100,.14)}
+  .lk-tourney{font-size:.62rem;font-weight:700;letter-spacing:.3px;padding:2px 7px;border-radius:999px;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;line-height:1.4;background:rgba(245,180,76,.13);color:#f5b44c;border:1px solid rgba(245,180,76,.32);max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .lk-tourney.soon{background:rgba(255,140,0,.18);color:#ff8c00;border-color:rgba(255,140,0,.5)}
+  .lk-caret{grid-area:caret;color:var(--muted);font-size:.85rem;transition:transform .15s;user-select:none}
+  .lake-card.compact[open] .lk-caret{transform:rotate(90deg)}
+  .lk-tag{font-size:.66rem;font-weight:600;color:var(--warn);background:rgba(245,180,76,.14);border:1px solid rgba(245,180,76,.35);padding:1.5px 8px;border-radius:999px;white-space:nowrap;letter-spacing:.2px;line-height:1.4;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .lk-note{margin:8px 0 6px;padding:9px 11px;border-radius:10px;font-size:.85rem;line-height:1.45;color:#f3dcae;background:rgba(245,180,76,.10);border:1px solid rgba(245,180,76,.30)}
+  .lk-note b{color:var(--warn)}.lk-note a{color:var(--accent);white-space:nowrap}
+  .lk-cons{margin:2px 0 8px;font-size:.8rem;line-height:1.4;color:var(--muted)}
+  .lk-cons b{font-weight:600;color:#c9d6e2}
+  .lk-body{padding:4px 14px 14px;border-top:1px solid rgba(255,255,255,.05)}
+  .lk-body .card-sub{padding-top:10px;margin-bottom:4px}
+  .lk-body .bar{margin:8px 0 4px}
+  @media (max-width:700px){
+    .lake-card.compact > summary{grid-template-columns:96px minmax(0,1fr) 16px;grid-template-areas:"shape name caret" "shape stats caret" "shape flow caret";column-gap:12px;row-gap:4px;padding:11px 12px}
+    .lk-pct{font-size:2.1rem;text-align:left}.lk-name{font-size:1.08rem}
+    .lk-flow{font-size:.82rem}
+    .lk-elev{font-size:.8rem}
+    .lk-stats{gap:4px 12px}
+  }
+  /* HABITAT MAP — live fish structure overlay */
+  .habitat{margin-top:12px;border-top:1px dashed rgba(255,255,255,.08);padding-top:12px}
+  .habitat-btn{appearance:none;background:rgba(94,180,231,.10);border:1px solid rgba(94,180,231,.30);color:var(--accent);font:inherit;font-size:.85rem;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer;width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .habitat-btn:hover{background:rgba(94,180,231,.16);color:#b4deff}
+  .habitat-btn .pulse{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 0 0 rgba(79,194,122,.6);animation:habpulse 2.2s infinite}
+  .habitat-btn .arrow{color:var(--muted);margin-left:auto}
+  @keyframes habpulse{0%{box-shadow:0 0 0 0 rgba(79,194,122,.55)}70%{box-shadow:0 0 0 8px rgba(79,194,122,0)}100%{box-shadow:0 0 0 0 rgba(79,194,122,0)}}
+  .habitat-panel{display:none;margin-top:10px}
+  .habitat-panel.open{display:block}
+  .habitat-legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin:8px 0 10px;font-size:.75rem;color:var(--muted);align-items:center}
+  .habitat-legend .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);white-space:nowrap}
+  .habitat-legend .dot{display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid #0a1420}
+  .habitat-legend .dot.sweet{background:#4fc27a}
+  .habitat-legend .dot.mar{background:#f5b44c}
+  .habitat-legend .dot.deep{background:#7dc6ed}
+  .habitat-legend .dot.dry{background:#8ea6be;opacity:.6}
+  .habitat-legend .dot.na{background:#c9deef}
+  .habitat-summary{display:flex;flex-wrap:wrap;gap:6px 10px;margin:6px 0 10px;font-size:.78rem;color:var(--muted)}
+  .habitat-summary b{color:var(--text);font-weight:600}
+  .habitat-summary .sep{color:rgba(255,255,255,.15)}
+  .habitat-map{width:100%;height:360px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:#0a1420}
+  .habitat-map .leaflet-container{background:#0a1420;font-family:inherit}
+  .habitat-map .leaflet-popup-content-wrapper,.habitat-map .leaflet-popup-tip{background:#18293a;color:var(--text);box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  .habitat-map .leaflet-popup-content{margin:10px 12px;font-size:.82rem;line-height:1.45;min-width:160px}
+  .habitat-map .leaflet-popup-content b{color:#fff}
+  .habitat-map .leaflet-popup-content .pkv{display:flex;justify-content:space-between;gap:10px;padding:1px 0}
+  .habitat-map .leaflet-popup-content .pkv span:first-child{color:var(--muted)}
+  .habitat-map .leaflet-popup-close-button{color:var(--muted)}
+  .habitat-map .leaflet-control-attribution{background:rgba(10,20,32,.75);color:#8ea6be}
+  .habitat-map .leaflet-control-attribution a{color:var(--accent)}
+  .habitat-map .leaflet-control-zoom a{background:#18293a;color:var(--text);border-color:var(--border)}
+  .habitat-map .leaflet-control-zoom a:hover{background:#223446}
+  .habitat-meta{margin-top:8px;font-size:.72rem;color:var(--muted);line-height:1.5}
+  .habitat-meta a{color:var(--accent)}
+  .habitat-bestbets{margin:8px 0 0;font-size:.78rem;color:var(--muted);padding:8px 10px;background:rgba(79,194,122,.07);border-left:3px solid var(--good);border-radius:0 6px 6px 0}
+  .habitat-bestbets b{color:var(--good);font-weight:600}
+  @media (max-width:700px){.habitat-map{height:300px}}
+  /* LimitLock cross-promo banner */
+  .ll-banner{margin-top:14px;border:1px solid rgba(231,200,115,.30);border-radius:14px;padding:22px 22px 20px;background:radial-gradient(700px 360px at 12% 18%,rgba(231,200,115,.10),transparent 60%),linear-gradient(180deg,#0f201d 0%,#0b1715 100%);overflow:hidden}
+  .ll-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:28px;align-items:center}
+  @media (max-width:720px){.ll-grid{grid-template-columns:1fr;gap:20px}}
+  .ll-head{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+  .ll-icon{width:54px;height:54px;border-radius:12px;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+  .ll-eyebrow{display:inline-block;color:#e7c873;font-size:.68rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;margin-bottom:4px}
+  .ll-title{font-size:1.35rem;font-weight:800;line-height:1.2;color:#eef3f1;letter-spacing:-.01em;margin:0}
+  .ll-title .gold{color:#e7c873}
+  .ll-lead{color:#9fb3ad;font-size:.88rem;line-height:1.5;margin:0 0 14px;max-width:520px}
+  .ll-cta{display:inline-flex;align-items:center;gap:10px;background:#000;color:#fff;border:1px solid rgba(255,255,255,.22);padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:700;transition:transform .12s ease,border-color .12s ease}
+  .ll-cta:hover,.ll-cta:focus{transform:translateY(-1px);border-color:rgba(255,255,255,.5);color:#fff;text-decoration:none}
+  .ll-cta svg{width:22px;height:25px;fill:#fff}
+  .ll-cta .small{font-size:.65rem;opacity:.85;line-height:1;letter-spacing:.3px}
+  .ll-cta .big{font-size:1.05rem;font-weight:800;line-height:1.1;margin-top:1px}
+  .ll-features{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+  .ll-features li{display:flex;align-items:flex-start;gap:10px;padding:7px 10px;background:rgba(15,32,29,.65);border:1px solid rgba(231,200,115,.10);border-radius:9px}
+  .ll-features .fl-ic{flex-shrink:0;width:26px;height:26px;display:grid;place-items:center;background:rgba(231,200,115,.10);border:1px solid rgba(231,200,115,.20);border-radius:7px;font-size:14px}
+  .ll-features li > div{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .ll-features strong{font-size:.82rem;color:#eef3f1;font-weight:700}
+  .ll-features span{font-size:.7rem;color:#9fb3ad;line-height:1.35}
+
+
+  /* Copperstate Tackle sale bar.
+     To run a new sale: update the text and data-ends on #cst-sale-bar.
+     To remove it: delete #cst-sale-bar, this CSS, and the script immediately after the bar. */
+  #cst-sale-bar{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:0 12px;height:40px;box-sizing:border-box;background:var(--surface);border:1px solid rgba(245,180,76,.28);border-radius:10px;color:var(--text);font-size:.82rem;line-height:1.2;text-decoration:none;overflow:hidden}
+  #cst-sale-bar[hidden]{display:none!important}
+  #cst-sale-bar:hover,#cst-sale-bar:focus{border-color:rgba(245,180,76,.5);color:var(--text);text-decoration:none}
+  #cst-sale-bar img{width:20px;height:20px;flex:0 0 20px;background:#fff;border-radius:4px;padding:1px;object-fit:contain;box-sizing:border-box}
+  #cst-sale-bar .cst-sale-text{min-width:0;flex:1;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #cst-sale-bar .cst-sale-text b{color:#f5e2b8;font-weight:700}
+  @media(max-width:520px){
+    #cst-sale-bar{height:auto;min-height:36px;max-height:44px;padding:6px 10px;font-size:.78rem}
+    #cst-sale-bar .cst-sale-text{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  }
+
+  /* Wickenburg Marine partner spot */
+  .wm-spot{margin:28px 0 0;padding:14px 0 0;border-top:1px solid var(--border);text-align:center}
+  .wm-spot a{display:inline-flex;align-items:center;gap:10px;color:var(--muted);text-decoration:none;line-height:1.25}
+  .wm-spot a:hover,.wm-spot a:focus{color:var(--text);text-decoration:none}
+  .wm-spot img{height:52px;width:auto;box-sizing:content-box;flex-shrink:0;object-fit:contain;background:#fff;border-radius:6px;padding:5px 10px;display:block;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+  .wm-spot .wm-label{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:1px}
+  .wm-spot .wm-kicker{font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .wm-spot .wm-name{font-size:.86rem;font-weight:600;color:var(--text)}
+
+  /* ===== BITE SCORE v8 — cartoon fuel gauge inside 7-Day Outlook tiles ===== */
+  .fcst-tile{padding-bottom:8px;position:relative}
+  .fcst-tile .fcst-bs{margin-top:6px;padding-top:6px;border-top:1px dashed rgba(255,255,255,.07);display:flex;flex-direction:column;align-items:center;gap:1px}
+  .fcst-tile .bs-eyebrow{font-size:.56rem;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+  .fcst-tile .bs-num2{font-size:1.95rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+  .fcst-tile .bs-tag2{font-size:.6rem;font-weight:700;letter-spacing:.7px;text-transform:uppercase;margin-top:1px}
+  @media(max-width:420px){.fcst-tile .bs-num2{font-size:1.6rem}}
+  .fcst-tile .bs-gauge{width:100%;max-width:96px;display:block;margin:0 auto;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+  .fcst-tile .bs-gauge-arc-bg{fill:none;stroke:rgba(0,0,0,.45);stroke-width:9.5;stroke-linecap:round}
+  .fcst-tile .bs-gauge-arc{fill:none;stroke-width:7.5}
+  .fcst-tile .bs-gauge-arc.bs-arc-r{stroke:#e96464;stroke-linecap:round}
+  .fcst-tile .bs-gauge-arc.bs-arc-y{stroke:#f5b44c}
+  .fcst-tile .bs-gauge-arc.bs-arc-g{stroke:#4fc27a;stroke-linecap:round}
+  .fcst-tile .bs-gauge-tick{stroke:rgba(255,255,255,.45);stroke-width:1}
+  .fcst-tile .bs-gauge-needle{fill:#f3f6fa;stroke:#0a1420;stroke-width:.6;stroke-linejoin:round;transition:transform .6s cubic-bezier(.34,1.56,.64,1)}
+  .fcst-tile .bs-gauge-hub-outer{fill:#fff;stroke:#0a1420;stroke-width:.6}
+  .fcst-tile .bs-gauge-hub-inner{fill:#0a1420}
+  .fcst-tile .bs-gauge-label{font-size:5.4px;font-weight:800;fill:rgba(255,255,255,.55);letter-spacing:.4px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+  .fcst-tile .bs-gauge-label.l-l{text-anchor:start}
+  .fcst-tile .bs-gauge-label.l-c{text-anchor:middle}
+  .fcst-tile .bs-gauge-label.l-r{text-anchor:end}
+  .fcst-tile .bs-gauge-label.active{fill:#fff;font-size:5.6px}
+  /* Score readout below the gauge */
+  .fcst-tile .bs-score-tag{font-size:.5rem;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);margin-top:1px;line-height:1}
+  .fcst-tile .bs-score-num{font-size:1.05rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.04em;line-height:1.05;color:var(--text)}
+  .fcst-tile .bs-score-num small{font-size:.55rem;color:var(--muted);font-weight:700;margin-left:1px;letter-spacing:.4px}
+  /* Tier coloring on the score number */
+  .fcst-tile.bs-peak  .bs-score-num, .fcst-tile.bs-good  .bs-score-num{color:#9be0b4}
+  .fcst-tile.bs-fair  .bs-score-num{color:#f5d18a}
+  .fcst-tile.bs-tough .bs-score-num{color:#f0b06a}
+  .fcst-tile.bs-skip  .bs-score-num{color:#f0a3a3}
+  /* PICK badge moves to bottom-right since the top-left has TODAY */
+  .fcst-tile.is-today::after{content:"TODAY";position:absolute;top:6px;left:6px;font-size:.55rem;font-weight:800;letter-spacing:.6px;color:#0a1420;background:var(--accent);padding:2px 6px;border-radius:5px;text-transform:uppercase;line-height:1;z-index:2}
+  @media (max-width:540px){
+    .fcst-tile .bs-gauge{max-width:84px}
+    .fcst-tile .bs-score-num{font-size:.95rem}
+  }
+
+  /* ===== v10: live radar card + tap-to-expand hourly detail ===== */
+  .radar-card{margin-top:12px;padding:0;overflow:hidden}
+  .ws-cbody{padding:2px 16px 16px}
+  .radar-card > .radar-summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:14px 16px;color:var(--text);user-select:none;-webkit-tap-highlight-color:transparent}
+  .radar-card > .radar-summary::-webkit-details-marker{display:none}
+  .radar-summary .radar-title{font-size:1.05rem;font-weight:700;display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+  .radar-summary .radar-icon{font-size:1.1rem;line-height:1}
+  .radar-summary .radar-hint{color:var(--muted);font-size:.74rem;font-weight:600;letter-spacing:.3px}
+  .radar-summary .radar-caret{color:var(--muted);font-size:1rem;transition:transform .15s;line-height:1}
+  .radar-card[open] > .radar-summary .radar-caret{transform:rotate(90deg)}
+  .radar-card[open] > .radar-summary .radar-hint{display:none}
+  .radar-card > .radar-sub,.radar-card > .radar-map,.radar-card > .radar-controls{margin-left:16px;margin-right:16px}
+  .radar-card > .radar-sub{margin-top:0}
+  .radar-card > .radar-controls{margin-bottom:14px}
+  .radar-sub{color:var(--muted);font-size:.78rem;margin:0 0 10px;line-height:1.4}
+  .radar-map{width:100%;height:340px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:#cdd7df;position:relative}
+  .radar-map .leaflet-container{background:#cdd7df;font-family:inherit}
+  .radar-map .leaflet-control-attribution{background:rgba(10,20,32,.75);color:#8ea6be;font-size:.62rem}
+  .radar-map .leaflet-control-attribution a{color:var(--accent)}
+  .radar-map .leaflet-control-zoom a{background:#18293a;color:var(--text);border-color:var(--border)}
+  .radar-map .leaflet-control-zoom a:hover{background:#223446}
+  .radar-controls{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .radar-btn{appearance:none;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font:inherit;font-size:.82rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;min-height:32px}
+  .radar-btn:hover{border-color:var(--accent);color:var(--accent)}
+  .radar-btn.active{background:rgba(94,180,231,.14);border-color:var(--accent);color:var(--accent)}
+  .radar-time{color:var(--muted);font-size:.74rem;font-variant-numeric:tabular-nums}
+  .radar-time .now{color:var(--good);font-weight:700}
+  .radar-time .past{color:var(--muted)}
+  .radar-time .fut{color:var(--accent)}
+  @media (max-width:540px){.radar-map{height:260px}}
+
+  /* tap-to-expand hourly detail panel under the 7-day grid */
+  .fcst-tile{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .fcst-tile.expanded{box-shadow:0 0 0 2px rgba(94,180,231,.6) inset;border-color:rgba(94,180,231,.6)}
+  .fcst-detail{display:none;margin-top:10px;padding:14px 12px 12px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(94,180,231,.35);position:relative}
+  .fcst-detail.show{display:block;animation:fdfade .25s ease}
+  @keyframes fdfade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  .fcst-detail-h{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px;gap:8px;flex-wrap:wrap}
+  .fcst-detail-h .fd-title{font-size:.95rem;font-weight:800;color:var(--text);letter-spacing:-.01em}
+  .fcst-detail-h .fd-sub{color:var(--muted);font-size:.74rem}
+  .fcst-detail-close{appearance:none;background:transparent;border:none;color:var(--muted);font-size:1rem;cursor:pointer;padding:2px 6px;line-height:1}
+  .fcst-detail-close:hover{color:var(--text)}
+  .fd-graph{margin-top:10px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.06)}
+  .fd-graph:first-of-type{margin-top:6px;padding-top:0;border-top:0}
+  .fd-graph-label{font-size:.7rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .fd-graph-label .v{color:var(--text);font-size:.78rem;font-weight:700;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+  .fd-graph svg{display:block;width:100%;height:80px;margin-top:2px}
+  @media (max-width:540px){.fd-graph svg{height:64px}}
+
+  /* ===== v12: Moon Calendar ===== */
+  .moon-card{margin-top:12px;padding:0;overflow:hidden}
+  .moon-card > .moon-summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:14px 16px;color:var(--text);user-select:none;-webkit-tap-highlight-color:transparent}
+  .moon-card > .moon-summary::-webkit-details-marker{display:none}
+  .moon-summary .moon-title{font-size:1.05rem;font-weight:700;display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+  .moon-summary .moon-icon{font-size:1.15rem;line-height:1}
+  .moon-summary .moon-hint{color:var(--muted);font-size:.74rem;font-weight:600;letter-spacing:.3px}
+  .moon-summary .moon-caret{color:var(--muted);font-size:1rem;transition:transform .15s;line-height:1}
+  .moon-card[open] > .moon-summary .moon-caret{transform:rotate(90deg)}
+  .moon-card[open] > .moon-summary .moon-hint{display:none}
+  .moon-card > .moon-sub,.moon-card > .moon-events,.moon-card > .moon-grid-wrap,.moon-card > .moon-foot{margin-left:16px;margin-right:16px}
+  .moon-card > .moon-sub{margin-top:0;color:var(--muted);font-size:.78rem;line-height:1.4}
+  .moon-events{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+  .moon-event{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:.74rem;font-weight:700;background:var(--surface-2);border:1px solid var(--border);color:var(--text);font-variant-numeric:tabular-nums}
+  .moon-event.full{background:rgba(245,180,76,.10);border-color:rgba(245,180,76,.45);color:#f5d18a}
+  .moon-event.new{background:rgba(94,180,231,.08);border-color:rgba(94,180,231,.4);color:#a3d2ee}
+  .moon-event .me-d{color:var(--muted);font-weight:600;font-size:.7rem;letter-spacing:.3px}
+  .moon-grid-wrap{margin-top:6px}
+  .moon-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:.66rem;color:var(--muted);text-align:center;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding-bottom:4px}
+  .moon-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .mc-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:7px 2px 6px;border-radius:8px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.05);min-height:64px}
+  .mc-cell.empty{background:transparent;border-color:transparent}
+  .mc-cell.next-mo{opacity:.45}
+  .mc-day{font-size:.72rem;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1}
+  .mc-emoji{font-size:1.35rem;line-height:1;margin-top:1px}
+  .mc-illum{font-size:.6rem;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;line-height:1}
+  .mc-cell.today{background:rgba(94,180,231,.10);border-color:rgba(94,180,231,.45)}
+  .mc-cell.today .mc-day{color:var(--accent)}
+  .mc-cell.full{background:rgba(245,180,76,.10);border-color:rgba(245,180,76,.45)}
+  .mc-cell.full .mc-day{color:#f5d18a}
+  .mc-cell.new{background:rgba(40,60,90,.4);border-color:rgba(94,180,231,.32)}
+  .mc-cell.new .mc-day{color:#a3d2ee}
+  .moon-foot{margin-top:8px;margin-bottom:14px;font-size:.66rem;color:var(--muted);line-height:1.5}
+  @media (max-width:540px){
+    .mc-cell{min-height:56px;padding:6px 1px}
+    .mc-emoji{font-size:1.15rem}
+    .mc-day{font-size:.66rem}
+    .mc-illum{font-size:.55rem}
+  }
+</style>
+<!-- seo-pack-0624 -->
+<link rel="canonical" href="https://b4u.fish/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="b4u.fish">
+<meta property="og:title" content="Phoenix Lake Levels — Daily Fishing Dashboard">
+<meta property="og:description" content="Daily water levels, weather, a daily bite rating, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo.">
+<meta property="og:url" content="https://b4u.fish/">
+<meta property="og:image" content="https://b4u.fish/og-b4u-v2.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Phoenix Lake Levels — Daily Fishing Dashboard">
+<meta name="twitter:description" content="Daily levels, weather, bite rating and tournament schedules for seven Phoenix-area lakes, including Alamo.">
+<meta name="twitter:image" content="https://b4u.fish/og-b4u-v2.png">
+<meta name="twitter:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Phoenix Lakes Fishing Dashboard","url":"https://b4u.fish/","description":"Daily water levels, weather, a daily bite rating, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo.","dateModified":"2026-12-07T06:00:27-07:00"},{"@type":"ItemList","name":"Phoenix-area lakes","numberOfItems":7,"itemListElement":[{"@type":"ListItem","position":1,"name":"Lake Pleasant","url":"https://b4u.fish/lake/az/lake-pleasant/"},{"@type":"ListItem","position":2,"name":"Roosevelt Lake","url":"https://b4u.fish/lake/az/roosevelt/"},{"@type":"ListItem","position":3,"name":"Apache Lake","url":"https://b4u.fish/lake/az/apache/"},{"@type":"ListItem","position":4,"name":"Canyon Lake","url":"https://b4u.fish/lake/az/canyon/"},{"@type":"ListItem","position":5,"name":"Saguaro Lake","url":"https://b4u.fish/lake/az/saguaro/"},{"@type":"ListItem","position":6,"name":"Bartlett Lake","url":"https://b4u.fish/lake/az/bartlett/"},{"@type":"ListItem","position":7,"name":"Alamo Lake","url":"https://b4u.fish/lake/az/alamo/"}]}]}</script>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- WEATHER ALERTS -->
+  <div id="weather-alerts" role="alert" aria-live="assertive">
+    <div class="wa-title">Weather Alert</div>
+    <ul id="wa-list"></ul>
+  </div>
+
+  <!-- FOCUS MODE BAR -->
+  <div id="focus-bar" role="status" aria-live="polite">
+    <div class="fb-icon"></div>
+    <div class="fb-main"><b id="fb-title">Focus mode</b><span class="fb-sub" id="fb-sub"></span></div>
+    <button class="fb-btn" id="fb-reload" type="button">Reload</button>
+    <button class="fb-btn exit" id="fb-exit" type="button">Exit</button>
+  </div>
+
+  <!-- Copperstate Tackle sale bar: update text + data-ends for a new sale; delete this block, #cst-sale-bar CSS, and the script below to remove it. Hidden after data-ends (Phoenix time). -->
+  <a id="cst-sale-bar" href="https://copperstatetackle.com/collections/urchin-sale" target="_blank" rel="noopener noreferrer" data-ends="2026-12-09T23:59:59-07:00">
+    <img src="cst-logo.png" alt="">
+    <span class="cst-sale-text"><b>Copperstate Tackle sale:</b> 35% off Urchin baits thru Wed 12/9 →</span>
+  </a>
+  <script>
+  (function(){var el=document.getElementById('cst-sale-bar');if(!el)return;var ends=el.getAttribute('data-ends');if(!ends)return;var t=Date.parse(ends);if(!isNaN(t)&&Date.now()>t)el.hidden=true;})();
+  </script>
+
+<style>
+  .hx-hero{background:radial-gradient(circle 30px at 82% 22%,#f5efd6 0%,#f5efd6 68%,rgba(245,239,214,0) 72%),radial-gradient(circle 84px at 82% 22%,rgba(255,244,216,.32) 0%,rgba(255,244,216,0) 70%),radial-gradient(135% 78% at 46% 103%,rgba(255,214,130,.5) 0%,rgba(224,122,68,.10) 40%,rgba(224,122,68,0) 68%),linear-gradient(180deg,#181b3a 0%,#2c2b56 26%,#5d3f63 46%,#9c5560 62%,#c8633f 76%,#ef9a44 89%,#f4b65c 100%);position:relative;width:100%;min-height:404px;border-radius:18px;overflow:hidden;border:1.5px solid #52657b;font-family:'Oswald',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#eaf1f8;margin:4px 0 6px}
+  .hx-scrim{position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,11,18,.72),rgba(7,11,18,.28) 46%,rgba(7,11,18,.04) 70%),linear-gradient(180deg,rgba(7,11,18,.40),rgba(7,11,18,0) 30%,rgba(7,11,18,.16) 60%,rgba(7,11,18,.86) 100%)}
+  .hx-layer{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:404px;padding:20px 22px 18px;gap:14px}
+  .hx-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .hx-brand{display:flex;align-items:center;gap:10px}
+  .hx-mark{width:42px;height:42px;border-radius:11px;object-fit:cover;flex-shrink:0;border:1px solid rgba(255,255,255,.14);box-shadow:0 1px 5px rgba(0,0,0,.35)}
+  .hx-hero h1.hx-nm{font-size:21px;font-weight:600;letter-spacing:.5px;color:#fff;line-height:1;margin:0;text-shadow:0 1px 10px rgba(0,0,0,.5)}
+  .hx-sub{font-size:11px;letter-spacing:2.4px;color:#f5b44c;text-transform:uppercase;margin-top:4px}
+  .hx-hero .date{display:block;text-align:right;background:none;border:0;padding:0;letter-spacing:0;font-size:13.5px;color:#eef4fa;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+  .hx-hero .updated{margin-top:3px;text-align:right;font-size:11px;color:#cdd8e4;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+  .hx-hero .updated b{color:#fff;font-weight:500}
+  .hx-mid{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .hx-kick{font-size:12px;letter-spacing:2.6px;text-transform:uppercase;color:#dbe6f1;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+  .hx-hl{font-size:44px;font-weight:600;line-height:1.03;color:#fff;margin:3px 0 0;text-shadow:0 2px 20px rgba(0,0,0,.7)}
+  .hx-hl span#hero-hl2{color:#ffc56b}
+  .hx-pill{margin-top:14px;display:inline-flex;align-items:center;gap:9px;padding:9px 15px;border-radius:999px;background:rgba(245,180,76,.16);border:1px solid rgba(245,180,76,.55);animation:hxpulse 2.8s infinite}
+  .hx-pill .ic{font-size:17px}
+  .hx-pill .t{font-size:15px;color:#ffe7ad}
+  .hx-pill b{font-weight:600;color:#fff}
+  .hx-copy{max-width:430px}
+  .hx-windows{display:grid;grid-template-columns:1fr 1fr;gap:7px;max-width:392px}
+  .hx-band,.hx-colR,#hero-hourly,.hx-graphwrap{min-width:0}
+  .hx-graphwrap{width:100%}
+  .hour-graph{width:100%;height:auto;display:block}
+  .hx-win{display:flex;flex-direction:column;gap:1px;padding:7px 11px;border-radius:10px;background:rgba(8,13,21,.5);border:1px solid rgba(255,255,255,.12)}
+  .hx-win.best{background:rgba(245,180,76,.16);border-color:rgba(245,180,76,.55);animation:hxpulse 2.8s infinite}
+  .hx-win .wt{font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#9fb6cc}
+  .hx-win.best .wt{color:#ffc56b}
+  .hx-win .wr{font-size:13.5px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
+  .hx-win .wl{font-size:10px;color:#9fb4c8;text-transform:capitalize}
+  .hx-why{font-size:12.5px;color:#dbe6f1;margin-top:9px;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+  .hx-gauge{position:relative;width:150px;height:150px;flex-shrink:0}
+  .hx-gauge svg{display:block;width:100%;height:100%}
+  .hx-gauge .ctr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;text-shadow:0 1px 12px rgba(0,0,0,.7)}
+  .hx-gl{font-size:11px;letter-spacing:1.8px;text-transform:uppercase;color:#dbe6f1}
+  .hx-num{font-size:50px;font-weight:600;color:#fff}
+  .hx-tier{font-size:13px;font-weight:500;letter-spacing:1px;text-transform:uppercase;margin-top:2px;color:#ffc56b}
+  .hx-ring{transition:stroke-dashoffset 1.2s ease-out}
+  .hx-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .hx-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:rgba(8,13,21,.6);border:1px solid rgba(255,255,255,.12);font-size:12.5px;color:#dbe7f4}
+  .hx-chip .ic{font-size:13.5px}
+  .hx-chip b{font-weight:500;color:#fff}
+  .hx-lakes{display:flex;gap:11px;align-items:flex-end}
+  .hx-lakes .lab{font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:#9fb4c8;padding-bottom:1px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+  .hx-lk{flex:1;min-width:0}
+  .hx-lk .n{font-size:10.5px;letter-spacing:.4px;color:#cdd9e6;text-transform:uppercase;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+  .hx-lk .tr{height:5px;border-radius:99px;background:rgba(255,255,255,.2);margin-top:4px;overflow:hidden}
+  .hx-lk .tr i{display:block;height:100%;border-radius:99px;width:0;transition:width .9s ease-out}
+  .hx-band{display:flex;align-items:center;gap:14px;background:rgba(8,13,21,.30);border:1px solid rgba(255,255,255,.1);border-radius:13px;padding:11px 13px}
+  .hx-band .hx-gauge{width:120px;height:120px}
+  .hx-band .hx-num{font-size:40px}
+  .hx-band .hx-chips{flex:1;display:flex;gap:7px;flex-wrap:wrap;margin:0}
+  .hx-week .wkrow{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+  .hx-day{background:rgba(8,13,21,.45);border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:6px 0 7px;text-align:center;display:flex;flex-direction:column;gap:1px}
+  .hx-day.best{background:rgba(245,180,76,.16);border-color:rgba(245,180,76,.5)}
+  .hx-day .d{font-size:9.5px;letter-spacing:.4px;color:#9fb6cc;text-transform:uppercase}
+  .hx-day.best .d{color:#ffc56b}
+  .hx-day .s{font-size:16px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;line-height:1.05}
+  .hx-day .t{font-size:9px;color:#cdd8e4;font-variant-numeric:tabular-nums}
+  .hx-graphwrap{background:#0d1826;position:relative;z-index:6;border:1px solid rgba(255,255,255,.1);border-radius:13px;padding:8px 10px 4px}
+  .hx-graphwrap .hour-graph{max-height:210px}
+  #hero-hourly{padding-left:6px;padding-right:2px;position:relative;z-index:6}
+  #hero-hourly .hx-kick{padding-left:2px}
+  .hour-graph text:not([class]){font-size:21px !important;fill:#ffffff !important;font-weight:700 !important}
+  .hour-graph polyline{stroke:#ffe14d !important;stroke-width:6.5 !important}
+  .hour-graph line{stroke:#ffffff !important;stroke-opacity:.34 !important}
+  .hour-graph path[fill^="url"]{display:none !important}
+  #hero-hourly .hx-kick{color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.9)}
+  .hx-col{display:contents}
+  @keyframes hxpulse{0%,100%{box-shadow:0 0 0 0 rgba(245,180,76,.5)}50%{box-shadow:0 0 22px 3px rgba(245,180,76,.32)}}
+  @media(max-width:780px){.hx-hero,.hx-layer{min-height:0}.hx-layer{justify-content:flex-start;gap:16px}.hx-mid{row-gap:20px}.hx-gauge{width:138px;height:138px}}
+  @media(max-width:600px){.hx-hero,.hx-layer{min-height:0}.hx-layer{padding:16px 16px 14px}.hx-hl{font-size:31px}.hx-gauge{width:120px;height:120px}.hx-num{font-size:40px}.hx-lakes{flex-wrap:wrap;gap:9px 8px}.hx-lk{flex:0 0 28%}}
+  @media(min-width:600px){
+    .hx-copy{max-width:none}
+    .hx-windows{max-width:none}
+  }
+  @media(min-width:768px){
+    .hx-hero{background:radial-gradient(135% 78% at 46% 103%,rgba(255,214,130,.5) 0%,rgba(224,122,68,.10) 40%,rgba(224,122,68,0) 68%),linear-gradient(180deg,#181b3a 0%,#2c2b56 26%,#5d3f63 46%,#9c5560 62%,#c8633f 76%,#ef9a44 89%,#f4b65c 100%)}
+    .hx-layer{flex-direction:row;flex-wrap:wrap;align-items:flex-start;column-gap:28px;row-gap:18px;min-height:0}
+    .hx-layer>.hx-top{flex:1 1 100%}
+    .hx-col{display:flex!important;flex-direction:column;gap:16px;flex:1 1 calc(50% - 14px);min-width:0}
+    .hx-copy{max-width:none}
+    .hx-colL .hx-windows{max-width:none}
+    .hx-colR .hx-graphwrap .hour-graph{max-height:300px;width:100%}
+  }
+  @media(min-width:900px){
+    .hx-colL .hx-hl{font-size:50px}
+  }
+</style>
+<div class="hx-hero" id="hero">
+  <div class="hx-scrim"></div>
+
+  <div class="hx-layer">
+    <div class="hx-top">
+      <div class="hx-brand">
+        <img class="hx-mark" src="icon-b4u-192.png" alt="B4U.FISH logo" width="42" height="42" />
+        <div>
+          <h1 class="hx-nm">Phoenix Lakes</h1>
+          <div class="hx-sub">Fishing dashboard</div>
+        </div>
+      </div>
+      <div>
+        <span class="date" id="date-badge">Monday, December 7, 2026</span>
+        <div class="updated">Last updated <b>Monday, December 7, 2026 at 6:00 AM MST</b></div>
+      </div>
+    </div>
+
+    <div class="hx-col hx-colL">
+    <div class="hx-copy">
+      <div class="hx-kick">Tonight's bite</div>
+      <div class="hx-hl"><span id="hero-hl1">Tough day —</span><br><span id="hero-hl2">grind it out</span></div>
+    </div>
+
+    </div>
+
+    <div class="hx-col hx-colR">
+    <div class="hx-band">
+      <div class="hx-gauge">
+        <svg viewBox="0 0 160 160" width="100%" height="100%" aria-hidden="true">
+          <circle cx="80" cy="80" r="70" fill="none" stroke="rgba(6,11,18,.5)" stroke-width="11"/>
+          <circle id="hero-ring" class="hx-ring" cx="80" cy="80" r="70" fill="none" stroke="#f0913f" stroke-width="11" stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="0" transform="rotate(-90 80 80)"/>
+        </svg>
+        <div class="ctr">
+          <div class="hx-gl">Bite</div>
+          <div class="hx-tier" id="hero-tier">Tough day</div>
+        </div>
+      </div>
+      <div class="hx-chips">
+        <span class="hx-chip"><span class="ic">🌡️</span>Hi <b id="hero-hi">100°</b></span>
+        <span class="hx-chip"><span class="ic">🌙</span>Lo <b id="hero-lo">78°</b></span>
+        <span class="hx-chip"><span class="ic">💨</span><b id="hero-wind">S 5</b></span>
+        <span class="hx-chip"><span class="ic">☁️</span>Sky <b id="hero-sky">51%</b></span>
+        <span class="hx-chip"><span class="ic" id="hero-moon-ic">🌒</span><span id="hero-moon">Crescent 1%</span></span>
+      </div>
+    </div>
+
+    <div id="hero-hourly">
+      <div class="hx-kick" style="margin-bottom:6px">Today's hourly</div>
+      <div class="hx-graphwrap">
+        <svg class="hour-graph" viewBox="0 0 640 230" role="img" aria-label="Hourly temperature graph for today, 6 AM to 11 PM">
+      <defs>
+        <linearGradient id="temp-fill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stop-color="#f5b44c" stop-opacity="0.38"/>
+          <stop offset="1" stop-color="#f5b44c" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <line x1="56" y1="82.4" x2="624" y2="82.4" stroke="rgba(255,255,255,0.09)" stroke-dasharray="2,3"/>
+      <line x1="56" y1="112.1" x2="624" y2="112.1" stroke="rgba(255,255,255,0.09)" stroke-dasharray="2,3"/>
+      <line x1="56" y1="141.8" x2="624" y2="141.8" stroke="rgba(255,255,255,0.09)" stroke-dasharray="2,3"/>
+      <line x1="56" y1="171.4" x2="624" y2="171.4" stroke="rgba(255,255,255,0.14)"/>
+      <text x="50" y="87.4" text-anchor="end" fill="#aebfcf" font-size="17" font-weight="700">110°</text>
+      <text x="50" y="117.1" text-anchor="end" fill="#aebfcf" font-size="17" font-weight="700">100°</text>
+      <text x="50" y="146.8" text-anchor="end" fill="#aebfcf" font-size="17" font-weight="700">90°</text>
+      <text x="50" y="176.4" text-anchor="end" fill="#aebfcf" font-size="17" font-weight="700">80°</text>
+      <path d="M56.0,165.6 L89.4,159.6 L122.8,147.7 L156.2,141.8 L189.6,132.9 L223.0,132.9 L256.4,115.1 L289.8,112.1 L323.2,94.3 L356.6,94.3 L390.0,94.3 L423.4,88.3 L456.8,103.2 L490.2,112.1 L523.6,121.0 L557.0,124.0 L590.4,129.9 L623.8,132.9 L623.8,171.4 L56.0,171.4 Z" fill="url(#temp-fill)"/>
+      <polyline points="56.0,165.6 89.4,159.6 122.8,147.7 156.2,141.8 189.6,132.9 223.0,132.9 256.4,115.1 289.8,112.1 323.2,94.3 356.6,94.3 390.0,94.3 423.4,88.3 456.8,103.2 490.2,112.1 523.6,121.0 557.0,124.0 590.4,129.9 623.8,132.9" fill="none" stroke="#ffe14d" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle class="hg-dot hg-hi" cx="423.4" cy="88.3" r="7" stroke-width="2.5"/>
+      <text class="hg-lbl hg-hi-t" x="423.4" y="77.3" text-anchor="middle" font-size="25">108° · 5 PM</text>
+      <circle class="hg-dot hg-lo" cx="56.0" cy="165.6" r="6.5" stroke-width="2"/>
+      <text class="hg-lbl hg-lo-t" x="96" y="166" text-anchor="middle" font-size="21">Lo 82°</text>
+      <text x="56"  y="198" text-anchor="middle" fill="#eaf1f8" font-size="17" font-weight="700">6A</text>
+      <text x="156" y="198" text-anchor="middle" fill="#eaf1f8" font-size="17" font-weight="700">9A</text>
+      <text x="256" y="198" text-anchor="middle" fill="#eaf1f8" font-size="17" font-weight="700">Noon</text>
+      <text x="356" y="198" text-anchor="middle" fill="#eaf1f8" font-size="17" font-weight="700">3P</text>
+      <text x="456" y="198" text-anchor="middle" fill="#eaf1f8" font-size="17" font-weight="700">6P</text>
+      <text x="556" y="198" text-anchor="middle" fill="#eaf1f8" font-size="17" font-weight="700">9P</text>
+      <text x="620" y="198" text-anchor="end"    fill="#eaf1f8" font-size="17" font-weight="700">11P</text>
+    </svg>
+      </div>
+    </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  function run(){
+    var el=document.getElementById('bs-data'); if(!el) return;
+    var bs; try{bs=JSON.parse(el.textContent);}catch(e){return;}
+    var by=bs.by_day||[]; var t=null;
+    for(var i=0;i<by.length;i++){ if(by[i].is_today){t=by[i];break;} }
+    if(!t) t=by[0]; if(!t) return;
+    var TIER={peak:'#36c98d',good:'#4fc27a',fair:'#f5b44c',tough:'#f0913f',skip:'#e2655f'};
+    var col=TIER[t.tier]||'#f5b44c';
+    function set(id,txt){var n=document.getElementById(id); if(n!=null&&txt!=null) n.textContent=txt;}
+    function shortPhase(p){p=p||'';if(/new/i.test(p))return'New';if(/full/i.test(p))return'Full';if(/gibbous/i.test(p))return'Gibbous';if(/crescent/i.test(p))return'Crescent';if(/quarter/i.test(p))return'Quarter';return p;}
+    function moonEmoji(p,il){p=p||'';if(/new/i.test(p))return'🌑';if(/full/i.test(p))return'🌕';var wax=/waxing/i.test(p);
+      if(/crescent/i.test(p))return wax?'🌒':'🌘';if(/quarter/i.test(p))return wax?'🌓':'🌗';if(/gibbous/i.test(p))return wax?'🌔':'🌖';return'🌙';}
+    var C=2*Math.PI*70;
+    var pct=1; // full ring colored by the rating: the site shows no score number
+    var ring=document.getElementById('hero-ring');
+    if(ring){ring.setAttribute('stroke',col);ring.setAttribute('stroke-dasharray',C.toFixed(1));
+      requestAnimationFrame(function(){ring.setAttribute('stroke-dashoffset',(C*(1-pct)).toFixed(1));});}
+    var tn=document.getElementById('hero-tier'); if(tn){tn.textContent=t.verdict||t.tier||'';tn.style.color=col;}
+    var HL={peak:['It’s on','drop everything'],good:['Solid bite','get out there'],fair:['Workable day','pick your window'],tough:['Tough day','grind it out'],skip:['Slow bite','save the gas']};
+    var hl=HL[t.tier]||HL.fair;
+    set('hero-hl1',hl[0]+' —'); set('hero-hl2',hl[1]);
+    set('hero-hi',(t.high_f!=null?t.high_f+'°':'NA'));
+    set('hero-lo',(t.low_f!=null?t.low_f+'°':'NA'));
+    set('hero-wind',((t.wind_dir||'')+' '+(t.wind_mph!=null?t.wind_mph:'')).trim()||'NA');
+    set('hero-sky',(t.cloud_pct_avg!=null?t.cloud_pct_avg+'%':'NA'));
+    set('hero-moon-ic',moonEmoji(t.moon_phase,t.moon_illum_pct));
+    set('hero-moon',(shortPhase(t.moon_phase)+' '+(t.moon_illum_pct!=null?t.moon_illum_pct+'%':'')).trim());
+    var CMAP={good:'#4fc27a',warn:'#f5b44c',bad:'#e2655f',na:'#7f93a8'};
+    ['pleasant','roosevelt','apache','canyon','saguaro','bartlett'].forEach(function(lk){
+      var p=document.querySelector('details[data-lake="'+lk+'"] .lk-pct'); var bar=document.getElementById('hero-lk-'+lk);
+      if(!p||!bar) return;
+      var v=parseInt(p.textContent,10); var cls=p.className.replace('lk-pct','').trim().split(' ')[0];
+      bar.style.width=(isNaN(v)?0:v)+'%'; bar.style.background=CMAP[cls]||'#f5b44c';
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',run); else run();
+})();
+</script>
+
+
+  <!-- 7-DAY OUTLOOK (live from Open-Meteo) -->
+  <div class="card" style="margin-top:4px">
+    <h3>7-Day Outlook</h3>
+    <div class="fcst-grid" id="fcst-7day">
+      <!-- 7 day tiles populated by JS below -->
+    </div>
+    <div id="fcst-detail" class="fcst-detail" aria-live="polite"></div>
+    <div class="fcst-pick-line" id="fcst-pick-line">🎯 <b>Pick:</b> <span id="fcst-pick-summary">Loading week ahead…</span></div>
+  </div>
+
+  <script>
+  /* hourlyGraphV11 — client-rendered "Today's Hourly" graph.
+     Rebuilds the entire svg.hour-graph from #bs-data on load with deterministic,
+     collision-proof label placement: the temp scale reserves a top band for the
+     High callout (nothing is ever above the maximum) and a bottom band for the
+     Lo callout (nothing is ever below the minimum); the live "now" label tries
+     candidate spots and picks the first that clears both callouts.
+     The static SVG markup above is only a no-JS fallback.
+     SCHEDULED REFRESHES: update #bs-data only — NEVER edit or remove this script. */
+  (function(){
+    function esc(s){return String(s).replace(/&/g,'&').replace(/</g,'<');}
+    function tw(s,fs){return s.length*fs*0.6;}
+    function bb(x,y,s,fs){var w=tw(s,fs);return{l:x-w/2-3,r:x+w/2+3,t:y-fs*0.78-3,b:y+fs*0.25+3};}
+    function hit(a,b){return a.l<b.r&&b.l<a.r&&a.t<b.b&&b.t<a.b;}
+    function hlbl(h){return (h%12||12)+' '+(h<12?'AM':'PM');}
+    function build(bs,nowHf){
+      var hrs=(bs.today_hourly||[]).filter(function(o){return o&&o.temp!=null;});
+      if(hrs.length<2) return null;
+      var X0=56,X1=623.8,BASE=171.4,YTOP=66,YBOT=140;
+      var tMin=Infinity,tMax=-Infinity,hMin=null,hMax=null;
+      hrs.forEach(function(o){if(o.temp<tMin){tMin=o.temp;hMin=o.h;}if(o.temp>tMax){tMax=o.temp;hMax=o.h;}});
+      var span=Math.max(tMax-tMin,4);
+      function X(h){return X0+(h-6)*(X1-X0)/17;}
+      function Y(t){return YBOT-(t-tMin)*(YBOT-YTOP)/span;}
+      var out=[];
+      out.push('<defs><linearGradient id="temp-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f5b44c" stop-opacity="0.38"/><stop offset="1" stop-color="#f5b44c" stop-opacity="0"/></linearGradient></defs>');
+      for(var k=Math.floor((tMin-12)/10)*10;k<=tMax+10;k+=10){
+        var gy=Y(k); if(gy<62||gy>168) continue;
+        out.push('<line x1="'+X0+'" y1="'+gy.toFixed(1)+'" x2="624" y2="'+gy.toFixed(1)+'" stroke="rgba(255,255,255,0.09)" stroke-dasharray="2,3"/>');
+        out.push('<text x="50" y="'+(gy+5).toFixed(1)+'" text-anchor="end" fill="#aebfcf" font-size="17" font-weight="700">'+k+'°</text>');
+      }
+      out.push('<line x1="'+X0+'" y1="'+BASE+'" x2="624" y2="'+BASE+'" stroke="rgba(255,255,255,0.14)"/>');
+      var pts=hrs.map(function(o){return X(o.h).toFixed(1)+','+Y(o.temp).toFixed(1);});
+      var xf=X(hrs[0].h).toFixed(1),xl=X(hrs[hrs.length-1].h).toFixed(1);
+      out.push('<path d="M'+pts.join(' L')+' L'+xl+','+BASE+' L'+xf+','+BASE+' Z" fill="url(#temp-fill)"/>');
+      out.push('<polyline points="'+pts.join(' ')+'" fill="none" stroke="#ffe14d" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>');
+      var hx=X(hMax),hy=Y(tMax),hiTxt=Math.round(tMax)+'° · '+hlbl(hMax);
+      var hw=tw(hiTxt,25),hlx=Math.max(X0+2+hw/2,Math.min(632-hw/2,hx)),hly=hy-16;
+      out.push('<circle class="hg-dot hg-hi" cx="'+hx.toFixed(1)+'" cy="'+hy.toFixed(1)+'" r="7" stroke-width="2.5"/>');
+      out.push('<text class="hg-lbl hg-hi-t" x="'+hlx.toFixed(1)+'" y="'+hly.toFixed(1)+'" text-anchor="middle" font-size="25">'+esc(hiTxt)+'</text>');
+      var hiBB=bb(hlx,hly,hiTxt,25);
+      var lx=X(hMin),lyd=Y(tMin),loTxt='Lo '+Math.round(tMin)+'°';
+      var lw=tw(loTxt,21),llx=Math.max(58+lw/2,Math.min(632-lw/2,lx)),lly=lyd+27;
+      out.push('<circle class="hg-dot hg-lo" cx="'+lx.toFixed(1)+'" cy="'+lyd.toFixed(1)+'" r="6.5" stroke-width="2"/>');
+      out.push('<text class="hg-lbl hg-lo-t" x="'+llx.toFixed(1)+'" y="'+lly.toFixed(1)+'" text-anchor="middle" font-size="21">'+esc(loTxt)+'</text>');
+      var loBB=bb(llx,lly,loTxt,21);
+      [[6,'6A'],[9,'9A'],[12,'Noon'],[15,'3P'],[18,'6P'],[21,'9P']].forEach(function(p){
+        out.push('<text x="'+X(p[0]).toFixed(0)+'" y="198" text-anchor="middle" fill="#eaf1f8" font-size="17" font-weight="700">'+p[1]+'</text>');
+      });
+      out.push('<text x="620" y="198" text-anchor="end" fill="#eaf1f8" font-size="17" font-weight="700">11P</text>');
+      if(nowHf!=null&&nowHf>=6&&nowHf<=23){
+        var lo=null,hi=null;
+        hrs.forEach(function(o){if(o.h<=nowHf&&(lo==null||o.h>lo.h))lo=o;if(o.h>=nowHf&&(hi==null||o.h<hi.h))hi=o;});
+        var t=null;
+        if(lo&&hi&&lo.h!==hi.h)t=lo.temp+(hi.temp-lo.temp)*((nowHf-lo.h)/(hi.h-lo.h));
+        else t=lo?lo.temp:(hi?hi.temp:null);
+        if(t!=null){
+          var nx=X(nowHf),ny=Y(t),nTxt=Math.round(t)+'° now',nw=tw(nTxt,14);
+          function curveY(x){var a=null,b2=null;
+            hrs.forEach(function(o){var ox=X(o.h);if(ox<=x&&(a==null||ox>X(a.h)))a=o;if(ox>=x&&(b2==null||ox<X(b2.h)))b2=o;});
+            if(a&&b2&&a.h!==b2.h)return Y(a.temp)+(Y(b2.temp)-Y(a.temp))*((x-X(a.h))/(X(b2.h)-X(a.h)));
+            return a?Y(a.temp):(b2?Y(b2.temp):null);}
+          function hitsCurve(B){
+            for(var x=Math.max(B.l,X0);x<=Math.min(B.r,X1);x+=8){
+              var cy=curveY(x); if(cy!=null&&cy>B.t-4&&cy<B.b+4)return true;}
+            return false;}
+          var ntx=Math.max(58+nw/2,Math.min(632-nw/2,nx));
+          var xr=Math.min(632-nw/2,ntx+72),xl2=Math.max(58+nw/2,ntx-72);
+          var cand=[[ntx,ny+23],[ntx,ny+40],[ntx,ny+57],[xr,ny+23],[xl2,ny+23],[xr,ny+40],[xl2,ny+40],[ntx,ny-16],[ntx,ny-33],[xr,ny-16],[xl2,ny-16]];
+          var px=ntx,py=Math.max(40,Math.min(166,ny+23));
+          for(var i=0;i<cand.length;i++){
+            var cy2=Math.max(40,Math.min(166,cand[i][1]));
+            var B=bb(cand[i][0],cy2,nTxt,14);
+            if(!hit(B,hiBB)&&!hit(B,loBB)&&!hitsCurve(B)){px=cand[i][0];py=cy2;break;}
+          }
+          out.push('<g class="now-cursor"><line x1="'+nx.toFixed(1)+'" y1="62" x2="'+nx.toFixed(1)+'" y2="168" stroke="#cfe0f0" stroke-opacity=".45" stroke-width="1.5" stroke-dasharray="4,4"/>'+
+            '<circle cx="'+nx.toFixed(1)+'" cy="'+ny.toFixed(1)+'" r="5" fill="#cfe0f0" stroke="#0f1720" stroke-width="2"/>'+
+            '<text x="'+px.toFixed(1)+'" y="'+py.toFixed(1)+'" text-anchor="middle" fill="#eaf1f8" font-size="14" font-weight="800" paint-order="stroke" stroke="#0f1720" stroke-width="3" stroke-linejoin="round">'+esc(nTxt)+'</text></g>');
+        }
+      }
+      return out.join('');
+    }
+    function run(){
+      var svg=document.querySelector('.hour-graph'); if(!svg) return;
+      var bs; try{bs=JSON.parse(document.getElementById('bs-data').textContent);}catch(e){return;}
+      var phx=new Date(Date.now()-7*3600000);
+      var hf=phx.getUTCHours()+phx.getUTCMinutes()/60;
+      var inner=build(bs,hf);
+      if(inner) svg.innerHTML=inner;
+    }
+    if(typeof module!=='undefined'&&module.exports){module.exports=build;}
+    else if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',run);}else{run();}
+  })();
+  </script>
+
+  <!-- LAKES -->
+  <h2>Lakes</h2>
+  <div class="sort-bar">
+    <span id="sort-status" class="sort-status">Using your location to sort by distance…</span>
+    <button id="btn-sort-distance" class="sort-btn" type="button" hidden>Re-sort by distance</button>
+  </div>
+  <!--app-teaser--><div class="note" data-app-teaser style="margin:0 0 12px">Wind-blown banks, satellite views, best times and ramp status are in the B4UFish iPhone app, coming soon.</div><!--/app-teaser-->
+  <div class="grid cols-2" id="snap-list">
+
+    <details class="card lake-card compact" data-lake="pleasant" data-label="Lake Pleasant" data-lat="33.8770" data-lon="-112.2733" id="lake-pleasant">
+      <summary>
+        <div class="lk-shape" data-lake-shape="pleasant"></div>
+        <span class="lk-name">Lake Pleasant <span class="pill warn">Below avg</span> <span class="lk-asof fresh" data-asof-source="cap">live 5:46 AM</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
+        <span class="lk-stats">
+          <span class="lk-pct good">70%</span>
+          <span class="lk-elev"><b>1,674.03</b> ft · −27.97</span>
+        </span>
+        <span class="lk-caret" aria-hidden="true">›</span>
+      </summary>
+      <div class="lk-body">
+        <div class="card-sub">Full pool 1,702 ft · New Waddell Dam · Bass, stripers, whites</div>
+        <!--level-note--><!--/level-note-->
+        <div class="bar"><i class="good" style="width:70%"></i></div>
+        <div class="row"><span class="k">Storage</span><span class="v">603,401 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>65° / 49°</span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=10+Lane+Boat+Ramp+Lake+Pleasant+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="fish-row">
+          <button class="fish-btn" type="button" data-fish>Fish here today</button>
+          <div class="time-chips" data-chips><span class="prompt">Ends at:</span><button class="chip" data-end="12">12 PM</button><button class="chip" data-end="14">2 PM</button><button class="chip" data-end="16">4 PM</button><button class="chip" data-end="18">6 PM</button><button class="chip" data-end="20">8 PM</button><button class="chip cancel" data-end="cancel">Cancel</button></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="card lake-card compact" data-lake="roosevelt" data-label="Roosevelt" data-lat="33.6700" data-lon="-111.1500" id="lake-roosevelt">
+      <summary>
+        <div class="lk-shape" data-lake-shape="roosevelt"></div>
+        <span class="lk-name">Roosevelt <span class="pill warn">Below avg</span> <span class="lk-asof ok" data-asof-source="srp">data 12/6 · 1d old</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
+        <span class="lk-stats">
+          <span class="lk-pct good">75%</span>
+          <span class="lk-elev"><b>2,130.71</b> ft · −20.29</span>
+        </span>
+        <span class="lk-caret" aria-hidden="true">›</span>
+      </summary>
+      <div class="lk-body">
+        <div class="card-sub">Full pool ~2,151 ft · Roosevelt Dam · Largemouth, smallmouth, crappie</div>
+        <!--level-note--><!--/level-note-->
+        <div class="bar"><i class="good" style="width:75%"></i></div>
+        <div class="row"><span class="k">Storage</span><span class="v">1,227,496 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>60° / 40°</span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Windy+Hill+Boat+Ramp+Roosevelt+Lake+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="habitat" data-habitat="roosevelt" data-gpx="habitat/Roosevelt.gpx" data-sites="146" data-surface="2,130.71" data-fullpool="2151"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 146 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
+        <div class="fish-row">
+          <button class="fish-btn" type="button" data-fish>Fish here today</button>
+          <div class="time-chips" data-chips><span class="prompt">Ends at:</span><button class="chip" data-end="12">12 PM</button><button class="chip" data-end="14">2 PM</button><button class="chip" data-end="16">4 PM</button><button class="chip" data-end="18">6 PM</button><button class="chip" data-end="20">8 PM</button><button class="chip cancel" data-end="cancel">Cancel</button></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="card lake-card compact" data-lake="apache" data-label="Apache" data-lat="33.5800" data-lon="-111.2333" id="lake-apache">
+      <summary>
+        <div class="lk-shape" data-lake-shape="apache"></div>
+        <span class="lk-name">Apache <span class="pill good">Near full</span> <span class="lk-asof ok" data-asof-source="srp">data 12/6 · 1d old</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
+        <span class="lk-stats">
+          <span class="lk-pct good">95%</span>
+          <span class="lk-elev"><b>1,909.45</b> ft · −4.55</span>
+        </span>
+        <span class="lk-caret" aria-hidden="true">›</span>
+      </summary>
+      <div class="lk-body">
+        <div class="card-sub">Full pool 1,914 ft · Horse Mesa Dam · Largemouth, smallmouth, yellow bass</div>
+        <!--level-note--><!--/level-note-->
+        <div class="bar"><i class="good" style="width:95%"></i></div>
+        <div class="row"><span class="k">Storage</span><span class="v">233,203 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>62° / 46°</span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Apache+Lake+Boat+Ramp+Roosevelt+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="habitat" data-habitat="apache" data-gpx="habitat/Apache.gpx" data-sites="70" data-surface="1,909.45" data-fullpool="1914"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 70 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
+        <div class="fish-row">
+          <button class="fish-btn" type="button" data-fish>Fish here today</button>
+          <div class="time-chips" data-chips><span class="prompt">Ends at:</span><button class="chip" data-end="12">12 PM</button><button class="chip" data-end="14">2 PM</button><button class="chip" data-end="16">4 PM</button><button class="chip" data-end="18">6 PM</button><button class="chip" data-end="20">8 PM</button><button class="chip cancel" data-end="cancel">Cancel</button></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="card lake-card compact" data-lake="canyon" data-label="Canyon" data-lat="33.5400" data-lon="-111.4600" id="lake-canyon">
+      <summary>
+        <div class="lk-shape" data-lake-shape="canyon"></div>
+        <span class="lk-name">Canyon <span class="pill bad">Low</span> <span class="lk-asof ok" data-asof-source="srp">data 12/6 · 1d old</span><!--level-tag--><span class="lk-tag" title="Lowered for Mormon Flat Dam maintenance (SRP's once-every-20-years drawdown, began Sept. 16, 2026). Low level is expected. The lake and all boat ramps are closed to the public; reopening is targeted for mid-January 2027 after refill (the Forest Service closure order runs through Feb. 28, 2027).">Lowered for dam work</span><!--/level-tag--><span class="dist" data-dist></span></span>
+        <span class="lk-stats">
+          <span class="lk-pct bad">32%</span>
+          <span class="lk-elev"><b>1,608.09</b> ft · −52.41</span>
+        </span>
+        <span class="lk-caret" aria-hidden="true">›</span>
+      </summary>
+      <div class="lk-body">
+        <div class="card-sub">Full pool 1,660 ft · Mormon Flat Dam · Walleye, largemouth, stocked rainbow trout</div>
+        <!--level-note--><div class="lk-note" data-level-note="canyon"><b>Note:</b> Lowered for Mormon Flat Dam maintenance (SRP's once-every-20-years drawdown, began Sept. 16, 2026). Low level is expected. The lake and all boat ramps are closed to the public; reopening is targeted for mid-January 2027 after refill (the Forest Service closure order runs through Feb. 28, 2027). <a href="https://www.srpnet.com/grid-water-management/water-management/lakes/canyon-lake-drawdown-project" target="_blank" rel="noopener noreferrer">Source: SRP →</a></div><!--/level-note-->
+        <div class="bar"><i class="bad" style="width:32%"></i></div>
+        <div class="row"><span class="k">Storage</span><span class="v">18,563 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>65° / 42°</span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Canyon+Lake+Boat+Ramp+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="habitat" data-habitat="canyon" data-gpx="habitat/Canyon.gpx" data-sites="20" data-surface="1,608.09" data-fullpool="1660"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 20 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
+        <div class="fish-row">
+          <button class="fish-btn" type="button" data-fish>Fish here today</button>
+          <div class="time-chips" data-chips><span class="prompt">Ends at:</span><button class="chip" data-end="12">12 PM</button><button class="chip" data-end="14">2 PM</button><button class="chip" data-end="16">4 PM</button><button class="chip" data-end="18">6 PM</button><button class="chip" data-end="20">8 PM</button><button class="chip cancel" data-end="cancel">Cancel</button></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="card lake-card compact" data-lake="saguaro" data-label="Saguaro" data-lat="33.5680" data-lon="-111.5450" id="lake-saguaro">
+      <summary>
+        <div class="lk-shape" data-lake-shape="saguaro"></div>
+        <span class="lk-name">Saguaro <span class="pill good">Near full</span> <span class="lk-asof ok" data-asof-source="srp">data 12/6 · 1d old</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
+        <span class="lk-stats">
+          <span class="lk-pct good">98%</span>
+          <span class="lk-elev"><b>1,527.67</b> ft · −1.33</span>
+        </span>
+        <span class="lk-caret" aria-hidden="true">›</span>
+      </summary>
+      <div class="lk-body">
+        <div class="card-sub">Full pool 1,529 ft · Stewart Mountain Dam · Largemouth, yellow bass, crappie</div>
+        <!--level-note--><!--/level-note-->
+        <div class="bar"><i class="good" style="width:98%"></i></div>
+        <div class="row"><span class="k">Storage</span><span class="v">68,091 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>67° / 41°</span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Saguaro+Lake+Boat+Ramp+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="habitat" data-habitat="saguaro" data-gpx="habitat/Saguaro.gpx" data-sites="75" data-surface="1,527.67" data-fullpool="1529"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 75 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
+        <div class="fish-row">
+          <button class="fish-btn" type="button" data-fish>Fish here today</button>
+          <div class="time-chips" data-chips><span class="prompt">Ends at:</span><button class="chip" data-end="12">12 PM</button><button class="chip" data-end="14">2 PM</button><button class="chip" data-end="16">4 PM</button><button class="chip" data-end="18">6 PM</button><button class="chip" data-end="20">8 PM</button><button class="chip cancel" data-end="cancel">Cancel</button></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="card lake-card compact" data-lake="bartlett" data-label="Bartlett" data-lat="33.8167" data-lon="-111.6333" id="lake-bartlett">
+      <summary>
+        <div class="lk-shape" data-lake-shape="bartlett"></div>
+        <span class="lk-name">Bartlett <span class="pill good">Near full</span> <span class="lk-asof ok" data-asof-source="srp">data 12/6 · 1d old</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
+        <span class="lk-stats">
+          <span class="lk-pct good">95%</span>
+          <span class="lk-elev"><b>1,794.69</b> ft · −3.31</span>
+        </span>
+        <span class="lk-caret" aria-hidden="true">›</span>
+      </summary>
+      <div class="lk-body">
+        <div class="card-sub">Full pool 1,798 ft · Bartlett Dam · Largemouth, flathead, sunfish</div>
+        <!--level-note--><!--/level-note-->
+        <div class="bar"><i class="good" style="width:95%"></i></div>
+        <div class="row"><span class="k">Storage</span><span class="v">169,041 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>66° / 41°</span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Rattlesnake+Cove+Boat+Ramp+Bartlett+Lake" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="habitat" data-habitat="bartlett" data-gpx="habitat/Bartlett.gpx" data-sites="58" data-surface="1,794.69" data-fullpool="1798"><button class="habitat-btn" type="button" data-habitat-btn><span class="pulse" aria-hidden="true"></span><span>Show fish-structure map <span style="color:var(--muted);font-weight:400">· 58 AZGFD sites</span></span><span class="arrow">›</span></button><div class="habitat-panel" data-habitat-panel></div></div>
+        <div class="fish-row">
+          <button class="fish-btn" type="button" data-fish>Fish here today</button>
+          <div class="time-chips" data-chips><span class="prompt">Ends at:</span><button class="chip" data-end="12">12 PM</button><button class="chip" data-end="14">2 PM</button><button class="chip" data-end="16">4 PM</button><button class="chip" data-end="18">6 PM</button><button class="chip" data-end="20">8 PM</button><button class="chip cancel" data-end="cancel">Cancel</button></div>
+        </div>
+      </div>
+    </details>
+    <details class="card lake-card compact" data-lake="alamo" data-label="Alamo" data-lat="34.234" data-lon="-113.578" id="lake-alamo">
+      <summary>
+        <div class="lk-shape" data-lake-shape="alamo"></div>
+        <span class="lk-name">Alamo <span class="pill good">Above target</span> <span class="lk-asof fresh" data-asof-source="usace">USACE · today</span><!--level-tag--><!--/level-tag--><span class="dist" data-dist></span></span>
+        <span class="lk-stats">
+          <span class="lk-pct good">54%</span>
+          <span class="lk-elev"><b>1,133.53</b> ft · −26.9 ft below full</span>
+        </span>
+        <span class="lk-caret" aria-hidden="true">›</span>
+      </summary>
+      <div class="lk-body">
+        <div class="card-sub">Target pool 1,125 ft (USACE) · Alamo Dam · Largemouth bass, crappie, catfish</div>
+        <!--alamo-cons--><div class="lk-cons" data-alamo-cons>+8.5 ft above target pool (1,125 ft USACE)</div><!--/alamo-cons-->
+        <!--level-note--><!--/level-note-->
+        <div class="bar"><i class="good" style="width:54%"></i></div>
+        <div class="row"><span class="k">Storage</span><span class="v">172,484 AF</span></div><div class="row"><span class="k">Local hi/lo</span><span class="v" data-wx-local>64° / 40°</span></div>
+        <div class="row"><span class="k">Directions</span><span class="v"><a href="https://www.google.com/maps/dir/?api=1&destination=Alamo+Lake+State+Park+AZ" target="_blank" rel="noopener noreferrer">Open in Google Maps →</a></span></div>
+        <div class="fish-row">
+          <button class="fish-btn" type="button" data-fish>Fish here today</button>
+          <div class="time-chips" data-chips><span class="prompt">Ends at:</span><button class="chip" data-end="12">12 PM</button><button class="chip" data-end="14">2 PM</button><button class="chip" data-end="16">4 PM</button><button class="chip" data-end="18">6 PM</button><button class="chip" data-end="20">8 PM</button><button class="chip cancel" data-end="cancel">Cancel</button></div>
+        </div>
+      </div>
+    </details>
+
+  </div>
+  <div class="note"><b>Below full</b> = your boat-graph offset. Enter this number so charted depths match reality. Lake Pleasant data is live from the CAP aquaportal feed (refreshed several times per hour); SRP lakes from the SRP/DWR daily report.</div>
+
+
+<script id="lake-shapes-data" type="application/json">{"saguaro":{"path":"M78.9 39.5 L79.3 41.1 L80.5 42.4 L82.3 43.3 L83.8 43.6 L85.4 43.3 L87.0 43.0 L88.5 42.2 L90.1 41.0 L90.9 39.6 L92.2 38.9 L94.0 38.7 L95.5 37.7 L96.9 37.1 L98.1 35.9 L98.8 34.5 L99.7 33.1 L101.7 33.5 L103.0 34.4 L104.4 35.8 L105.1 37.4 L105.3 38.9 L106.0 40.4 L105.7 42.1 L104.9 43.8 L105.2 45.6 L106.6 46.6 L108.7 46.9 L110.3 46.6 L112.0 46.2 L113.8 45.9 L116.2 45.6 L117.9 45.0 L119.8 44.3 L121.4 44.8 L122.8 45.4 L123.8 46.5 L125.2 47.7 L126.5 48.8 L127.9 49.3 L127.0 47.9 L125.7 47.0 L124.5 46.1 L123.3 44.9 L121.8 44.2 L120.2 43.7 L118.5 43.5 L116.5 43.7 L115.0 44.5 L112.7 45.1 L111.0 45.4 L109.3 45.5 L107.8 45.3 L106.3 44.8 L106.4 43.2 L107.0 41.3 L107.4 39.7 L107.3 38.2 L106.4 36.5 L105.3 35.3 L104.2 34.2 L103.3 32.3 L101.7 32.0 L100.1 32.5 L98.4 32.4 L97.6 33.7 L96.9 35.2 L95.5 35.9 L94.2 36.9 L92.7 37.5 L91.2 38.1 L90.1 39.1 L88.8 39.9 L87.7 41.2 L86.0 41.7 L84.5 42.0 L83.0 41.7 L81.5 41.1 L80.0 40.1 L80.6 38.6 L80.8 37.0 L80.4 35.5 L80.9 34.1 L81.7 32.7 L82.5 31.4 L81.9 29.9 L82.1 28.3 L82.5 26.9 L82.8 25.3 L82.6 23.7 L81.4 22.6 L80.2 21.7 L79.9 20.2 L81.0 19.2 L79.4 19.2 L79.5 17.6 L78.9 16.2 L77.4 16.7 L75.9 16.5 L75.1 15.2 L74.6 13.8 L73.9 12.2 L72.5 12.8 L71.5 11.6 L70.5 10.2 L69.0 9.5 L67.4 9.7 L66.2 8.8 L65.0 9.6 L64.1 8.3 L63.7 10.0 L63.8 11.7 L63.0 10.2 L62.2 8.7 L61.0 9.9 L61.7 11.2 L60.3 11.7 L61.0 13.2 L61.5 14.7 L62.2 16.2 L62.4 17.7 L61.6 19.1 L60.2 19.8 L58.9 20.7 L57.6 21.5 L56.6 22.9 L55.6 24.1 L55.0 22.7 L53.9 23.8 L52.8 24.9 L52.5 26.5 L53.2 28.0 L54.4 28.9 L55.3 30.2 L55.7 31.7 L57.0 32.5 L57.9 33.9 L59.2 34.7 L60.3 35.8 L61.1 37.2 L60.3 38.5 L58.7 39.6 L57.3 40.5 L56.0 41.3 L54.7 42.2 L53.2 42.8 L51.6 43.3 L50.1 43.4 L48.7 44.0 L46.8 43.6 L45.3 43.0 L44.4 41.7 L42.9 41.4 L42.4 40.0 L41.3 38.8 L40.2 37.8 L40.9 36.2 L42.1 35.3 L43.0 34.1 L41.4 34.4 L40.3 33.4 L38.9 32.8 L38.1 31.4 L36.5 31.0 L36.0 29.5 L36.0 28.0 L35.6 26.4 L36.9 24.4 L38.2 22.7 L40.0 21.9 L41.5 21.2 L42.8 20.3 L41.2 20.7 L39.7 21.3 L39.2 19.8 L39.5 18.0 L38.1 16.9 L36.6 18.7 L36.3 20.3 L35.6 18.9 L34.1 18.1 L32.4 18.0 L30.9 18.4 L29.4 18.7 L27.8 18.4 L26.6 17.5 L24.6 17.2 L23.0 17.1 L21.5 16.2 L19.8 15.7 L18.2 15.4 L16.7 15.0 L15.2 14.9 L13.5 15.2 L12.1 15.7 L10.8 16.7 L10.5 18.2 L10.6 19.7 L9.5 20.8 L8.0 21.3 L8.8 22.6 L10.2 23.2 L10.4 24.9 L9.8 26.4 L10.4 27.9 L10.6 29.4 L10.1 31.1 L11.6 30.6 L12.8 29.5 L14.6 28.9 L15.1 27.1 L16.5 26.4 L17.8 27.3 L19.3 28.2 L20.3 29.6 L21.9 30.5 L26.6 33.0 L28.4 33.9 L29.6 35.1 L29.9 36.6 L29.9 38.3 L31.3 38.9 L31.8 40.6 L32.3 39.1 L33.5 38.2 L35.3 37.9 L36.5 38.9 L37.5 40.1 L38.7 41.1 L39.6 42.3 L40.9 43.2 L42.2 44.0 L43.8 45.1 L44.2 46.6 L45.1 48.0 L45.9 49.4 L45.6 47.9 L44.8 46.5 L46.4 46.0 L48.2 46.6 L51.1 46.9 L52.6 46.7 L53.6 48.0 L54.0 46.3 L54.9 44.8 L56.7 44.2 L57.9 43.3 L59.4 42.5 L60.4 41.3 L61.7 40.2 L62.5 38.8 L63.4 37.4 L64.3 36.1 L65.2 34.7 L65.1 32.8 L63.6 31.9 L62.2 30.9 L61.7 29.4 L60.1 29.6 L59.0 28.5 L60.2 26.5 L62.6 24.3 L63.8 22.5 L65.4 21.8 L67.5 21.9 L69.2 22.1 L71.0 21.6 L69.9 20.5 L68.2 20.6 L68.1 19.0 L67.7 17.5 L69.2 17.7 L70.8 18.1 L72.2 18.6 L73.5 19.7 L75.6 21.8 L77.7 23.3 L78.6 25.2 L78.9 27.8 L78.9 30.0 L78.6 31.6 L78.3 33.6 L78.3 35.1 L78.5 36.5 L78.4 38.5 L78.9 39.5 Z","cx":49.0,"cy":27.4,"vbw":136.0,"vbh":57.4},"roosevelt":{"path":"M47.3 56.6 L45.5 56.5 L46.9 55.8 L46.7 54.2 L45.5 53.1 L44.4 51.9 L43.5 50.7 L42.1 50.1 L41.4 48.7 L40.7 47.4 L40.6 45.9 L39.5 44.9 L37.9 44.7 L36.4 44.6 L37.9 44.0 L38.5 42.6 L37.0 42.5 L36.6 41.1 L35.7 39.9 L34.5 39.0 L33.0 38.5 L32.0 37.3 L31.2 36.0 L29.5 35.6 L30.3 34.3 L28.8 34.2 L29.2 32.6 L30.0 31.3 L30.0 29.8 L30.0 28.3 L30.1 26.7 L29.2 25.6 L27.7 26.3 L26.8 27.7 L26.3 26.2 L26.8 24.8 L24.9 24.3 L23.4 24.2 L21.9 23.6 L21.2 22.0 L20.2 20.5 L19.0 19.6 L17.1 19.3 L16.1 18.0 L14.9 16.8 L12.4 15.5 L11.0 14.8 L9.4 13.8 L8.3 12.1 L10.4 8.6 L11.4 9.9 L13.0 10.3 L14.7 10.7 L15.7 11.8 L17.2 12.2 L18.7 11.0 L18.4 12.5 L20.3 12.6 L21.8 12.9 L23.4 12.9 L23.8 14.4 L25.2 13.7 L26.6 14.4 L26.2 15.9 L27.6 15.7 L28.1 14.2 L28.5 12.7 L29.8 13.4 L29.8 15.0 L29.9 16.5 L31.4 16.9 L31.6 18.5 L33.0 19.3 L34.5 18.9 L35.9 19.5 L35.1 20.9 L36.5 21.5 L37.6 22.6 L39.2 23.0 L39.2 24.6 L39.8 26.6 L41.6 27.9 L42.8 30.5 L43.9 31.8 L45.4 31.3 L45.0 32.8 L44.5 34.2 L46.7 33.2 L48.1 32.4 L49.7 31.8 L49.8 33.4 L51.4 32.8 L52.2 34.2 L53.7 34.3 L53.4 35.8 L54.8 35.1 L54.9 36.7 L53.4 37.3 L52.4 38.7 L52.4 40.2 L53.9 40.1 L54.8 38.9 L55.5 40.2 L54.5 41.3 L54.3 42.9 L55.1 44.2 L56.6 44.7 L58.1 44.6 L58.8 43.3 L59.3 41.9 L60.8 42.3 L62.1 41.5 L63.4 42.4 L64.9 42.5 L66.4 42.6 L67.8 42.8 L67.0 41.5 L68.2 42.4 L68.9 43.8 L70.2 44.6 L71.2 45.6 L72.1 46.9 L72.4 48.3 L73.4 49.4 L74.6 50.3 L75.5 49.2 L76.6 47.9 L75.6 46.8 L74.4 45.8 L73.4 44.7 L72.8 43.3 L72.3 41.5 L71.8 39.8 L73.0 38.8 L74.0 40.0 L75.2 41.3 L76.1 42.5 L76.8 43.9 L76.9 45.4 L77.6 46.7 L77.5 48.2 L78.0 49.8 L79.1 50.9 L80.6 52.1 L82.1 52.1 L81.7 50.6 L83.0 49.7 L84.2 50.7 L85.5 51.4 L87.0 51.9 L88.6 51.4 L87.5 52.6 L89.0 52.8 L89.9 51.6 L89.8 53.6 L91.0 54.5 L92.4 53.5 L92.8 51.9 L92.9 53.6 L94.5 53.9 L94.7 55.4 L95.9 56.3 L97.4 56.9 L98.9 57.1 L100.3 57.8 L101.4 58.8 L102.6 57.8 L102.8 59.2 L104.2 59.6 L105.7 60.1 L106.3 58.6 L107.7 59.0 L109.2 58.7 L110.9 58.3 L112.3 58.9 L113.9 59.1 L115.1 60.1 L116.0 61.3 L117.3 62.1 L118.5 63.7 L119.2 66.0 L120.9 64.8 L123.2 65.4 L124.7 65.8 L126.9 67.2 L124.1 66.8 L121.3 67.0 L120.7 69.0 L120.4 70.5 L118.3 72.0 L114.9 72.0 L114.2 70.7 L112.4 72.6 L111.3 74.5 L110.4 72.6 L110.7 70.8 L111.4 69.3 L112.2 67.8 L112.6 66.3 L111.1 66.6 L109.8 67.4 L108.3 67.0 L106.8 66.9 L105.4 66.5 L104.0 67.2 L103.2 68.5 L102.1 67.4 L101.2 68.6 L101.6 70.1 L100.2 70.7 L100.0 69.2 L100.5 67.7 L99.8 69.0 L98.3 69.2 L97.0 68.4 L97.1 69.9 L95.6 69.4 L94.4 68.6 L93.8 67.2 L93.0 65.9 L92.3 67.2 L90.8 67.3 L90.3 65.9 L88.9 66.4 L87.8 65.4 L86.5 64.6 L85.3 63.6 L83.9 63.9 L83.1 65.3 L82.5 63.9 L81.4 62.8 L80.1 62.2 L80.6 60.8 L79.2 61.5 L77.9 60.7 L77.7 59.2 L77.2 57.8 L77.5 56.4 L79.1 56.5 L80.7 56.6 L81.3 55.2 L80.1 54.3 L78.7 53.5 L77.3 52.9 L76.3 53.9 L76.1 55.4 L76.0 57.0 L75.6 58.4 L74.6 57.2 L73.5 58.2 L73.8 59.7 L72.5 59.0 L71.0 58.8 L70.2 60.1 L69.2 59.0 L67.8 59.5 L66.4 58.9 L64.9 59.4 L63.2 59.3 L61.8 58.8 L60.3 58.8 L58.8 59.2 L58.6 57.7 L58.2 56.2 L56.9 56.9 L56.6 58.4 L55.2 57.9 L53.8 57.2 L53.6 55.7 L52.0 55.0 L50.4 55.1 L49.4 56.1 L47.8 56.5 L47.3 56.6 Z","cx":63.1,"cy":46.1,"vbw":136.0,"vbh":82.5},"canyon":{"path":"M50.4 86.5 L48.8 86.8 L47.3 86.8 L45.9 86.3 L44.4 85.9 L43.5 87.1 L44.3 88.5 L42.5 88.5 L41.0 88.2 L38.5 86.7 L36.8 86.0 L35.2 85.6 L33.9 86.5 L34.6 88.2 L35.1 89.6 L35.0 91.2 L35.2 92.9 L35.9 94.2 L36.9 95.4 L36.9 97.0 L36.9 98.5 L36.2 97.2 L36.0 95.6 L34.9 94.3 L33.7 93.2 L32.8 91.8 L31.6 90.9 L33.0 90.1 L32.8 88.3 L31.5 86.7 L30.8 85.0 L29.7 83.8 L27.9 83.4 L26.7 84.2 L25.3 83.5 L23.8 82.9 L22.1 82.3 L20.6 81.9 L19.0 82.3 L17.5 82.2 L16.0 81.7 L14.5 81.8 L13.0 81.3 L11.4 81.4 L10.7 82.7 L8.8 83.2 L10.1 82.1 L10.1 80.4 L11.6 79.6 L12.3 78.2 L11.9 76.7 L10.6 76.1 L12.0 75.3 L12.6 73.9 L12.6 72.3 L14.0 71.5 L15.4 70.5 L16.6 69.2 L16.9 67.8 L15.9 66.5 L14.3 65.6 L13.0 64.9 L12.0 63.6 L11.1 62.1 L11.4 60.6 L12.9 61.0 L13.9 62.2 L15.4 63.1 L16.7 63.9 L18.2 64.9 L19.5 65.8 L20.0 67.3 L21.2 68.6 L22.8 68.2 L23.7 67.0 L24.2 65.4 L24.4 63.6 L24.8 61.9 L25.4 60.6 L26.8 59.7 L29.0 59.2 L30.7 59.1 L32.4 58.7 L31.2 57.4 L31.1 55.8 L31.2 54.2 L32.8 53.6 L34.0 52.6 L33.4 51.2 L33.0 49.6 L33.9 51.1 L35.4 51.1 L37.0 51.1 L38.4 50.5 L38.8 51.9 L40.7 51.9 L42.1 51.3 L43.6 51.7 L45.4 51.6 L46.9 52.0 L48.1 52.9 L48.6 54.5 L48.2 56.0 L49.7 57.3 L51.4 56.7 L52.3 55.4 L53.4 54.2 L55.3 52.5 L58.8 51.3 L59.7 49.9 L59.9 47.0 L59.9 45.3 L61.4 42.9 L62.9 41.7 L64.9 41.0 L65.9 39.6 L66.8 38.3 L67.2 35.9 L69.2 33.8 L70.0 32.5 L70.8 31.0 L71.1 28.9 L72.1 27.5 L73.1 25.8 L75.9 25.1 L78.1 24.7 L78.8 23.2 L80.6 22.8 L82.1 23.0 L83.6 23.7 L85.1 24.3 L86.7 24.8 L89.2 26.5 L90.9 28.9 L91.8 30.1 L93.8 29.8 L95.2 28.1 L96.6 25.9 L97.9 24.3 L99.4 24.4 L100.7 26.7 L101.5 28.2 L102.3 30.3 L103.9 31.6 L106.3 30.9 L107.3 29.4 L108.6 27.8 L109.9 26.9 L111.5 26.7 L113.0 27.3 L114.8 27.2 L116.0 25.8 L115.6 23.9 L114.1 23.5 L112.5 23.2 L111.3 22.2 L110.6 20.8 L110.6 19.2 L111.2 17.7 L112.4 16.5 L113.6 15.6 L115.0 15.0 L116.8 14.6 L118.8 14.8 L120.6 14.2 L121.8 12.6 L122.4 11.2 L123.5 10.1 L124.7 9.1 L126.2 8.7 L127.7 8.0 L126.8 9.3 L125.4 10.2 L123.9 10.5 L122.7 12.2 L121.9 14.1 L120.4 15.2 L119.1 16.1 L117.2 15.7 L115.4 15.6 L114.1 16.4 L112.9 17.3 L111.9 18.5 L111.4 19.9 L111.9 21.4 L114.4 22.8 L116.1 23.5 L117.0 24.8 L117.1 26.3 L115.6 27.3 L114.8 28.8 L112.6 28.5 L111.1 27.9 L109.6 28.4 L107.8 30.9 L106.1 32.5 L104.4 33.1 L102.1 32.2 L100.8 31.1 L100.9 29.4 L99.7 26.5 L97.4 27.4 L96.3 29.0 L93.6 31.4 L91.1 31.7 L90.2 30.4 L88.6 28.2 L87.5 26.7 L85.4 25.5 L83.9 25.3 L82.3 23.7 L80.7 23.7 L79.3 25.8 L77.7 26.4 L76.0 26.2 L73.9 27.8 L72.9 29.4 L72.3 31.2 L71.0 34.1 L69.8 35.0 L69.0 36.4 L69.1 38.2 L67.6 40.1 L66.9 41.6 L65.8 42.7 L63.7 43.6 L61.9 44.3 L61.4 46.4 L61.7 47.9 L61.6 49.5 L63.4 49.4 L61.8 50.2 L60.8 52.1 L59.5 53.0 L59.9 54.6 L58.5 54.0 L55.8 54.8 L54.5 56.4 L53.7 58.1 L53.3 60.4 L51.8 61.4 L50.1 61.8 L48.7 62.5 L46.6 61.8 L45.5 60.8 L46.6 59.4 L45.7 57.9 L45.1 56.5 L45.8 55.1 L44.4 53.9 L42.1 54.1 L40.4 54.1 L38.9 54.1 L37.6 53.6 L36.1 53.1 L35.4 54.6 L34.9 57.1 L34.5 58.8 L33.3 60.5 L31.4 61.4 L29.9 61.1 L28.0 61.4 L26.6 62.5 L25.8 64.6 L25.7 66.2 L25.7 68.0 L25.5 69.6 L24.6 71.2 L23.8 73.1 L24.6 74.5 L26.0 74.7 L26.7 76.4 L27.2 77.8 L28.4 78.8 L29.9 79.4 L31.4 79.8 L32.7 80.6 L34.1 81.5 L35.4 82.5 L37.0 82.6 L38.5 83.2 L39.7 84.2 L40.9 85.2 L42.3 86.2 L43.8 85.7 L45.4 85.6 L47.1 86.4 L48.6 86.5 L50.1 86.4 L50.4 86.5 Z","cx":44.8,"cy":60.5,"vbw":136.0,"vbh":107.4},"pleasant":{"path":"M23.3 85.6 L24.8 85.9 L26.1 86.7 L27.6 86.5 L27.6 85.0 L27.4 83.4 L26.9 81.9 L26.0 80.7 L24.5 80.4 L22.9 79.8 L21.4 79.2 L20.1 78.4 L19.4 77.0 L18.0 76.0 L16.9 74.6 L15.4 73.8 L14.0 73.0 L13.2 71.7 L14.6 72.8 L16.1 73.3 L16.2 71.7 L16.9 70.4 L17.9 69.2 L19.2 70.0 L20.7 69.6 L22.2 69.8 L20.9 69.0 L19.5 68.4 L20.9 67.8 L19.4 67.7 L18.1 68.5 L18.9 67.0 L19.2 65.5 L18.2 64.2 L17.1 63.2 L16.2 61.9 L14.9 60.9 L14.8 58.9 L13.7 57.8 L14.8 56.6 L13.8 55.3 L12.3 55.6 L11.6 56.9 L10.5 55.7 L9.3 54.8 L8.6 56.1 L9.0 54.7 L10.5 55.2 L10.5 53.6 L10.4 52.0 L11.0 53.4 L12.3 54.5 L13.5 53.5 L13.7 52.0 L13.0 50.3 L12.6 48.8 L11.9 47.4 L11.2 46.0 L11.9 44.6 L11.8 43.1 L11.1 41.7 L10.8 40.0 L10.1 38.3 L9.2 36.7 L9.0 35.2 L10.3 36.1 L11.7 37.0 L12.3 38.5 L13.3 39.9 L13.5 41.4 L14.7 42.3 L13.8 43.7 L13.5 45.2 L15.1 45.1 L15.9 46.6 L16.5 48.0 L16.3 49.5 L17.2 50.9 L18.7 50.7 L17.4 51.4 L17.8 52.9 L17.0 54.3 L17.5 55.9 L18.8 55.0 L18.9 56.5 L19.5 58.5 L20.5 60.0 L22.1 60.2 L22.7 62.2 L24.3 61.4 L25.7 62.7 L28.1 63.4 L29.7 65.1 L31.9 65.8 L32.0 62.2 L30.9 61.2 L30.8 59.1 L31.8 58.0 L32.2 59.4 L34.2 59.6 L36.1 59.2 L35.7 57.7 L36.7 59.0 L38.4 60.0 L39.7 58.8 L38.8 57.4 L37.5 56.5 L36.2 55.8 L35.4 54.5 L35.7 53.0 L34.4 52.3 L34.8 50.9 L34.8 49.4 L33.4 48.8 L34.8 48.9 L35.6 50.3 L35.9 51.8 L36.8 53.0 L37.2 54.5 L38.7 55.5 L40.2 55.7 L41.6 56.2 L42.9 57.0 L44.2 56.3 L42.8 55.5 L41.9 54.3 L41.2 53.0 L40.8 47.8 L43.3 52.0 L44.3 47.3 L40.4 44.4 L41.2 40.6 L40.1 38.7 L38.7 37.5 L40.7 37.6 L41.9 39.3 L43.9 38.8 L43.9 43.5 L45.2 45.0 L45.6 46.8 L48.4 50.9 L50.3 53.4 L51.9 55.0 L52.7 56.7 L53.7 59.0 L53.5 57.4 L53.2 55.9 L56.1 56.8 L56.5 55.0 L58.7 54.1 L56.9 50.8 L55.2 47.0 L53.6 45.4 L53.1 43.9 L51.5 43.2 L51.3 41.7 L52.3 39.4 L50.3 37.6 L50.1 34.5 L48.1 32.9 L48.4 30.8 L48.3 28.2 L47.5 26.9 L46.5 25.7 L46.1 24.2 L45.6 22.7 L45.2 21.3 L43.5 20.7 L43.7 19.2 L45.4 19.2 L47.2 20.3 L48.5 21.2 L49.2 22.8 L49.4 21.2 L49.4 19.7 L50.0 21.1 L51.4 21.6 L51.6 23.2 L52.6 24.4 L51.5 25.7 L51.7 27.4 L51.6 30.4 L51.7 32.9 L51.1 35.0 L51.7 37.6 L53.6 36.7 L52.5 38.0 L53.7 39.0 L54.5 42.0 L57.3 46.4 L58.1 49.2 L60.4 48.4 L59.9 50.4 L60.5 52.0 L61.2 54.7 L60.1 55.8 L63.0 55.5 L62.0 58.1 L63.5 58.2 L62.1 60.7 L62.8 62.8 L65.2 63.2 L67.6 64.3 L69.1 64.1 L70.5 62.4 L70.8 64.1 L72.4 64.2 L75.4 63.2 L76.5 62.2 L76.3 60.5 L75.2 57.4 L75.7 55.4 L77.0 53.8 L78.3 52.1 L79.7 51.3 L79.2 49.7 L81.9 52.3 L81.2 53.6 L82.9 53.0 L83.0 46.2 L83.2 44.5 L84.2 42.1 L84.9 40.0 L85.3 37.4 L85.2 35.5 L84.4 33.6 L83.3 32.4 L81.8 31.2 L79.5 31.1 L77.6 30.0 L77.5 28.4 L76.0 27.8 L74.6 27.2 L72.9 26.9 L71.7 26.1 L74.0 26.4 L75.5 27.3 L77.0 27.1 L79.3 25.9 L80.9 24.3 L81.1 22.5 L78.4 21.3 L77.2 19.8 L77.0 18.1 L77.4 15.7 L77.7 13.3 L79.5 12.3 L80.3 10.6 L80.1 8.5 L81.9 9.2 L80.7 8.2 L82.9 8.9 L81.7 10.1 L81.5 11.9 L83.8 12.9 L85.7 13.2 L83.1 13.2 L84.9 14.2 L86.9 15.1 L89.5 13.6 L90.7 12.1 L88.0 15.8 L84.8 15.6 L83.3 15.3 L81.6 15.9 L80.7 18.5 L81.7 19.8 L83.2 20.3 L82.9 21.9 L82.7 24.5 L80.0 27.5 L79.7 29.7 L82.5 29.9 L85.8 32.5 L88.3 32.9 L87.0 34.2 L85.9 41.4 L85.5 43.9 L85.9 45.8 L86.6 47.3 L89.4 47.4 L87.9 47.9 L89.3 48.3 L91.6 47.5 L90.3 48.4 L90.0 50.4 L91.6 51.4 L88.7 51.3 L88.7 53.0 L87.1 53.1 L84.5 56.1 L81.3 57.1 L79.2 56.9 L80.1 58.5 L79.6 63.4 L83.1 65.2 L80.0 64.8 L78.4 66.8 L77.9 69.4 L75.1 68.0 L73.8 69.9 L71.3 69.2 L69.9 69.8 L70.8 71.1 L72.3 71.9 L70.8 72.1 L69.4 71.5 L68.5 70.2 L67.1 69.6 L65.5 69.6 L64.2 70.4 L63.0 71.3 L62.5 72.8 L62.8 74.4 L62.2 76.0 L60.8 75.3 L59.6 74.3 L59.1 75.8 L60.4 76.4 L61.8 77.0 L61.3 78.4 L62.7 79.0 L64.3 79.3 L65.6 78.5 L64.6 79.7 L63.3 80.3 L64.0 81.8 L62.5 81.2 L60.9 81.0 L59.8 79.9 L58.7 78.6 L57.7 77.5 L56.2 77.9 L56.1 79.4 L54.7 79.7 L53.2 80.5 L51.8 81.0 L50.4 81.3 L49.7 83.0 L49.6 84.5 L50.7 83.3 L52.0 82.7 L52.9 81.4 L54.4 81.7 L55.8 82.4 L57.3 81.7 L58.8 82.3 L58.0 83.7 L58.0 85.3 L56.4 85.2 L56.0 83.8 L54.6 83.0 L53.2 83.2 L53.6 84.7 L53.4 86.2 L54.4 87.4 L55.9 87.6 L57.5 88.3 L56.7 89.8 L55.4 90.7 L53.8 91.1 L54.6 92.4 L56.2 92.7 L57.2 93.8 L55.8 94.7 L57.2 95.4 L58.7 95.0 L58.8 93.5 L58.1 92.1 L59.6 92.5 L60.7 93.6 L61.3 95.0 L61.9 93.6 L63.5 93.4 L65.0 94.0 L66.6 94.1 L68.0 94.7 L66.6 95.5 L65.1 96.1 L64.6 97.5 L63.8 98.8 L64.7 100.1 L65.2 101.6 L63.8 102.3 L63.7 103.7 L62.5 104.7 L62.0 106.1 L62.6 107.5 L61.4 108.4 L59.8 108.9 L61.2 109.6 L62.7 108.9 L63.3 107.5 L64.0 106.0 L65.3 105.0 L65.9 106.5 L67.1 107.4 L68.4 108.2 L69.2 109.5 L70.6 110.1 L69.1 109.9 L68.2 108.7 L68.0 110.2 L68.9 111.6 L67.4 111.7 L67.4 113.2 L66.1 112.4 L65.2 111.1 L64.6 112.7 L63.9 114.0 L62.3 113.7 L61.9 115.2 L62.0 116.7 L60.2 117.2 L62.2 117.3 L63.6 116.2 L64.9 115.4 L66.1 114.4 L67.4 115.4 L67.2 116.9 L67.3 118.4 L67.7 119.9 L66.2 119.3 L65.1 120.3 L63.8 121.1 L64.4 122.7 L65.8 122.1 L67.2 122.6 L67.8 124.2 L66.7 125.2 L65.3 125.6 L63.7 126.5 L62.2 126.9 L60.7 127.6 L58.6 127.8 L56.6 127.8 L54.7 127.9 L52.0 128.0 L49.7 128.0 L49.5 126.5 L48.0 126.6 L47.4 125.1 L45.9 125.3 L45.1 124.0 L43.4 124.3 L41.9 124.1 L40.4 123.5 L39.2 122.6 L38.4 121.2 L37.5 119.8 L36.0 119.3 L34.4 120.0 L32.2 120.3 L30.8 119.6 L31.1 118.1 L29.6 117.8 L28.0 118.1 L26.4 118.1 L25.4 117.0 L24.0 116.2 L22.8 115.3 L21.3 114.9 L22.8 114.6 L24.4 114.8 L25.7 115.4 L27.2 116.0 L26.7 114.5 L26.0 113.0 L24.5 112.7 L25.6 111.6 L27.2 111.9 L28.4 112.7 L29.7 111.8 L31.1 111.2 L31.5 109.6 L30.0 110.1 L28.3 110.2 L26.9 109.7 L25.3 109.3 L24.3 110.4 L24.6 108.9 L25.9 107.8 L27.5 108.3 L26.8 106.8 L25.6 105.8 L25.8 104.2 L27.0 105.2 L28.6 106.2 L30.2 106.0 L29.9 104.5 L28.6 103.3 L28.7 101.7 L30.0 102.7 L31.0 104.1 L31.9 105.2 L33.4 105.7 L34.8 106.5 L36.5 106.2 L35.6 104.9 L34.6 103.6 L33.5 102.3 L35.1 102.4 L35.9 103.6 L37.2 104.6 L38.6 104.5 L37.7 103.2 L36.5 102.2 L35.2 101.5 L33.7 100.9 L32.3 101.7 L31.5 100.4 L30.2 99.4 L28.9 98.5 L30.4 97.8 L31.9 97.4 L30.1 97.2 L29.2 96.0 L30.3 94.7 L30.2 93.2 L29.6 91.7 L29.5 90.2 L28.6 88.9 L27.3 88.0 L25.7 88.1 L24.3 88.8 L22.7 89.0 L21.1 89.1 L20.6 90.5 L20.5 89.0 L22.0 88.6 L23.4 88.2 L24.7 87.4 L23.7 86.3 L23.3 85.6 Z","cx":47.5,"cy":81.2,"vbw":99.8,"vbh":136.0},"bartlett":{"path":"M53.2 89.7 L53.0 91.2 L53.6 92.6 L53.3 94.2 L52.1 95.8 L51.4 97.1 L51.0 98.6 L49.5 99.2 L48.0 98.8 L46.5 98.8 L46.2 97.2 L45.3 95.9 L44.2 97.0 L42.9 96.3 L41.9 97.4 L41.6 99.0 L42.1 100.4 L43.6 100.4 L43.7 102.0 L44.1 103.4 L44.7 105.0 L45.3 106.4 L46.0 107.7 L46.1 109.3 L46.3 110.9 L47.1 112.3 L46.0 113.4 L47.7 113.8 L48.8 115.0 L47.6 116.0 L47.8 117.6 L47.9 119.0 L48.7 120.4 L49.7 121.5 L48.2 120.9 L47.0 119.7 L45.8 120.6 L46.6 121.9 L45.5 123.1 L46.0 124.5 L44.4 124.7 L42.9 124.9 L42.1 126.1 L40.9 125.2 L39.5 125.9 L38.1 126.5 L36.9 127.8 L35.9 126.7 L37.1 125.5 L37.0 124.0 L37.0 122.3 L36.7 120.8 L36.6 119.2 L37.0 117.8 L38.1 116.6 L37.6 115.2 L36.8 113.9 L36.7 112.3 L35.8 111.0 L35.0 109.6 L34.7 108.0 L33.6 106.9 L32.6 105.8 L31.1 106.3 L31.6 104.9 L32.0 103.4 L33.3 102.8 L32.2 101.7 L33.6 101.0 L34.8 102.0 L34.3 100.6 L34.2 99.0 L35.4 100.0 L36.6 99.0 L37.4 97.7 L36.4 96.5 L36.0 95.1 L37.4 95.6 L37.2 94.1 L38.0 92.8 L37.1 91.6 L35.6 91.1 L36.5 89.7 L38.0 89.6 L39.5 89.9 L40.9 90.3 L42.4 90.8 L43.9 90.8 L45.2 91.5 L45.8 90.1 L46.7 88.8 L46.7 87.3 L47.5 85.9 L46.5 84.7 L47.9 84.1 L48.9 82.8 L48.8 81.3 L49.9 80.2 L51.4 79.9 L52.0 78.6 L53.4 78.2 L55.0 78.2 L56.4 77.5 L57.6 76.5 L59.0 76.0 L58.7 74.4 L57.5 73.5 L56.1 72.8 L54.7 72.2 L53.2 71.6 L51.9 71.0 L51.3 69.4 L50.2 68.4 L51.4 67.3 L51.9 65.8 L50.7 64.9 L52.2 64.6 L51.8 63.1 L52.7 61.8 L53.5 60.3 L53.5 58.5 L51.9 58.7 L51.5 57.2 L50.1 56.3 L48.7 55.7 L47.3 55.2 L45.8 54.6 L44.5 53.9 L42.6 52.9 L40.6 52.1 L39.3 50.8 L38.0 50.1 L37.1 48.8 L35.6 48.1 L34.6 46.5 L33.0 45.2 L31.4 44.7 L30.7 43.3 L29.1 43.2 L27.7 42.7 L26.2 42.9 L25.6 41.5 L24.9 39.7 L25.1 38.1 L25.7 36.7 L26.1 35.2 L25.6 33.8 L24.1 33.4 L22.6 32.7 L21.2 31.9 L20.2 33.2 L19.2 34.5 L17.9 35.4 L16.4 34.7 L15.0 33.1 L13.9 31.4 L12.5 29.8 L11.4 28.5 L10.3 27.3 L9.4 25.9 L8.8 24.3 L8.3 22.7 L8.6 21.1 L9.4 19.9 L10.6 18.8 L11.9 17.5 L13.1 16.6 L14.2 15.5 L15.2 14.2 L16.7 14.1 L18.5 13.9 L19.9 13.3 L19.5 11.7 L18.6 10.5 L17.4 9.5 L15.9 9.2 L14.4 9.2 L12.0 8.8 L10.2 9.3 L8.7 10.2 L10.1 8.9 L11.4 8.1 L13.0 8.2 L14.5 8.1 L16.0 8.1 L17.5 8.3 L19.1 8.9 L20.0 10.1 L21.5 11.7 L21.4 13.4 L20.2 14.6 L20.3 16.2 L18.7 16.3 L16.6 15.9 L15.2 16.3 L14.1 17.4 L13.1 18.6 L12.0 20.0 L10.6 22.3 L10.4 24.0 L11.5 25.1 L12.8 26.1 L13.8 27.5 L15.8 30.1 L17.0 31.8 L18.5 31.7 L18.5 30.1 L20.0 29.9 L21.5 29.4 L22.6 30.5 L24.0 31.2 L25.4 32.1 L26.9 31.5 L28.4 30.8 L27.5 31.9 L26.2 32.8 L27.4 33.7 L27.9 35.3 L28.1 36.9 L28.3 38.8 L29.3 40.5 L30.8 40.5 L31.9 39.0 L31.8 40.5 L32.4 41.9 L33.9 42.0 L35.4 42.5 L36.2 41.1 L37.7 40.9 L38.4 39.6 L40.1 39.8 L41.9 38.8 L41.0 40.5 L39.2 41.0 L37.8 42.0 L39.4 41.6 L38.2 42.5 L37.1 43.5 L37.9 45.0 L38.9 46.2 L39.9 47.3 L41.3 47.9 L42.4 49.0 L43.9 49.7 L45.3 50.2 L46.9 50.2 L48.2 49.3 L49.7 48.4 L51.2 48.5 L52.3 47.1 L52.1 48.8 L52.8 50.3 L54.3 50.6 L55.8 50.7 L56.0 52.2 L56.1 53.7 L55.5 55.3 L55.9 56.9 L56.0 58.4 L56.5 60.3 L57.4 61.7 L57.9 63.3 L57.7 65.5 L56.4 64.4 L55.9 65.9 L55.9 67.4 L57.0 66.4 L58.4 65.9 L57.6 67.2 L59.2 66.5 L59.1 68.1 L58.4 69.6 L60.0 69.8 L61.5 68.9 L62.4 67.4 L63.4 66.2 L63.6 67.7 L62.8 69.1 L62.1 70.5 L63.7 70.7 L65.1 69.9 L64.9 71.4 L65.5 72.8 L63.7 73.2 L62.4 74.1 L63.6 75.0 L65.2 75.2 L67.0 75.2 L68.6 74.9 L70.1 75.0 L69.1 76.2 L67.6 76.4 L66.1 76.3 L65.2 77.6 L63.7 76.8 L62.4 77.6 L61.1 78.4 L61.0 79.8 L59.6 79.6 L58.0 79.9 L56.9 81.0 L57.1 82.6 L55.8 81.8 L54.9 83.3 L54.2 81.9 L53.0 83.0 L51.2 83.6 L50.7 85.1 L52.3 85.5 L53.8 84.6 L53.8 86.1 L52.8 87.2 L52.5 88.7 L53.2 89.7 Z","cx":42.3,"cy":77.8,"vbw":78.3,"vbh":136.0},"apache":{"path":"M89.1 62.8 L89.1 64.3 L88.4 65.7 L88.5 67.2 L87.0 67.4 L85.6 68.1 L84.2 68.7 L83.2 69.9 L81.7 69.7 L82.2 71.2 L83.0 72.5 L82.6 74.0 L81.5 75.0 L80.0 75.3 L81.2 76.2 L80.2 77.3 L78.8 77.8 L78.1 79.1 L76.6 79.2 L75.0 79.3 L73.5 79.5 L71.9 79.2 L70.4 79.1 L69.8 80.6 L68.8 79.2 L68.9 80.7 L68.2 82.1 L66.7 82.6 L65.3 83.2 L66.0 84.5 L64.5 84.6 L63.0 85.1 L61.6 84.8 L60.1 85.5 L59.1 84.4 L57.9 83.5 L56.6 82.7 L55.0 82.8 L53.6 83.8 L52.2 83.0 L50.8 82.4 L50.3 81.0 L49.0 80.3 L48.1 79.1 L46.6 78.6 L45.2 77.8 L43.6 78.0 L42.1 77.8 L42.3 76.2 L41.6 74.9 L40.3 75.7 L38.8 76.1 L37.3 76.3 L35.8 75.7 L35.0 74.5 L33.7 73.5 L33.3 72.0 L31.9 71.4 L31.5 72.8 L30.0 72.8 L28.5 72.7 L27.2 72.0 L25.7 72.4 L24.2 72.0 L23.7 73.5 L22.5 74.4 L21.0 74.6 L19.5 74.8 L18.3 73.8 L16.8 73.3 L15.5 72.5 L14.1 71.8 L12.7 71.2 L11.2 70.7 L10.0 71.7 L8.6 71.3 L8.7 69.8 L9.7 68.6 L10.9 67.8 L12.4 67.9 L13.9 67.9 L14.8 69.2 L16.3 69.8 L17.3 70.9 L17.8 69.5 L17.5 67.9 L18.7 68.9 L20.0 69.9 L21.4 70.1 L21.2 68.6 L21.8 67.2 L23.2 67.9 L23.3 69.4 L23.8 68.0 L25.0 68.9 L26.5 69.0 L28.1 68.7 L29.5 68.0 L30.0 66.5 L30.7 65.2 L30.9 66.7 L32.4 66.6 L33.9 66.5 L35.1 67.4 L36.3 68.2 L37.5 69.2 L38.1 70.6 L39.6 70.8 L40.9 69.9 L40.7 71.4 L41.9 72.5 L43.3 72.0 L44.7 72.6 L46.1 73.3 L44.6 73.6 L45.0 75.0 L45.9 76.2 L47.5 76.4 L48.9 77.1 L50.3 77.6 L51.7 78.4 L53.1 78.8 L54.5 79.3 L56.1 79.1 L57.5 78.5 L59.1 78.5 L60.5 79.1 L62.0 79.4 L63.4 78.9 L64.5 77.8 L65.9 76.9 L67.4 76.7 L68.9 76.3 L70.4 76.0 L71.8 75.5 L73.2 75.0 L74.6 74.2 L75.9 73.5 L77.3 72.8 L78.3 71.6 L77.0 70.6 L75.9 69.5 L75.7 68.0 L75.0 66.7 L75.4 65.2 L76.7 64.4 L78.0 63.5 L79.5 63.1 L80.8 62.3 L81.9 63.3 L82.8 64.5 L84.3 64.8 L85.9 64.2 L86.6 62.9 L87.6 61.5 L88.3 59.9 L89.3 58.4 L90.4 56.7 L91.0 55.2 L91.6 53.4 L92.5 52.1 L93.7 51.2 L94.9 50.0 L96.2 49.0 L96.5 47.3 L95.9 45.7 L95.8 44.2 L95.9 42.5 L95.6 40.5 L94.9 38.8 L95.4 37.3 L96.4 36.1 L97.3 35.0 L98.6 34.0 L100.3 33.3 L101.7 32.7 L103.1 31.9 L103.8 30.6 L104.8 29.3 L105.8 28.1 L106.9 26.8 L108.1 25.7 L109.2 24.7 L110.3 23.5 L111.0 22.1 L111.7 20.7 L113.0 19.5 L114.0 18.4 L115.1 17.2 L116.7 17.0 L118.2 16.9 L119.7 17.1 L121.0 16.1 L121.7 14.7 L121.9 13.2 L122.2 11.7 L123.2 10.7 L124.6 9.8 L125.9 9.0 L127.2 8.1 L126.2 9.5 L124.9 10.1 L123.7 11.0 L122.8 12.4 L122.5 14.1 L122.0 15.6 L120.9 16.9 L119.7 17.9 L118.0 17.6 L116.2 17.5 L115.0 18.5 L113.9 19.6 L112.7 20.8 L111.8 22.1 L111.1 23.5 L110.0 24.6 L109.0 25.9 L107.8 27.0 L106.6 28.2 L105.8 29.5 L104.5 30.9 L103.3 32.6 L102.0 33.8 L100.6 34.6 L99.1 35.3 L98.3 36.7 L98.3 38.5 L99.4 39.7 L98.4 40.8 L98.2 42.4 L99.1 43.7 L100.3 44.7 L100.5 46.3 L99.7 47.6 L98.8 49.3 L97.2 50.2 L95.9 51.4 L94.8 52.4 L93.9 53.6 L93.0 54.8 L93.5 56.3 L93.5 58.2 L92.1 59.4 L90.7 60.0 L91.3 61.4 L89.8 61.3 L89.1 62.8 Z","cx":63.1,"cy":67.0,"vbw":136.0,"vbh":93.7},"horseshoe":{"path":"M59.7 100.4 L58.0 101.1 L56.4 101.6 L55.0 102.3 L52.9 102.8 L51.6 103.8 L50.8 105.1 L49.8 106.7 L50.2 108.3 L52.5 108.4 L53.9 109.5 L55.9 109.5 L57.7 109.1 L59.4 108.7 L61.3 108.9 L62.4 110.5 L63.5 112.0 L64.2 113.5 L65.3 112.1 L65.2 110.6 L64.9 108.8 L66.2 110.0 L66.5 111.7 L66.4 113.4 L67.6 114.6 L68.9 115.3 L66.7 116.1 L65.7 117.5 L66.1 119.0 L66.6 120.8 L68.5 120.9 L68.8 119.3 L69.4 121.0 L71.1 120.9 L72.4 119.9 L73.9 120.7 L75.3 121.5 L77.0 121.1 L78.0 122.2 L79.8 122.3 L81.3 121.9 L82.3 123.2 L80.8 123.3 L79.4 124.0 L80.6 125.1 L80.9 126.9 L82.3 127.7 L80.6 127.7 L79.2 126.9 L77.6 126.2 L76.5 124.7 L75.1 124.0 L73.5 123.5 L71.9 123.9 L70.4 123.4 L68.6 123.2 L67.2 123.9 L65.6 124.0 L64.1 123.8 L62.7 124.4 L61.6 125.6 L60.8 127.3 L58.8 127.3 L57.4 127.2 L56.2 125.9 L54.6 127.1 L53.2 126.2 L52.0 125.0 L50.3 124.3 L48.9 123.9 L47.1 123.1 L45.1 122.4 L43.7 121.7 L42.0 121.7 L40.3 121.7 L38.9 121.1 L37.3 119.8 L36.6 117.7 L35.8 116.4 L34.1 116.4 L33.0 117.5 L31.4 118.3 L29.9 118.7 L27.6 119.5 L26.0 120.4 L24.4 120.9 L22.8 121.4 L20.9 121.5 L19.3 121.1 L16.9 120.5 L15.1 120.1 L15.0 118.6 L13.3 118.6 L15.1 117.5 L17.4 117.5 L19.4 117.8 L21.1 118.3 L22.0 117.2 L23.3 118.0 L24.8 117.6 L26.2 117.1 L28.0 115.9 L29.2 115.0 L30.3 113.8 L31.5 112.8 L30.7 111.4 L29.3 110.9 L27.7 110.3 L26.0 110.9 L25.8 109.4 L24.8 110.8 L24.3 109.3 L24.8 107.9 L23.3 107.7 L23.2 106.1 L22.4 104.8 L20.9 104.3 L21.2 102.8 L20.2 101.6 L19.7 100.2 L19.2 98.8 L18.9 97.0 L18.5 95.3 L18.2 93.8 L19.1 92.3 L19.6 90.7 L20.0 89.2 L19.8 87.7 L19.3 86.1 L19.2 84.3 L20.2 82.9 L20.6 81.4 L20.0 80.0 L18.6 79.4 L18.5 77.8 L17.8 76.3 L17.2 75.0 L16.6 73.6 L15.9 72.2 L15.3 70.8 L14.9 69.4 L14.8 67.9 L14.0 66.0 L13.0 64.8 L12.7 63.3 L12.0 62.0 L11.2 60.4 L10.8 58.9 L9.8 57.4 L9.0 55.3 L8.3 53.8 L8.0 52.3 L8.6 50.9 L9.4 49.5 L9.8 47.6 L10.1 45.6 L10.5 44.0 L10.9 42.3 L11.8 40.7 L12.3 39.1 L13.8 39.3 L15.2 38.8 L16.8 38.3 L18.4 38.4 L20.1 38.8 L21.9 38.4 L23.4 38.5 L24.3 36.9 L26.5 37.7 L28.0 38.1 L30.3 37.9 L32.0 37.3 L32.9 34.5 L34.4 34.3 L34.4 32.8 L33.2 31.5 L31.7 30.8 L30.4 29.7 L29.3 27.8 L28.6 26.4 L27.9 24.4 L27.3 22.8 L27.3 21.3 L30.3 19.4 L31.6 17.9 L31.7 15.8 L31.8 14.1 L30.8 11.6 L30.4 9.8 L30.7 8.1 L32.1 9.4 L32.7 10.9 L33.6 12.4 L35.3 11.4 L34.5 13.0 L34.6 14.5 L36.4 16.7 L37.2 18.6 L36.3 19.8 L34.4 20.6 L32.7 20.8 L32.0 23.0 L32.1 24.6 L32.8 26.0 L34.1 27.0 L35.6 28.0 L35.7 25.9 L37.1 26.6 L38.9 28.2 L40.6 28.4 L39.6 29.6 L40.7 30.9 L41.3 32.6 L40.5 34.4 L41.8 35.3 L41.2 36.8 L41.0 38.4 L40.4 40.1 L39.0 41.1 L37.4 41.4 L35.8 41.3 L33.6 41.4 L32.0 41.1 L30.5 41.7 L28.9 42.6 L27.3 43.0 L25.8 43.3 L24.3 43.8 L22.4 44.5 L21.1 45.4 L20.0 46.6 L19.1 48.0 L17.7 49.1 L16.6 51.7 L16.5 53.8 L17.9 54.8 L18.2 56.2 L17.8 57.8 L18.6 59.1 L19.6 60.9 L21.3 61.9 L21.6 63.4 L22.9 64.3 L24.9 64.4 L26.6 64.2 L26.8 62.7 L27.0 61.2 L27.6 62.8 L27.9 64.4 L29.5 64.9 L31.2 65.5 L33.7 67.1 L35.2 68.8 L36.5 70.2 L38.3 71.1 L39.8 71.3 L40.6 72.8 L41.6 73.9 L41.5 75.6 L42.1 77.0 L43.6 77.5 L45.1 76.9 L46.6 76.5 L48.3 76.8 L49.6 77.6 L47.7 78.8 L46.0 79.2 L44.5 79.9 L43.2 80.6 L41.9 81.7 L41.7 83.7 L42.9 84.7 L42.6 86.3 L43.0 87.8 L43.6 89.4 L44.4 91.1 L45.0 92.8 L46.6 93.0 L48.1 92.6 L46.9 93.9 L45.3 94.1 L45.1 95.6 L45.0 97.2 L46.6 97.3 L48.9 97.1 L50.4 96.6 L52.1 96.5 L53.9 96.8 L55.5 96.0 L57.0 95.4 L58.6 95.6 L59.4 97.0 L59.7 98.5 L60.1 100.1 L59.7 100.4 Z","cx":35.5,"cy":85.9,"vbw":91.2,"vbh":136.0},"alamo":{"path":"M82.4 56.1 L79.9 57.3 L81.7 58.1 L81.6 59.2 L78.5 60.4 L79.2 62.6 L81.1 63.0 L82.1 64.7 L79.9 65.6 L80.0 64.2 L78.3 63.6 L75.1 66.5 L72.7 66.2 L75.0 70.3 L78.9 72.8 L77.4 73.5 L77.4 76.0 L75.7 76.7 L75.9 74.9 L71.9 72.1 L72.5 73.2 L70.9 73.8 L70.6 76.5 L66.1 80.9 L68.8 82.2 L67.3 83.4 L64.9 82.7 L65.1 84.2 L63.0 85.6 L63.5 87.2 L60.7 86.5 L58.5 88.8 L66.4 90.8 L65.2 92.0 L63.1 90.8 L60.3 91.3 L62.3 94.1 L60.8 94.7 L59.1 93.4 L60.0 96.8 L56.9 92.8 L54.4 93.2 L52.2 96.7 L55.2 99.6 L54.3 100.2 L52.0 98.9 L50.4 99.7 L53.9 101.6 L54.5 103.0 L61.2 105.4 L53.3 104.6 L48.4 103.0 L49.8 105.5 L53.3 106.7 L53.0 109.4 L56.9 109.6 L59.0 111.1 L57.5 112.5 L54.5 111.7 L54.1 113.2 L51.2 110.5 L51.4 116.2 L53.2 118.7 L51.5 118.7 L50.0 117.0 L48.7 112.8 L47.5 113.7 L46.1 109.8 L44.0 109.1 L41.8 111.2 L39.1 110.3 L39.0 113.2 L37.4 112.1 L34.8 112.2 L36.3 110.5 L34.8 108.7 L24.9 113.5 L26.7 118.8 L23.1 114.1 L21.7 116.2 L20.7 115.5 L18.7 116.7 L17.6 118.4 L17.4 124.8 L14.1 128.0 L10.7 128.0 L8.0 124.0 L13.5 122.7 L14.5 116.4 L17.3 112.2 L21.8 109.0 L21.0 107.3 L19.3 107.5 L20.8 106.0 L20.6 103.6 L16.5 97.2 L20.2 99.5 L24.9 107.0 L26.9 106.4 L28.2 101.9 L27.8 96.8 L26.5 95.2 L19.4 91.4 L16.9 91.3 L16.0 88.3 L20.6 90.5 L25.3 89.8 L23.6 87.8 L21.7 88.5 L23.4 86.3 L22.9 85.0 L28.6 87.0 L28.4 84.0 L24.7 80.5 L23.2 77.0 L23.9 76.3 L21.5 74.5 L20.7 72.3 L25.5 75.6 L25.9 70.8 L26.9 73.8 L33.3 78.1 L34.1 77.6 L33.7 74.4 L36.4 74.6 L34.5 69.6 L38.3 70.8 L37.8 65.4 L41.6 66.3 L40.2 62.3 L41.4 61.4 L37.0 58.7 L36.8 57.1 L39.8 56.3 L39.8 53.7 L41.9 54.4 L43.9 53.5 L37.5 47.6 L37.8 43.5 L39.8 44.4 L39.2 42.7 L40.8 44.0 L41.1 43.1 L42.9 46.4 L45.0 47.1 L45.9 45.1 L49.2 49.3 L50.4 49.0 L51.7 45.9 L49.6 41.9 L45.2 38.1 L39.1 29.5 L41.3 26.8 L49.1 34.2 L51.2 34.4 L52.7 36.2 L52.7 32.1 L50.6 28.8 L51.6 28.8 L54.7 33.0 L56.6 33.7 L57.0 31.1 L56.1 30.4 L57.2 28.3 L55.0 23.8 L55.5 22.9 L57.5 24.8 L58.2 20.5 L57.3 19.6 L59.2 20.3 L59.3 27.0 L62.4 23.2 L62.4 21.6 L63.7 22.2 L65.2 20.0 L64.8 18.3 L62.5 17.0 L61.2 13.9 L62.0 13.2 L58.5 8.7 L64.8 13.3 L64.3 10.7 L65.6 8.3 L70.3 8.0 L77.0 10.8 L89.6 12.6 L99.2 16.3 L98.2 18.9 L99.5 20.8 L98.7 24.6 L95.5 29.4 L90.9 30.7 L86.6 35.4 L82.6 36.1 L80.0 40.3 L79.7 48.8 Z","cx":56.6,"cy":61.9,"vbw":107.5,"vbh":136.0}}</script>
+<script>
+(function(){
+  function render(){
+    var P; try{P=JSON.parse(document.getElementById('lake-shapes-data').textContent);}catch(e){return;}
+    document.querySelectorAll('.lk-shape[data-lake-shape]').forEach(function(el){
+      var lk=el.getAttribute('data-lake-shape'); var d=P[lk]; if(!d) return;
+      var card=el.closest('details[data-lake]');
+      var pe=card&&card.querySelector('.lk-pct');
+      var p=pe?parseInt(pe.textContent,10):NaN;
+      var s=isNaN(p)?1:Math.sqrt(Math.max(0,Math.min(100,p))/100);
+      var tr='translate('+d.cx+' '+d.cy+') scale('+s.toFixed(3)+') translate('+(-d.cx)+' '+(-d.cy)+')';
+      el.innerHTML='<svg viewBox="0 0 '+d.vbw+' '+d.vbh+'" preserveAspectRatio="xMidYMid meet">'
+        +'<defs><linearGradient id="wg_'+lk+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cb7ee"/><stop offset="1" stop-color="#1d6cab"/></linearGradient></defs>'
+        +'<path d="'+d.path+'" fill="#7c6634" stroke="#9c854e" stroke-width=".6"/>'
+        +'<path class="lkwater" d="'+d.path+'" transform="'+tr+'" fill="url(#wg_'+lk+')" stroke="#dff1ff" stroke-width=".8"/>'
+        +'</svg>';
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',render); else render();
+})();
+</script>
+
+  <!-- ===== v11: LIVE RADAR — collapsed by default, opens on tap ===== -->
+  <details class="card radar-card" id="radar-card">
+    <summary class="radar-summary">
+      <span class="radar-title"><span class="radar-icon">📡</span>Live Radar</span>
+      <span class="radar-hint">tap to open</span>
+      <span class="radar-caret" aria-hidden="true">›</span>
+    </summary>
+    <p class="radar-sub">Animated rain, every 10&nbsp;min · past hour + 30&nbsp;min forecast. Pinch/zoom to your area.</p>
+    <div id="radar-map" class="radar-map" role="img" aria-label="Phoenix-area weather radar"></div>
+    <div class="radar-controls">
+      <button id="radar-play" class="radar-btn active" type="button" aria-label="Play/pause radar animation">⏸ Pause</button>
+      <span id="radar-time" class="radar-time"><span class="now">Now</span></span>
+    </div>
+  </details>
+
+
+  <!-- ===== v12: MOON CALENDAR — collapsed by default, opens on tap ===== -->
+  <details class="card moon-card" id="moon-card">
+    <summary class="moon-summary">
+      <span class="moon-title"><span class="moon-icon" id="moon-now-icon">🌖</span>Moon Calendar</span>
+      <span class="moon-hint" id="moon-now-hint">tap to open · 30-day phases</span>
+      <span class="moon-caret" aria-hidden="true">›</span>
+    </summary>
+    <p class="moon-sub">Phase + illumination for every day this month. Full Moon and New Moon are highlighted — these are typically the strongest feeding triggers (and the 3 days before either).</p>
+    <div class="moon-events" id="moon-events"></div>
+    <div class="moon-grid-wrap">
+      <div class="moon-dow"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+      <div class="moon-grid" id="moon-grid"></div>
+    </div>
+    <p class="moon-foot">Phases computed astronomically (synodic period 29.53d). Full Moon and New Moon dates are accurate to within a few hours.</p>
+  </details>
+
+  <!-- WATERSHED SYSTEM -->
+  <details class="card radar-card" id="ws-card" style="margin-top:12px">
+    <summary class="radar-summary">
+      <span class="radar-title"><span class="radar-icon">💧</span>Salt, Verde & CAP Watersheds</span>
+      <span class="radar-hint">system storage · tap to open</span>
+      <span class="radar-caret" aria-hidden="true">›</span>
+    </summary>
+    <div class="ws-cbody">
+  <div class="ws-summary">
+    <div class="stat">
+      <div class="k">System storage</div>
+      <div class="v">1.82M <span style="font-size:.78rem;font-weight:500;color:var(--muted)">AF</span></div>
+      <div class="delta up">+41,013 AF vs yesterday</div>
+    </div>
+    <div class="stat">
+      <div class="k">System fill</div><div class="v" style="color:var(--good)">79%</div><div class="delta">vs year ago +22%</div>
+    </div>
+  </div>
+
+  </div>
+  </details>
+
+  <!--apps-toolkit--><style>
+  .apps-toolkit{margin-top:28px}
+  .apps-toolkit-lead{color:var(--muted);font-size:.9rem;margin:0 0 14px;max-width:42rem;line-height:1.5;text-transform:none;letter-spacing:0;font-weight:400}
+  .atk-grid{display:grid;gap:12px}
+  @media(min-width:720px){.atk-grid{grid-template-columns:repeat(3,1fr);gap:16px}}
+  .atk-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 16px 18px;display:flex;flex-direction:column;gap:8px}
+  .atk-head{display:flex;align-items:center;gap:12px}
+  .atk-icon{width:52px;height:52px;border-radius:12px;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+  .atk-name{margin:0;font-size:1.05rem;font-weight:700;color:var(--text)}
+  .atk-desc{margin:0;color:var(--muted);font-size:.88rem;line-height:1.45;flex:1}
+  .atk-cta{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;margin-top:6px;background:#000;color:#fff;border:1px solid rgba(255,255,255,.22);padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:700;transition:transform .12s ease,border-color .12s ease}
+  .atk-cta:hover,.atk-cta:focus{transform:translateY(-1px);border-color:rgba(255,255,255,.5);color:#fff;text-decoration:none}
+  .atk-cta svg{width:18px;height:21px;fill:#fff}
+  .atk-cta .small{font-size:.62rem;opacity:.85;line-height:1;letter-spacing:.3px}
+  .atk-cta .big{font-size:.95rem;font-weight:800;line-height:1.1;margin-top:1px}
+  .atk-soon{margin-top:6px;color:var(--muted);font-size:.82rem;font-weight:600}
+</style>
+<section class="apps-toolkit" id="apps" aria-labelledby="apps-toolkit-title">
+  <h2 id="apps-toolkit-title">Fishing & boat toolkit</h2>
+  <p class="apps-toolkit-lead">Apps for the lake, the livewell, and the batteries that get you there.</p>
+  <div class="atk-grid">
+    <article class="atk-card">
+      <div class="atk-head">
+        <img class="atk-icon" src="icon-b4u-192.png" alt="" width="52" height="52">
+        <h3 class="atk-name">B4UFish</h3>
+      </div>
+      <p class="atk-desc">Phoenix-area lake levels, weather, and bite conditions.</p>
+      <div class="atk-soon">Coming soon to the App Store</div>
+    </article>
+    <article class="atk-card">
+      <div class="atk-head">
+        <img class="atk-icon" src="icon-192.png" alt="" width="52" height="52">
+        <h3 class="atk-name">LimitLock</h3>
+      </div>
+      <p class="atk-desc">Bass tournament culling &mdash; log catches and see which fish to cull.</p>
+      <a class="atk-cta" href="https://apps.apple.com/us/app/limitlock-fish-culling/id6761737681" target="_blank" rel="noopener noreferrer" aria-label="Download LimitLock on the App Store">
+        <svg viewBox="0 0 24 28" aria-hidden="true"><path d="M17.5 14.7c0-2.8 2.3-4.2 2.4-4.3-1.3-1.9-3.4-2.2-4.1-2.2-1.7-.2-3.4 1-4.3 1-.9 0-2.3-1-3.8-.9-1.9 0-3.8 1.1-4.8 2.9-2 3.5-.5 8.7 1.5 11.6 1 1.4 2.2 3 3.7 2.9 1.5-.1 2-.9 3.8-.9 1.8 0 2.3.9 3.8.9 1.6 0 2.6-1.4 3.6-2.9 1.1-1.6 1.6-3.3 1.6-3.4-.1 0-3.1-1.1-3.4-4.7zM14.8 5.8c.8-1 1.3-2.4 1.2-3.8-1.2.1-2.6.8-3.5 1.8-.7.9-1.4 2.3-1.2 3.7 1.3.1 2.7-.7 3.5-1.7z"/></svg>
+        <div>
+          <div class="small">Download on the</div>
+          <div class="big">App Store</div>
+        </div>
+      </a>
+    </article>
+    <article class="atk-card">
+      <div class="atk-head">
+        <img class="atk-icon" src="https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/05/3e/e3/053ee3e5-9158-864c-ccd4-f507d5cd87de/AppIcon-0-0-1x_U007epad-0-1-85-220.png/192x192bb.png" alt="" width="52" height="52">
+        <h3 class="atk-name">Live BMS</h3>
+      </div>
+      <p class="atk-desc">Monitor boat and lithium batteries on iPhone and Apple Watch.</p>
+      <a class="atk-cta" href="https://apps.apple.com/us/app/live-bms-battery-monitor/id6790271833" target="_blank" rel="noopener noreferrer" aria-label="Download Live BMS on the App Store">
+        <svg viewBox="0 0 24 28" aria-hidden="true"><path d="M17.5 14.7c0-2.8 2.3-4.2 2.4-4.3-1.3-1.9-3.4-2.2-4.1-2.2-1.7-.2-3.4 1-4.3 1-.9 0-2.3-1-3.8-.9-1.9 0-3.8 1.1-4.8 2.9-2 3.5-.5 8.7 1.5 11.6 1 1.4 2.2 3 3.7 2.9 1.5-.1 2-.9 3.8-.9 1.8 0 2.3.9 3.8.9 1.6 0 2.6-1.4 3.6-2.9 1.1-1.6 1.6-3.3 1.6-3.4-.1 0-3.1-1.1-3.4-4.7zM14.8 5.8c.8-1 1.3-2.4 1.2-3.8-1.2.1-2.6.8-3.5 1.8-.7.9-1.4 2.3-1.2 3.7 1.3.1 2.7-.7 3.5-1.7z"/></svg>
+        <div>
+          <div class="small">Download on the</div>
+          <div class="big">App Store</div>
+        </div>
+      </a>
+    </article>
+  </div>
+</section><!--/apps-toolkit-->
+
+<!-- BUY AZ FISHING LICENSE -->
+  <a class="license-cta" href="https://license.azgfd.com/" target="_blank" rel="noopener noreferrer" aria-label="Buy Arizona fishing license (opens in new tab)">Buy AZ Fishing License</a>
+
+
+  <!-- Wickenburg Marine partner spot -->
+  <div class="wm-spot">
+    <a href="https://www.wickenburgmarine.com/" target="_blank" rel="noopener noreferrer">
+      <img src="https://static.wixstatic.com/media/0ae12a_b994672489354f9fbe5ac7b2c5b77bcd~mv2.jpg" alt="Wickenburg Marine">
+      <span class="wm-label">
+        <span class="wm-kicker">Local partner</span>
+        <span class="wm-name">Wickenburg Marine</span>
+      </span>
+    </a>
+  </div>
+
+  <!-- FOOTER SOURCES -->
+  <footer>
+    <div style="margin-bottom:8px"><b style="color:var(--text)">Data sources</b></div>
+    <a href="https://streamflow.watershedconnection.com/dwr" target="_blank" rel="noopener noreferrer">SRP / DWR reservoirs</a> ·
+    <a href="https://www.cap-az.com/cap-system/water-operations/lake-pleasant/" target="_blank" rel="noopener noreferrer">CAP Lake Pleasant</a> ·
+    <a href="https://forecast.weather.gov/MapClick.php?lat=33.45&lon=-112.07" target="_blank" rel="noopener noreferrer">NWS Phoenix</a> ·
+    <a href="https://www.timeanddate.com/moon/usa/phoenix" target="_blank" rel="noopener noreferrer">Moon phase</a> ·
+    <a href="https://www.airnow.gov/?city=Phoenix&state=AZ&country=USA" target="_blank" rel="noopener noreferrer">AirNow Phoenix</a> ·
+    <a href="https://www.azgfd.com/fishing-2/where-to-fish/fishing-report-archive/" target="_blank" rel="noopener noreferrer">AZGFD reports</a>
+    <div style="margin-top:10px;color:var(--muted);font-size:.78rem">Auto-refreshed by a scheduled task. Never fabricates values — uses NA when a source doesn't publish.</div>
+    <div style="margin-top:6px;font-size:.78rem"><a href="/privacy">Privacy</a></div>
+  </footer>
+
+</div>
+
+<script id="bs-data" type="application/json">{"generated": "2026-12-07T06:00:27-07:00", "version": 2, "today_date": "2026-12-07", "today_hourly": [{"h": 6, "temp": 44}, {"h": 7, "temp": 43}, {"h": 8, "temp": 45}, {"h": 9, "temp": 50}, {"h": 10, "temp": 56}, {"h": 11, "temp": 61}, {"h": 12, "temp": 64}, {"h": 13, "temp": 66}, {"h": 14, "temp": 67}, {"h": 15, "temp": 68}, {"h": 16, "temp": 66}, {"h": 17, "temp": 65}, {"h": 18, "temp": 62}, {"h": 19, "temp": 57}, {"h": 20, "temp": 55}, {"h": 21, "temp": 54}, {"h": 22, "temp": 53}, {"h": 23, "temp": 52}], "by_day": [{"date": "2026-12-07", "label": "Mon", "is_today": true, "high_f": 68, "low_f": 43, "wind_dir": "ENE", "wind_mph": 2, "cloud_pct_avg": 5, "moon_phase": "Waning Crescent", "moon_illum_pct": 2, "tier": "tough", "verdict": "Tough day"}, {"date": "2026-12-08", "label": "Tue", "is_today": false, "high_f": 68, "low_f": 41, "wind_dir": "N", "wind_mph": 5, "cloud_pct_avg": 13, "moon_phase": "New Moon", "moon_illum_pct": 0, "tier": "tough", "verdict": "Tough day"}, {"date": "2026-12-09", "label": "Wed", "is_today": false, "high_f": 66, "low_f": 42, "wind_dir": "N", "wind_mph": 2, "cloud_pct_avg": 1, "moon_phase": "Waxing Crescent", "moon_illum_pct": 1, "tier": "tough", "verdict": "Tough day"}, {"date": "2026-12-10", "label": "Thu", "is_today": false, "high_f": 70, "low_f": 42, "wind_dir": "NE", "wind_mph": 2, "cloud_pct_avg": 1, "moon_phase": "Waxing Crescent", "moon_illum_pct": 3, "tier": "tough", "verdict": "Tough day"}, {"date": "2026-12-11", "label": "Fri", "is_today": false, "high_f": 69, "low_f": 44, "wind_dir": "SE", "wind_mph": 2, "cloud_pct_avg": 2, "moon_phase": "Waxing Crescent", "moon_illum_pct": 7, "tier": "fair", "verdict": "Workable"}, {"date": "2026-12-12", "label": "Sat", "is_today": false, "high_f": 68, "low_f": 43, "wind_dir": "", "wind_mph": 0, "cloud_pct_avg": 11, "moon_phase": "Waxing Crescent", "moon_illum_pct": 12, "tier": "fair", "verdict": "Workable"}, {"date": "2026-12-13", "label": "Sun", "is_today": false, "high_f": 66, "low_f": 43, "wind_dir": "N", "wind_mph": 2, "cloud_pct_avg": 11, "moon_phase": "Waxing Crescent", "moon_illum_pct": 19, "tier": "skip", "verdict": "Save the gas"}]}</script>
+<script>
+// --- Weather Alerts: auto-scan today + 3-day forecast for wind>15, temp>95, thunderstorms/monsoons ---
+(function(){
+  var bar = document.getElementById('weather-alerts');
+  var list = document.getElementById('wa-list');
+  if(!bar || !list) return;
+
+  var alerts = [];
+  var severe = false;
+
+  function scanText(label, text){
+    if(!text) return;
+    var t = text.toLowerCase();
+    var nums = (text.match(/\b(\d{2,3})\b/g) || []).map(function(n){ return parseInt(n, 10); });
+    var maxTemp = 0;
+    nums.forEach(function(n){ if(n >= 60 && n <= 130 && n > maxTemp) maxTemp = n; });
+    if(maxTemp > 95){
+      alerts.push(label + ': high of ' + maxTemp + '°F — heat advisory range');
+    }
+    var gustMatch = text.match(/gusts?\s*(?:to|of)?\s*(\d{1,3})/i);
+    if(gustMatch){
+      var g = parseInt(gustMatch[1], 10);
+      if(g > 15) alerts.push(label + ': wind gusts to ' + g + ' mph');
+    } else {
+      var windMatch = text.match(/\b([NSEW]{1,3})\s*(\d{1,3})\b/);
+      if(windMatch){
+        var w = parseInt(windMatch[2], 10);
+        if(w > 15) alerts.push(label + ': ' + windMatch[1] + ' wind ' + w + ' mph');
+      }
+    }
+    if(/thunder|monsoon|t-?storm/i.test(t)){
+      alerts.push(label + ': thunderstorm/monsoon risk');
+      severe = true;
+    }
+  }
+
+  var outlookCard = document.querySelectorAll('.grid.cols-2 .card')[6];
+  // fallback: find the outlook card by heading text
+  if(!outlookCard || !/Outlook/i.test((outlookCard.querySelector('h3')||{}).textContent||'')){
+    outlookCard = null;
+    document.querySelectorAll('.grid.cols-2 .card').forEach(function(c){
+      var h = c.querySelector('h3');
+      if(h && /Outlook/i.test(h.textContent)) outlookCard = c;
+    });
+  }
+  if(outlookCard){
+    outlookCard.querySelectorAll('.row').forEach(function(r){
+      var k = r.querySelector('.k'); var v = r.querySelector('.v');
+      if(k && v) scanText(k.textContent.trim(), v.textContent.trim());
+    });
+  }
+
+  var todayCard = null;
+  document.querySelectorAll('.grid.cols-2 .card').forEach(function(c){
+    var h = c.querySelector('h3');
+    if(h && /^\s*Today\b/.test(h.textContent)) todayCard = c;
+  });
+  if(todayCard){
+    var combined = [];
+    todayCard.querySelectorAll('.kv > div').forEach(function(d){
+      var k = d.querySelector('.k'); var v = d.querySelector('.v');
+      if(k && v) combined.push(k.textContent.trim() + ' ' + v.textContent.trim());
+    });
+    scanText('Today', combined.join(' · '));
+  }
+
+  var seen = {};
+  alerts = alerts.filter(function(a){ if(seen[a]) return false; seen[a] = 1; return true; });
+
+  if(alerts.length === 0){ return; }
+
+  bar.classList.add('on');
+  if(!severe) bar.classList.add('warn');
+  alerts.forEach(function(a){
+    var li = document.createElement('li');
+    li.textContent = a;
+    list.appendChild(li);
+  });
+})();
+
+// --- Sort by distance (automatic on load, with fallback) ---
+(function(){
+  var btn = document.getElementById('btn-sort-distance');
+  var status = document.getElementById('sort-status');
+  var list = document.getElementById('snap-list');
+  if(!list) return;
+  function haversine(lat1, lon1, lat2, lon2){
+    var R = 3958.8;
+    var toRad = function(d){ return d * Math.PI / 180; };
+    var dLat = toRad(lat2 - lat1);
+    var dLon = toRad(lon2 - lon1);
+    var a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  }
+  function sortBy(lat, lon){
+    var rows = Array.prototype.slice.call(list.querySelectorAll('[data-lake]'));
+    rows.forEach(function(r){
+      var rlat = parseFloat(r.getAttribute('data-lat'));
+      var rlon = parseFloat(r.getAttribute('data-lon'));
+      var d = haversine(lat, lon, rlat, rlon);
+      r.__dist = d;
+      var label = r.querySelector('[data-dist]');
+      if(label) label.textContent = '· ' + Math.round(d) + ' mi';
+    });
+    rows.sort(function(a,b){ return a.__dist - b.__dist; });
+    rows.forEach(function(r){ list.appendChild(r); });
+  }
+  function runLookup(manual){
+    if(!('geolocation' in navigator)){
+      if(status) status.textContent = 'Geolocation not supported — showing default order.';
+      if(btn) btn.hidden = true;
+      return;
+    }
+    if(status) status.textContent = manual ? 'Updating your location…' : 'Using your location to sort by distance…';
+    navigator.geolocation.getCurrentPosition(function(pos){
+      sortBy(pos.coords.latitude, pos.coords.longitude);
+      if(status) status.textContent = 'Sorted by distance from you.';
+      if(btn){ btn.hidden = false; btn.textContent = 'Re-sort'; }
+    }, function(err){
+      if(status){
+        status.textContent = err.code === 1
+          ? 'Location denied — showing default order.'
+          : 'Could not get location — showing default order.';
+      }
+      if(btn){ btn.hidden = false; btn.textContent = 'Try location again'; }
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  }
+  if(btn) btn.addEventListener('click', function(){ runLookup(true); });
+  // Fire immediately on load; browsers may prompt for permission the first time.
+  runLookup(false);
+})();
+
+// --- Focus mode: subscribe to a lake for the day with hourly chime+banner ---
+(function(){
+  var KEY = 'fishingFocus.v1';
+  var bar = document.getElementById('focus-bar');
+  var fbTitle = document.getElementById('fb-title');
+  var fbSub = document.getElementById('fb-sub');
+  var fbReload = document.getElementById('fb-reload');
+  var fbExit = document.getElementById('fb-exit');
+  if(!bar) return;
+
+  var state = null;
+  var timer = null;
+
+  function load(){
+    try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e){ state = null; }
+    if(state && state.endTs && Date.now() >= state.endTs){ state = null; localStorage.removeItem(KEY); }
+  }
+  function save(){ if(state) localStorage.setItem(KEY, JSON.stringify(state)); else localStorage.removeItem(KEY); }
+
+  function fmtClock(ts){
+    var d = new Date(ts);
+    var h = d.getHours(); var m = d.getMinutes();
+    var ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12; if(h === 0) h = 12;
+    return h + (m ? ':' + (m<10?'0':'') + m : '') + ' ' + ap;
+  }
+
+  function nextPingTs(){
+    var now = new Date();
+    var next = new Date(now);
+    next.setMinutes(0, 0, 0);
+    next.setHours(now.getHours() + 1);
+    if(state && next.getTime() > state.endTs) return null;
+    return next.getTime();
+  }
+
+  function playChime(){
+    try{
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      var ctx = new AC();
+      var now = ctx.currentTime;
+      [880, 1175, 1568].forEach(function(freq, i){
+        var o = ctx.createOscillator();
+        var g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq, now + i * 0.18);
+        g.gain.setValueAtTime(0.0001, now + i * 0.18);
+        g.gain.exponentialRampToValueAtTime(0.22, now + i * 0.18 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.18 + 0.35);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(now + i * 0.18);
+        o.stop(now + i * 0.18 + 0.4);
+      });
+      setTimeout(function(){ try{ ctx.close(); }catch(e){} }, 1500);
+    }catch(e){}
+  }
+
+  function render(){
+    if(!state){ bar.classList.remove('on','ping'); return; }
+    bar.classList.add('on');
+    fbTitle.textContent = state.label;
+    var next = nextPingTs();
+    var until = fmtClock(state.endTs);
+    if(next){
+      fbSub.textContent = 'Ends ' + until + ' · next ping ' + fmtClock(next);
+    } else {
+      fbSub.textContent = 'Ends ' + until;
+    }
+  }
+
+  function firePing(){
+    bar.classList.add('ping');
+    playChime();
+    var now = Date.now();
+    fbSub.textContent = fmtClock(now) + ' update · tap Reload for fresh conditions';
+    setTimeout(function(){ bar.classList.remove('ping'); render(); }, 5000);
+  }
+
+  function scheduleNext(){
+    if(timer){ clearTimeout(timer); timer = null; }
+    if(!state) return;
+    if(Date.now() >= state.endTs){ stop(true); return; }
+    var next = nextPingTs();
+    if(!next){
+      timer = setTimeout(function(){ stop(true); }, Math.max(500, state.endTs - Date.now()));
+      return;
+    }
+    var delay = Math.max(500, next - Date.now());
+    timer = setTimeout(function(){
+      if(!state) return;
+      firePing();
+      if(!state.firstPingDone){ state.firstPingDone = true; save(); }
+      scheduleNext();
+    }, delay);
+  }
+
+  function start(lakeKey, label, endHour24){
+    var now = new Date();
+    var end = new Date(now);
+    end.setHours(endHour24, 0, 0, 0);
+    if(end.getTime() <= now.getTime()){
+      alert('That time has already passed today. Pick a later time.');
+      return;
+    }
+    state = { lake: lakeKey, label: label, startTs: now.getTime(), endTs: end.getTime(), firstPingDone: false };
+    save();
+    render();
+    scheduleNext();
+    playChime();
+  }
+
+  function stop(endedNaturally){
+    state = null; save();
+    if(timer){ clearTimeout(timer); timer = null; }
+    bar.classList.remove('on','ping');
+    if(endedNaturally){
+      fbTitle.textContent = 'Focus mode ended';
+      fbSub.textContent = 'Hope you caught some! Tap a lake to start a new session.';
+      bar.classList.add('on');
+      setTimeout(function(){ bar.classList.remove('on'); }, 6000);
+    }
+  }
+
+  document.querySelectorAll('[data-lake]').forEach(function(row){
+    var btn = row.querySelector('[data-fish]');
+    var chips = row.querySelector('[data-chips]');
+    if(!btn || !chips) return;
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('[data-chips].open').forEach(function(c){ if(c !== chips) c.classList.remove('open'); });
+      chips.classList.toggle('open');
+    });
+    chips.querySelectorAll('.chip').forEach(function(chip){
+      chip.addEventListener('click', function(){
+        var val = chip.getAttribute('data-end');
+        chips.classList.remove('open');
+        if(val === 'cancel') return;
+        var hr = parseInt(val, 10);
+        var lakeKey = row.getAttribute('data-lake');
+        var label = row.getAttribute('data-label') || lakeKey;
+        start(lakeKey, label, hr);
+      });
+    });
+  });
+
+  fbReload.addEventListener('click', function(){ location.reload(); });
+  fbExit.addEventListener('click', function(){ stop(false); });
+
+  load();
+  if(state){ render(); scheduleNext(); }
+})();
+
+// --- 7-Day Outlook (Open-Meteo, no key required) ---
+// Pulls daily forecast for the central Phoenix-lakes area and renders tiles + auto-picks the best fishing day.
+(function(){
+  var grid = document.getElementById('fcst-7day');
+  var pickEl = document.getElementById('fcst-pick-summary');
+  if(!grid) return;
+  // Centroid of the 6 lakes — close enough for a regional outlook
+  var url = 'https://api.open-meteo.com/v1/forecast?latitude=33.68&longitude=-111.65' +
+            '&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant,weather_code,precipitation_probability_max' +
+            '&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,precipitation_probability,precipitation' +
+            '&temperature_unit=fahrenheit&wind_speed_unit=mph' +
+            '&timezone=America%2FPhoenix&forecast_days=7';
+  var dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  var dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var dayFull  = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  function wmoIcon(code){
+    if(code===0) return '☀️';
+    if(code>=1 && code<=3) return '🌤️';
+    if(code===45 || code===48) return '🌫️';
+    if(code>=51 && code<=67) return '🌧️';
+    if(code>=71 && code<=77) return '🌨️';
+    if(code>=80 && code<=82) return '🌧️';
+    if(code>=85 && code<=86) return '🌨️';
+    if(code>=95) return '⛈️';
+    return '🌤️';
+  }
   function windDir(deg){ return dirs[Math.round(deg/22.5)%16]; }
   function score(t,w,p){ // simple fishability score: warmth + low wind
     return (t-65) - Math.max(0,(w-8))*1.5 - (p>=80?5:0);
