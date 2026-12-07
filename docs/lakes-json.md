@@ -219,6 +219,14 @@ A value is null when bs-data lacks it; arrays are `[]`.
 | `moon` | object | `{phase, illumination_pct}`: USNO phase name (e.g. `Waning Crescent`) and integer percent illuminated |
 | `sunrise`, `sunset` | string or null | today, ISO 8601 `-07:00` (Phoenix, USNO) |
 | `as_of` | string or null | when bs-data was built (same run as the refresh), ISO 8601 `-07:00` |
+| `high_f` | integer or null | today's Phoenix-wide forecast high, °F (bs-data today row `high_f`) |
+| `low_f` | integer or null | today's Phoenix-wide forecast low, °F (bs-data today row `low_f`) |
+| `cloud_pct_avg` | integer 0–100 or null | today's average NWS sky cover, %, over 6 AM–6 PM (bs-data today row `cloud_pct_avg`) |
+| `today_hourly` | array | `[{h, temp}]`: today's local hours (`h`, integer 6–23, strictly increasing, at most 18) with the temperature in °F (`temp`, number; KPHX observation for past hours, NWS hourly forecast otherwise). Only `h` and `temp` are emitted. `[]` when bs-data has none |
+
+`high_f`, `low_f`, `cloud_pct_avg` and `today_hourly` are Phoenix-wide today values, added 2026-12-07 (appended after
+`as_of`) so the app's hero can show Hi/Lo/Sky and the hourly temperature curve without WeatherKit. App-only: they are
+in lakes.json, never in the rendered pages.
 
 Limitations: these values are Phoenix-wide (KPHX pressure, Phoenix sun and moon times), not per lake. Times are to the minute.
 They refresh 3× daily with everything else. The score is a heuristic.

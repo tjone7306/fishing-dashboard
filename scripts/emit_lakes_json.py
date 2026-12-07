@@ -15,7 +15,10 @@ Additive objects (appended after every existing field, see docs/lakes-json.md):
   clarity    from sat/status.json (same scene as satellite)
   ramps      from scripts/data/ramps.json (hand-edited; a malformed file aborts before writing)
   fishing_today (top level, after `lakes`) from the same bs-data as bite_score: no second
-             scoring algorithm; solunar windows reuse refresh.windows().
+             scoring algorithm; solunar windows reuse refresh.windows(). Since 2026-12-07 it also
+             carries today's Phoenix-wide high_f / low_f / cloud_pct_avg (bs-data today row) and
+             today_hourly [{h, temp}] (bs-data today_hourly, hours 6..23) for the app hero; null / []
+             when absent. App-only: lakes.json, never the rendered pages.
 
 The public homepage no longer embeds the full bs-data or card flow numbers (app-only), so the
 CLI below yields null bite / fishing_today / flows values; scripts/refresh.py passes them in
@@ -79,7 +82,10 @@ RAMP_URL_PREFIXES = ("https://www.fs.usda.gov/r03/tonto/", "https://www.maricopa
 RAMP_BANNED = ("midweek bass",)
 PHONE_RE = re.compile(r"\(?\b\d{3}\)?[\s.\-]?\d{3}[\s.\-]\d{4}\b")
 FT_KEYS = ("scope", "score", "rating", "reason", "best_window", "solunar", "pressure_inhg",
-           "pressure_trend", "moon", "sunrise", "sunset", "as_of")
+           "pressure_trend", "moon", "sunrise", "sunset", "as_of",
+           "high_f", "low_f", "cloud_pct_avg", "today_hourly")
+FT_HOUR_KEYS = ("h", "temp")
+FT_HOURS = range(6, 24)  # refresh.build_bs today_hourly covers local hours 6..23
 PT_KEYS = ("label", "raw_label", "rate_inhg_per_6h", "change_24h_inhg", "context")
 PT_LABEL = {"rising-fast": "rising", "rising": "rising", "stable": "steady",
             "falling": "falling", "falling-fast": "falling"}
@@ -433,6 +439,38 @@ def _numv(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _intv(v):
+    """Whole-number value as int (refresh rounds these already); anything else -> None."""
+    v = _numv(v)
+    if v is None or v != v or v in (float("inf"), float("-inf")):
+        return None
+    return int(round(v))
+
+
+def _pct(v):
+    """0..100 or None (an out-of-range sky cover is dropped, not clamped)."""
+    return v if v is not None and 0 <= v <= 100 else None
+
+
+def _today_hourly(bs: dict) -> list:
+    """bs["today_hourly"] (build_bs: h 6..23 with temp/wind/cloud) -> [{"h", "temp"}] only.
+    Entries whose h or temp is not numeric (or h outside 6..23 / not increasing) are skipped."""
+    out = []
+    src = bs.get("today_hourly")
+    for e in src if isinstance(src, list) else []:
+        if not isinstance(e, dict):
+            continue
+        h, temp = _numv(e.get("h")), _numv(e.get("temp"))
+        if h is None or temp is None or temp != temp or temp in (float("inf"), float("-inf")):
+            continue
+        if not float(h).is_integer() or int(h) not in FT_HOURS:
+            continue
+        if out and int(h) <= out[-1]["h"]:
+            continue
+        out.append({"h": int(h), "temp": temp})
+    return out
+
+
 def _solunar_helpers():
     """refresh.windows / tmin / ampm: the exact functions the bite score uses (no second algorithm)."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -486,6 +524,11 @@ def fishing_today(bs: dict | None, row: dict | None) -> dict:
         "sunrise": _hhmm_iso(day, row.get("sunrise")) if day else None,
         "sunset": _hhmm_iso(day, row.get("sunset")) if day else None,
         "as_of": bs.get("generated") if isinstance(bs.get("generated"), str) and bs.get("generated") else None,
+        # Added 2026-12-07 (app-only): Phoenix-wide today Hi/Lo/Sky + hourly temps for the app hero.
+        "high_f": _intv(row.get("high_f")),
+        "low_f": _intv(row.get("low_f")),
+        "cloud_pct_avg": _pct(_intv(row.get("cloud_pct_avg"))),
+        "today_hourly": _today_hourly(bs),
     }
 
 
@@ -668,6 +711,23 @@ def _validate_fishing_today(ft) -> None:
             raise SystemExit("lakes.json: fishing_today pressure not numeric")
     if not isinstance(ft["moon"], dict) or tuple(ft["moon"]) != ("phase", "illumination_pct"):
         raise SystemExit("lakes.json: fishing_today.moon")
+    for f in ("high_f", "low_f", "cloud_pct_avg"):
+        if ft[f] is not None and (isinstance(ft[f], bool) or not isinstance(ft[f], int)):
+            raise SystemExit(f"lakes.json: fishing_today.{f} not int")
+    if ft["cloud_pct_avg"] is not None and not 0 <= ft["cloud_pct_avg"] <= 100:
+        raise SystemExit("lakes.json: fishing_today.cloud_pct_avg out of range")
+    th = ft["today_hourly"]
+    if not isinstance(th, list) or len(th) > len(FT_HOURS):
+        raise SystemExit("lakes.json: fishing_today.today_hourly shape/size")
+    prev = None
+    for p in th:
+        if (not isinstance(p, dict) or tuple(p) != FT_HOUR_KEYS
+                or isinstance(p["h"], bool) or not isinstance(p["h"], int) or p["h"] not in FT_HOURS
+                or isinstance(p["temp"], bool) or not isinstance(p["temp"], (int, float))):
+            raise SystemExit("lakes.json: fishing_today.today_hourly point shape")
+        if prev is not None and p["h"] <= prev:
+            raise SystemExit("lakes.json: fishing_today.today_hourly hours not increasing")
+        prev = p["h"]
 
 
 def validate(doc: dict, raw: bytes) -> None:
