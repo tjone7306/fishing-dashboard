@@ -26,6 +26,13 @@
     Cache-Control = "public, max-age=0, must-revalidate"
     Access-Control-Allow-Origin = "*"
 
+# Static lake guide copy for the app (scripts/emit_guides_json.py; docs/guides-json.md).
+[[headers]]
+  for = "/guides.json"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    Access-Control-Allow-Origin = "*"
+
 # Sentinel-2 lake images (sat/<lake>/<YYYY-MM-DD>.jpg, date-named so never rewritten) and
 # sat/status.json, committed daily by .github/workflows/satellite.yml. 1-day cache; CORS for the app.
 [[headers]]

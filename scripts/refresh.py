@@ -1626,6 +1626,14 @@ def main():
     update_seo_freshness()
     ensure_search_console_verification()
     (ROOT / "lakes.json").write_bytes(raw)
+    # guides.json: static guide copy for the app (docs/guides-json.md). Best-effort: a failure only
+    # warns and leaves the previous guides.json; it never aborts the refresh. Writes only on change.
+    try:
+        import emit_guides_json  # noqa: E402
+        g_changed, _ = emit_guides_json.emit()
+        log(f"guides.json {'updated' if g_changed else 'unchanged'}")
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN guides.json not emitted: {e}")
     msg = f'daily refresh {NOW.strftime("%Y-%m-%d %H:%M")} MST'
     (ROOT / ".refresh_commit_msg").write_text(msg + "\n")
     log(f"OK {msg}; failed sources: {failed or 'none'}; guides: {guides_changed}")
