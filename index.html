@@ -97,7 +97,7 @@
   .sort-btn.active{background:rgba(94,180,231,.14);border-color:var(--accent);color:var(--accent)}
   .sort-btn::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);display:inline-block;box-shadow:0 0 0 3px rgba(94,180,231,.2)}
   .sort-status{color:var(--muted);font-size:.82rem}
-  /* 7-day outlook — scannable day tiles, live from Open-Meteo */
+  /* 7-day outlook — scannable day tiles, National Weather Service (weather.json) */
   .fcst-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:4px}
   @media (max-width:760px){.fcst-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
   @media (max-width:420px){.fcst-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -489,7 +489,7 @@
     .fcst-tile .bs-score-num{font-size:.95rem}
   }
 
-  /* ===== v10: live radar card + tap-to-expand hourly detail ===== */
+  /* ===== collapsible card shell (watershed card) + tap-to-expand hourly detail ===== */
   .radar-card{margin-top:12px;padding:0;overflow:hidden}
   .ws-cbody{padding:2px 16px 16px}
   .radar-card > .radar-summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:14px 16px;color:var(--text);user-select:none;-webkit-tap-highlight-color:transparent}
@@ -500,25 +500,9 @@
   .radar-summary .radar-caret{color:var(--muted);font-size:1rem;transition:transform .15s;line-height:1}
   .radar-card[open] > .radar-summary .radar-caret{transform:rotate(90deg)}
   .radar-card[open] > .radar-summary .radar-hint{display:none}
-  .radar-card > .radar-sub,.radar-card > .radar-map,.radar-card > .radar-controls{margin-left:16px;margin-right:16px}
+  .radar-card > .radar-sub{margin-left:16px;margin-right:16px}
   .radar-card > .radar-sub{margin-top:0}
-  .radar-card > .radar-controls{margin-bottom:14px}
   .radar-sub{color:var(--muted);font-size:.78rem;margin:0 0 10px;line-height:1.4}
-  .radar-map{width:100%;height:340px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:#cdd7df;position:relative}
-  .radar-map .leaflet-container{background:#cdd7df;font-family:inherit}
-  .radar-map .leaflet-control-attribution{background:rgba(10,20,32,.75);color:#8ea6be;font-size:.62rem}
-  .radar-map .leaflet-control-attribution a{color:var(--accent)}
-  .radar-map .leaflet-control-zoom a{background:#18293a;color:var(--text);border-color:var(--border)}
-  .radar-map .leaflet-control-zoom a:hover{background:#223446}
-  .radar-controls{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
-  .radar-btn{appearance:none;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font:inherit;font-size:.82rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px;min-height:32px}
-  .radar-btn:hover{border-color:var(--accent);color:var(--accent)}
-  .radar-btn.active{background:rgba(94,180,231,.14);border-color:var(--accent);color:var(--accent)}
-  .radar-time{color:var(--muted);font-size:.74rem;font-variant-numeric:tabular-nums}
-  .radar-time .now{color:var(--good);font-weight:700}
-  .radar-time .past{color:var(--muted)}
-  .radar-time .fut{color:var(--accent)}
-  @media (max-width:540px){.radar-map{height:260px}}
 
   /* tap-to-expand hourly detail panel under the 7-day grid */
   .fcst-tile{cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -838,7 +822,7 @@
 </script>
 
 
-  <!-- 7-DAY OUTLOOK (live from Open-Meteo) -->
+  <!-- 7-DAY OUTLOOK (National Weather Service via weather.json) -->
   <div class="card" style="margin-top:4px">
     <h3>7-Day Outlook</h3>
     <div class="fcst-grid" id="fcst-7day">
@@ -1145,21 +1129,6 @@
 })();
 </script>
 
-  <!-- ===== v11: LIVE RADAR — collapsed by default, opens on tap ===== -->
-  <details class="card radar-card" id="radar-card">
-    <summary class="radar-summary">
-      <span class="radar-title"><span class="radar-icon">📡</span>Live Radar</span>
-      <span class="radar-hint">tap to open</span>
-      <span class="radar-caret" aria-hidden="true">›</span>
-    </summary>
-    <p class="radar-sub">Animated rain, every 10&nbsp;min · past hour + 30&nbsp;min forecast. Pinch/zoom to your area.</p>
-    <div id="radar-map" class="radar-map" role="img" aria-label="Phoenix-area weather radar"></div>
-    <div class="radar-controls">
-      <button id="radar-play" class="radar-btn active" type="button" aria-label="Play/pause radar animation">⏸ Pause</button>
-      <span id="radar-time" class="radar-time"><span class="now">Now</span></span>
-    </div>
-  </details>
-
 
   <!-- ===== v12: MOON CALENDAR — collapsed by default, opens on tap ===== -->
   <details class="card moon-card" id="moon-card">
@@ -1280,6 +1249,7 @@
     <a href="https://streamflow.watershedconnection.com/dwr" target="_blank" rel="noopener noreferrer">SRP / DWR reservoirs</a> ·
     <a href="https://www.cap-az.com/cap-system/water-operations/lake-pleasant/" target="_blank" rel="noopener noreferrer">CAP Lake Pleasant</a> ·
     <a href="https://forecast.weather.gov/MapClick.php?lat=33.45&lon=-112.07" target="_blank" rel="noopener noreferrer">NWS Phoenix</a> ·
+    <a href="https://www.weather.gov/" target="_blank" rel="noopener noreferrer">Weather: National Weather Service</a> ·
     <a href="https://www.timeanddate.com/moon/usa/phoenix" target="_blank" rel="noopener noreferrer">Moon phase</a> ·
     <a href="https://www.airnow.gov/?city=Phoenix&state=AZ&country=USA" target="_blank" rel="noopener noreferrer">AirNow Phoenix</a> ·
     <a href="https://www.azgfd.com/fishing-2/where-to-fish/fishing-report-archive/" target="_blank" rel="noopener noreferrer">AZGFD reports</a>
@@ -1576,21 +1546,40 @@
   if(state){ render(); scheduleNext(); }
 })();
 
-// --- 7-Day Outlook (Open-Meteo, no key required) ---
-// Pulls daily forecast for the central Phoenix-lakes area and renders tiles + auto-picks the best fishing day.
+// --- 7-Day Outlook (National Weather Service via weather.json, no key required) ---
+// Reads ONLY weather.json (tjone7306/b4ufish-data on GitHub Pages, refreshed every 15 min from api.weather.gov)
+// for Saguaro, the central lake closest to the old regional point (33.68,-111.65). Renders tiles + auto-picks
+// the best fishing day. Fallback chain: live weather.json -> embedded #bs-data by_day -> lakes.json daily ->
+// last good weather.json copy saved in localStorage (labelled "as of <time>").
 (function(){
   var grid = document.getElementById('fcst-7day');
   var pickEl = document.getElementById('fcst-pick-summary');
   if(!grid) return;
-  // Centroid of the 6 lakes — close enough for a regional outlook
-  var url = 'https://api.open-meteo.com/v1/forecast?latitude=33.68&longitude=-111.65' +
-            '&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant,weather_code,precipitation_probability_max' +
-            '&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,precipitation_probability,precipitation' +
-            '&temperature_unit=fahrenheit&wind_speed_unit=mph' +
-            '&timezone=America%2FPhoenix&forecast_days=7';
+  var WX_URL = 'https://tjone7306.github.io/b4ufish-data/weather.json';
+  var LAKE = 'saguaro';
+  var LS_KEY = 'b4u-wx7-v1';
   var dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
   var dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   var dayFull  = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  // NWS shortForecast -> nearest WMO code. Same table as docs/lakes-json.md (lakes.json `daily.weather_code`).
+  var NWS_WMO = [
+    [/thunder|t-storm/, 95], [/freezing rain|freezing drizzle|sleet|ice pellets/, 66],
+    [/snow shower|flurr/, 85], [/heavy snow|blizzard/, 75], [/snow/, 73],
+    [/heavy rain/, 65], [/rain shower|showers/, 80], [/drizzle/, 51], [/light rain/, 61], [/rain/, 63],
+    [/fog/, 45], [/partly sunny|partly cloudy/, 2], [/mostly sunny|mostly clear/, 1],
+    [/cloudy|overcast/, 3], [/haze|smoke|dust/, 3], [/sunny|clear|fair/, 0]
+  ];
+  function nwsToWmo(short, sky){
+    var codes = [];
+    String(short || '').toLowerCase().split(/\bthen\b/).forEach(function(part){
+      part = part.trim(); if(!part) return;
+      if(part.indexOf('slight chance') >= 0){ codes.push(2); return; }
+      for(var i=0;i<NWS_WMO.length;i++){ if(NWS_WMO[i][0].test(part)){ codes.push(NWS_WMO[i][1]); return; } }
+    });
+    if(codes.length) return Math.max.apply(null, codes);
+    if(typeof sky === 'number') return sky <= 12 ? 0 : sky <= 37 ? 1 : sky <= 62 ? 2 : 3;
+    return null;
+  }
   function wmoIcon(code){
     if(code===0) return '☀️';
     if(code>=1 && code<=3) return '🌤️';
@@ -1611,13 +1600,62 @@
               Array.isArray(dly.temperature_2m_max) && Array.isArray(dly.temperature_2m_min));
   }
   function arrAt(a, i){ return (Array.isArray(a) && a[i] != null) ? a[i] : null; }
-  function showUnavailable(){
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:14px">Forecast temporarily unavailable</div>';
-    if(pickEl) pickEl.textContent = 'Will retry on next page load.';
+  function phxToday(){ return new Date(Date.now() - 7*3600e3).toISOString().slice(0,10); } // Phoenix = UTC-7, no DST
+  function dirDeg(s){ var i = dirs.indexOf(s); return i < 0 ? null : i*22.5; }
+  function pickLake(j){
+    var list = (j && Array.isArray(j.lakes)) ? j.lakes : [];
+    for(var i=0;i<list.length;i++){ if(list[i] && list[i].key === LAKE) return list[i]; }
+    return null;
+  }
+  // weather.json lake block -> {daily, hourly} arrays (the shape renderDaily + the tap-to-expand graphs read).
+  // Hourly times drop the -07:00 offset so the graphs label Phoenix hours, as before.
+  function adapt(lk){
+    var today = phxToday();
+    var days = (lk.daily || []).filter(function(d){ return d && d.date >= today; }).slice(0, 7);
+    if(!days.length) return null;
+    var dly = {time:[], temperature_2m_max:[], temperature_2m_min:[], wind_speed_10m_max:[],
+               wind_direction_10m_dominant:[], weather_code:[], precipitation_probability_max:[]};
+    days.forEach(function(d){
+      dly.time.push(d.date); dly.temperature_2m_max.push(d.hi_f); dly.temperature_2m_min.push(d.lo_f);
+      dly.wind_speed_10m_max.push(d.wind_mph_max); dly.wind_direction_10m_dominant.push(dirDeg(d.wind_dir));
+      dly.weather_code.push(nwsToWmo(d.short, d.sky_pct_avg)); dly.precipitation_probability_max.push(d.precip_pct);
+    });
+    var hr = {time:[], temperature_2m:[], wind_speed_10m:[], wind_direction_10m:[], precipitation_probability:[], precipitation:[]};
+    (lk.hourly || []).forEach(function(h){
+      if(!h || !h.time || h.temp_f == null) return;
+      hr.time.push(String(h.time).slice(0,16)); hr.temperature_2m.push(h.temp_f);
+      hr.wind_speed_10m.push(h.wind_mph != null ? h.wind_mph : 0); hr.wind_direction_10m.push(h.wind_dir_deg);
+      hr.precipitation_probability.push(h.precip_pct != null ? h.precip_pct : 0); hr.precipitation.push(null);
+    });
+    return {daily: dly, hourly: hr.time.length ? hr : null};
+  }
+  function showLive(d){
+    window.__fcst7day = d;
+    try { document.dispatchEvent(new CustomEvent('fcst7day-ready', {detail:d})); } catch(e){}
+    renderDaily(d.daily);
   }
   // Tell the tap-to-expand script that fallback tiles (no hourly data) are in the grid.
   function announceFallback(src){
     try { document.dispatchEvent(new CustomEvent('fcst7day-fallback', {detail:{source:src}})); } catch(e){}
+  }
+  function showAsOf(iso){
+    var el = document.getElementById('fcst-asof');
+    if(!el){
+      el = document.createElement('div'); el.id = 'fcst-asof';
+      el.style.cssText = 'color:var(--muted);font-size:.74rem;margin-top:6px;text-align:right';
+      grid.parentNode.insertBefore(el, grid.nextSibling);
+    }
+    var t = new Date(iso), txt = iso;
+    if(!isNaN(t)){
+      var p = new Date(t.getTime() - 7*3600e3), h = p.getUTCHours(), m = p.getUTCMinutes();
+      txt = dayNames[p.getUTCDay()] + ' ' + (h%12||12) + ':' + (m<10?'0':'') + m + ' ' + (h>=12?'PM':'AM') + ' MST';
+    }
+    el.textContent = 'Saved forecast, as of ' + txt;
+  }
+  function showNothing(){
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:14px">' +
+      'See the <a href="https://forecast.weather.gov/MapClick.php?lat=33.568&lon=-111.545" target="_blank" rel="noopener noreferrer">National Weather Service forecast</a> for the week ahead.</div>';
+    if(pickEl) pickEl.textContent = 'Check back shortly.';
   }
   // Fallback (a): tiles from embedded #bs-data by_day
   function readBsByDay(){
@@ -1658,13 +1696,33 @@
     var p = bd[bestIdx];
     if(pickEl && p) pickEl.innerHTML = '<b>'+(p.label||'')+'</b>'+(p.is_today?' (today)':'')+(p.verdict?' &mdash; '+p.verdict:'');
   }
-  // Fallback (b): first lake in lakes.json with a usable Open-Meteo daily block
-  function firstLakeDaily(j){
+  // Fallback (b): Saguaro's lakes.json `daily` block (else the first lake with a usable one)
+  function lakesJsonDaily(j){
     var lakes = j && j.lakes;
     if(!lakes) return null;
     var list = Array.isArray(lakes) ? lakes : Object.keys(lakes).map(function(k){ return lakes[k]; });
-    for(var i=0;i<list.length;i++){ if(list[i] && usableDaily(list[i].daily)) return list[i].daily; }
+    var today = phxToday(), cand = [];
+    for(var i=0;i<list.length;i++){ if(list[i] && list[i].key === LAKE) cand.push(list[i]); }
+    cand = cand.concat(list);
+    for(var c=0;c<cand.length;c++){
+      var dly = cand[c] && cand[c].daily;
+      if(!usableDaily(dly)) continue;
+      var keep = []; for(var k=0;k<dly.time.length;k++){ if(dly.time[k] >= today) keep.push(k); }
+      if(!keep.length) continue;
+      var out = {}; Object.keys(dly).forEach(function(key){ out[key] = keep.map(function(k){ return Array.isArray(dly[key]) ? dly[key][k] : null; }); });
+      return out;
+    }
     return null;
+  }
+  // Fallback (c): last good weather.json copy from this browser
+  function fromSaved(){
+    try {
+      var c = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      if(!c || !c.lake) return false;
+      var d = adapt(c.lake); if(!d || !usableDaily(d.daily)) return false;
+      showLive(d); showAsOf(c.as_of);
+      return true;
+    } catch(e){ return false; }
   }
   function runFallback(){
     var bd = readBsByDay();
@@ -1672,20 +1730,22 @@
       try { renderByDay(bd); announceFallback('bs-data'); return; } catch(e){}
     }
     fetch('lakes.json', {cache:'no-cache'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
-      var dly = firstLakeDaily(j);
-      if(!dly){ showUnavailable(); return; }
+      var dly = lakesJsonDaily(j);
+      if(!dly) throw new Error('no daily');
       renderDaily(dly);
       announceFallback('lakes.json');
-    }).catch(showUnavailable);
+    }).catch(function(){ if(!fromSaved()) showNothing(); });
   }
 
-  fetch(url).then(function(r){
+  fetch(WX_URL, {cache:'no-cache'}).then(function(r){
     if(!r.ok) throw new Error('http ' + r.status);
     return r.json();
-  }).then(function(d){
+  }).then(function(j){
+    var lk = pickLake(j);
+    var d = lk && adapt(lk);
     if(!d || !usableDaily(d.daily)) throw new Error('no daily');
-    window.__fcst7day = d; document.dispatchEvent(new CustomEvent('fcst7day-ready', {detail:d}));
-    renderDaily(d.daily);
+    showLive(d);
+    try { localStorage.setItem(LS_KEY, JSON.stringify({as_of: lk.updated_at || j.generated_at, lake: lk})); } catch(e){}
   }).catch(runFallback);
 
   function renderDaily(dly){
@@ -1695,14 +1755,15 @@
     for(var i=0;i<dly.time.length;i++){
       var date = new Date(dly.time[i]+'T12:00:00');
       var dayShort = dayNames[date.getDay()];
-      var hi = Math.round(dly.temperature_2m_max[i]);
-      var lo = Math.round(dly.temperature_2m_min[i]);
+      var hiRaw = arrAt(dly.temperature_2m_max, i), loRaw = arrAt(dly.temperature_2m_min, i);
+      var hi = hiRaw != null ? Math.round(hiRaw) : null;
+      var lo = loRaw != null ? Math.round(loRaw) : null;
       var wMax = Math.round(arrAt(dly.wind_speed_10m_max, i) || 0);
       var wDeg = arrAt(dly.wind_direction_10m_dominant, i) || 0;
       var dir = wMax<2 ? 'Calm' : windDir(wDeg);
       var pop = arrAt(dly.precipitation_probability_max, i) || 0;
       var ic = wmoIcon(arrAt(dly.weather_code, i));
-      var s = score(hi, wMax, pop);
+      var s = hi != null ? score(hi, wMax, pop) : -999;
       dailyData.push({i:i, hi:hi, lo:lo, wMax:wMax, dir:dir, pop:pop, dayFull:dayFull[date.getDay()], score:s});
       if(s > bestScore){ bestScore = s; bestIdx = i; }
       var windText = wMax<2 ? 'Calm' : (dir + ' ' + wMax);
@@ -1710,8 +1771,8 @@
       html += '<div class="fcst-tile" data-i="'+i+'">'+
               '<div class="fcst-day">'+dayShort+'</div>'+
               '<div class="fcst-ic">'+ic+'</div>'+
-              '<div class="fcst-hi">'+hi+'°</div>'+
-              '<div class="fcst-lo">Lo '+lo+'°</div>'+
+              '<div class="fcst-hi">'+(hi != null ? hi+'°' : '–')+'</div>'+
+              '<div class="fcst-lo">Lo '+(lo != null ? lo+'°' : '–')+'</div>'+
               '<div class="fcst-wind">'+windText+popText+'</div>'+
               '</div>';
     }
@@ -1721,6 +1782,8 @@
     if(pickTile) pickTile.classList.add('pick');
     // pick summary
     var p = dailyData[bestIdx];
+    if(!p || !pickEl) return;
+    if(p.hi == null){ pickEl.innerHTML = '<b>'+p.dayFull+'</b>'; return; }
     var rationale = [];
     if(p.hi >= 80) rationale.push('warm');
     else if(p.hi >= 70) rationale.push('mild');
@@ -2081,162 +2144,6 @@
   }
 })();
 </script>
-<script>
-/* ===== v12: live radar map — proper Leaflet loader (fixed) ===== */
-(function(){
-  var card = document.getElementById('radar-card');
-  if (!card) return;
-
-  // Same Leaflet build + integrity hash that the habitat code uses
-  var LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-  var LEAFLET_INTEGRITY = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
-  var leafletLoading = null;
-  function loadLeaflet(){
-    if (window.L) return Promise.resolve(window.L);
-    if (leafletLoading) return leafletLoading;
-    leafletLoading = new Promise(function(resolve, reject){
-      var s = document.createElement('script');
-      s.src = LEAFLET_JS; s.integrity = LEAFLET_INTEGRITY; s.crossOrigin = '';
-      s.onload = function(){ resolve(window.L); };
-      s.onerror = reject;
-      document.head.appendChild(s);
-    });
-    return leafletLoading;
-  }
-
-  var inited = false;
-  var leafletMap = null;
-  var frames = [];
-  var layers = {};
-  var idx = 0;
-  var playing = true;
-  var timer = null;
-
-  card.addEventListener('toggle', function(){
-    if (!card.open) {
-      if (timer) { clearInterval(timer); timer = null; playing = false; }
-      var btn = document.getElementById('radar-play');
-      if (btn) { btn.textContent = '▶ Play'; btn.classList.remove('active'); }
-      return;
-    }
-    if (!inited) {
-      var label = document.getElementById('radar-time');
-      if (label) label.textContent = 'Loading…';
-      loadLeaflet().then(start).catch(function(err){
-        if (label) label.textContent = 'Map library blocked. Check network.';
-        console && console.warn && console.warn('Leaflet load failed', err);
-      });
-    } else if (leafletMap) {
-      setTimeout(function(){ leafletMap.invalidateSize(); }, 50);
-      if (frames.length && !timer) play();
-    }
-  });
-
-  function fmtT(t){
-    var d = new Date(t*1000);
-    var h = d.getHours(), m = d.getMinutes();
-    var ap = h>=12?'PM':'AM'; var hh = h%12||12;
-    return hh+':'+(m<10?'0':'')+m+' '+ap;
-  }
-  function tagLabel(f){
-    if (f.isFuture) return '<span class="fut">+'+f.minOffset+' min</span>';
-    if (f.minOffset === 0) return '<span class="now">Now ('+fmtT(f.time)+')</span>';
-    return '<span class="past">−'+(-f.minOffset)+' min ('+fmtT(f.time)+')</span>';
-  }
-  function showFrame(i){
-    var f = frames[i]; if (!f) return;
-    if (!layers[i]) {
-      layers[i] = L.tileLayer(
-        'https://tilecache.rainviewer.com' + f.path + '/256/{z}/{x}/{y}/2/1_1.png',
-        { opacity: 0, attribution: '', maxZoom: 18, maxNativeZoom: 7, tileSize: 256 }
-      ).addTo(leafletMap);
-    }
-    Object.keys(layers).forEach(function(k){ if (+k !== i) layers[k].setOpacity(0); });
-    layers[i].setOpacity(0.7);
-    var label = document.getElementById('radar-time');
-    if (label) label.innerHTML = tagLabel(f);
-  }
-  function nextFrame(){ idx = (idx + 1) % frames.length; showFrame(idx); }
-  function play(){
-    playing = true;
-    var btn = document.getElementById('radar-play');
-    if (btn) { btn.textContent = '⏸ Pause'; btn.classList.add('active'); }
-    if (timer) clearInterval(timer);
-    timer = setInterval(nextFrame, 600);
-  }
-  function pause(){
-    playing = false;
-    var btn = document.getElementById('radar-play');
-    if (btn) { btn.textContent = '▶ Play'; btn.classList.remove('active'); }
-    if (timer) { clearInterval(timer); timer = null; }
-  }
-
-  function start(){
-    inited = true;
-    var el = document.getElementById('radar-map');
-    if (!el) return;
-
-    leafletMap = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false })
-      .setView([33.65, -111.7], 7);
-
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap, &copy; CartoDB · radar &copy; <a href="https://rainviewer.com/" target="_blank">RainViewer</a>',
-      subdomains: 'abcd', maxZoom: 18
-    }).addTo(leafletMap);
-
-    var lakes = [
-      ['Pleasant',   33.8770, -112.2733],
-      ['Roosevelt',  33.6700, -111.1500],
-      ['Apache',     33.5800, -111.2333],
-      ['Canyon',     33.5400, -111.4600],
-      ['Saguaro',    33.5680, -111.5450],
-      ['Bartlett',   33.8167, -111.6333]
-    ];
-    lakes.forEach(function(l){
-      L.circleMarker([l[1], l[2]], { radius: 5, color: '#0b3d6b', fillColor: '#2f86c4', fillOpacity: .95, weight: 1.7 })
-        .bindTooltip(l[0], { direction: 'right', offset: [6,0] })
-        .addTo(leafletMap);
-    });
-
-    var btn = document.getElementById('radar-play');
-    btn && btn.addEventListener('click', function(){ playing ? pause() : play(); });
-
-    fetch('https://api.rainviewer.com/public/weather-maps.json')
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(d){
-        if (!d || !d.radar) return;
-        var nowTime = d.radar.nowcast && d.radar.nowcast.length
-          ? d.radar.nowcast[0].time
-          : (d.radar.past[d.radar.past.length-1] && d.radar.past[d.radar.past.length-1].time);
-        var past = (d.radar.past || []).slice(-6).map(function(f){
-          return { time: f.time, path: f.path, isFuture: false, minOffset: Math.round((f.time - nowTime)/60) };
-        });
-        var future = (d.radar.nowcast || []).slice(0, 3).map(function(f){
-          return { time: f.time, path: f.path, isFuture: true, minOffset: Math.round((f.time - nowTime)/60) };
-        });
-        frames = past.concat(future);
-        idx = past.length - 1;
-        showFrame(idx);
-        play();
-      })
-      .catch(function(){
-        var label = document.getElementById('radar-time');
-        if (label) label.textContent = 'Radar unavailable';
-        var btn = document.getElementById('radar-play');
-        if (btn) btn.disabled = true;
-      });
-
-    function fixSize(){ if (leafletMap) leafletMap.invalidateSize(true); }
-    // ResizeObserver is the robust fix for a map inside a collapsible panel:
-    // it fires the moment the panel expands from 0 height (esp. on mobile), so tiles load.
-    if (window.ResizeObserver) { try { new ResizeObserver(fixSize).observe(el); } catch(e){} }
-    requestAnimationFrame(fixSize);
-    [60,200,500,1000,1800].forEach(function(ms){ setTimeout(fixSize, ms); });
-    window.addEventListener('resize', fixSize);
-    window.addEventListener('orientationchange', function(){ setTimeout(fixSize, 250); });
-  }
-})();
-</script>
 
 <script>
 /* ===== v10: tap-to-expand 7-day tile with temp / wind / rain mini graphs ===== */
@@ -2247,7 +2154,7 @@
 
   var DATA = null;
   document.addEventListener('fcst7day-ready', function(e){ DATA = e.detail; bindTiles(); });
-  // Fallback tiles (Open-Meteo unavailable): no hourly data, but still bind taps
+  // Fallback tiles (weather.json unavailable): no hourly data, but still bind taps
   document.addEventListener('fcst7day-fallback', function(){ bindTiles(); });
   if (window.__fcst7day) { DATA = window.__fcst7day; bindTiles(); }
   // also retry once tiles are decorated
@@ -2314,11 +2221,11 @@
     for (var k=0;k<allTimes.length;k++){
       if (allTimes[k].slice(0,10) === dTime) { startIdx = k; break; }
     }
-    if (startIdx === -1) startIdx = dayIdx * 24;
     var hours = [];
-    for (var j=0;j<24;j++){
+    // NWS hourly starts at the current hour and ends ~6.5 days out: take only this day's hours
+    for (var j=0; startIdx !== -1 && j<24; j++){
       var idx = startIdx + j;
-      if (idx >= allTimes.length) break;
+      if (idx >= allTimes.length || allTimes[idx].slice(0,10) !== dTime) break;
       hours.push({
         t:    new Date(allTimes[idx]),
         temp: DATA.hourly.temperature_2m[idx],
@@ -2328,8 +2235,8 @@
         rainAmt: DATA.hourly.precipitation[idx]
       });
     }
-    if (!hours.length) {
-      detail.innerHTML = '<div class="fcst-detail-h"><div class="fd-title">'+dayStr+'</div><button class="fcst-detail-close" aria-label="Close">×</button></div><div class="fd-sub">No hourly forecast for this day yet.</div>';
+    if (hours.length < 2) {
+      detail.innerHTML = '<div class="fcst-detail-h"><div class="fd-title">'+dayStr+'</div><button class="fcst-detail-close" aria-label="Close">×</button></div><div class="fd-sub">Hourly detail unavailable for this day.</div>';
       bindClose();
       return;
     }
@@ -2381,9 +2288,10 @@
     var fill = 'M ' + pts[0].split(',')[0] + ',' + (H - padB) + ' L ' + pts.join(' L ') + ' L ' + pts[pts.length-1].split(',')[0] + ',' + (H - padB) + ' Z';
     // x-axis labels
     var xlabels = '';
-    [0, 6, 12, 18].forEach(function(h){
-      if (h >= n) return;
-      var x = padL + (h/(n-1)) * (W - padL - padR);
+    hours.forEach(function(hh, i){
+      var h = hh.t.getHours();
+      if (h % 6 !== 0) return;
+      var x = padL + (i/(n-1)) * (W - padL - padR);
       var lbl = h===0 ? '12a' : (h===12 ? '12p' : (h<12 ? h+'a' : (h-12)+'p'));
       xlabels += '<text x="'+x.toFixed(1)+'" y="'+(H-3)+'" fill="rgba(255,255,255,.45)" font-size="9" text-anchor="middle">'+lbl+'</text>';
     });
@@ -2409,9 +2317,10 @@
       bars += '<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+(bw-1).toFixed(1)+'" height="'+h.toFixed(1)+'" fill="'+color+'" fill-opacity="'+(0.25 + (v/100)*0.6).toFixed(2)+'" rx="1.5"/>';
     }
     var xlabels = '';
-    [0, 6, 12, 18].forEach(function(h){
-      if (h >= n) return;
-      var x = padL + (h+0.5)*bw;
+    hours.forEach(function(hh, i){
+      var h = hh.t.getHours();
+      if (h % 6 !== 0) return;
+      var x = padL + (i+0.5)*bw;
       var lbl = h===0 ? '12a' : (h===12 ? '12p' : (h<12 ? h+'a' : (h-12)+'p'));
       xlabels += '<text x="'+x.toFixed(1)+'" y="'+(H-3)+'" fill="rgba(255,255,255,.45)" font-size="9" text-anchor="middle">'+lbl+'</text>';
     });
