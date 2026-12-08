@@ -92,7 +92,8 @@ PT_KEYS = ("label", "raw_label", "rate_inhg_per_6h", "change_24h_inhg", "context
 PT_LABEL = {"rising-fast": "rising", "rising": "rising", "stable": "steady",
             "falling": "falling", "falling-fast": "falling"}
 SOL_KEYS = ("start", "end", "kind")
-# Per-lake 7-day forecast (`daily`, added by scripts/refresh.py): Open-Meteo `daily` arrays verbatim.
+# Per-lake 7-day forecast (`daily`, added by scripts/refresh.py): NWS data from weather.json mapped into
+# these legacy array keys (kept so older app builds keep working; see docs/lakes-json.md).
 DAILY_KEYS = ("time", "temperature_2m_max", "temperature_2m_min", "wind_speed_10m_max",
               "wind_direction_10m_dominant", "weather_code", "precipitation_probability_max")
 DAILY_DAYS = 7

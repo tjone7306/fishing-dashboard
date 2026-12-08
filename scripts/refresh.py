@@ -3,7 +3,7 @@
 
 Run from the repo root:  python3 scripts/refresh.py
 Fetches CAP (Lake Pleasant), SRP/DWR daily report, USACE (Alamo), NWS (Phoenix +
-per-lake gridpoints), KPHX METAR, USNO moon/sun and Open-Meteo pressure; patches
+per-lake gridpoints), KPHX METAR, USNO moon/sun and the NWS weather.json feed (b4ufish-data); patches
 index.html, lake/az/*/index.html, lake/az/*/map.svg, lakes.json and sitemap.xml lastmod in place. Also keeps the Google Search Console verification file and homepage meta tag, and re-asserts the homepage fishing-and-boat toolkit section.
 Re-asserts the homepage footer Privacy link and lists /privacy in the sitemap (privacy/index.html is never touched).
 
@@ -163,43 +163,103 @@ def fetch_json(url, **kw):
 
 
 # ---------------------------------------------------------------- per-lake 7-day forecast (app-only)
-# Same daily fields as index.html's "7-Day Outlook", but at each lake's own lat/lon. lakes.json `daily`.
-OM_DAILY_URL = ("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
-                "&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant,"
-                "weather_code,precipitation_probability_max&temperature_unit=fahrenheit&wind_speed_unit=mph"
-                "&timezone=America%2FPhoenix&forecast_days=7")
-OM_UA = "b4u.fish-refresh"  # generic client name (Open-Meteo needs no contact)
+# lakes.json `daily`, built from the shared NWS feed weather.json (tjone7306/b4ufish-data, GitHub Pages;
+# schema in that repo's docs/weather-json.md) and mapped into the legacy DAILY_KEYS array shape so
+# older app builds keep working. See docs/lakes-json.md for the field mapping.
+WEATHER_JSON_URL = "https://tjone7306.github.io/b4ufish-data/weather.json"
+WX_UA = "b4u.fish-refresh"  # generic client name (GitHub Pages needs no contact)
+DIR16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+# NWS shortForecast phrase -> nearest WMO weather_code (first match wins within one phrase part;
+# for "A then B" the larger code of the parts is used). docs/lakes-json.md documents this table.
+NWS_WMO = (
+    (r"thunder|t-storm", 95),
+    (r"freezing rain|freezing drizzle|sleet|ice pellets", 66),
+    (r"snow shower|flurr", 85), (r"heavy snow|blizzard", 75), (r"snow", 73),
+    (r"heavy rain", 65), (r"rain shower|showers", 80), (r"drizzle", 51), (r"light rain", 61), (r"rain", 63),
+    (r"fog", 45),
+    (r"partly sunny|partly cloudy", 2), (r"mostly sunny|mostly clear", 1),
+    (r"cloudy|overcast", 3), (r"haze|smoke|dust", 3), (r"sunny|clear|fair", 0),
+)
 
 
-def fetch_daily(lat, lon, tries=3, timeout=20):
-    """Open-Meteo `daily` for one point, keys in emitter.DAILY_KEYS order; raises on any failure."""
-    url = OM_DAILY_URL.format(lat=lat, lon=lon)
+def nws_to_wmo(short, sky_pct=None):
+    """Nearest WMO weather_code for an NWS shortForecast. 'Slight Chance' precip parts count as
+    partly cloudy (2). Unmatched text falls back to sky cover %, else None."""
+    codes = []
+    for part in re.split(r"\bthen\b", (short or "").lower()):
+        part = part.strip()
+        if not part:
+            continue
+        if "slight chance" in part:
+            codes.append(2)
+            continue
+        for pat, code in NWS_WMO:
+            if re.search(pat, part):
+                codes.append(code)
+                break
+    if codes:
+        return max(codes)
+    if isinstance(sky_pct, (int, float)):
+        return 0 if sky_pct <= 12 else 1 if sky_pct <= 37 else 2 if sky_pct <= 62 else 3
+    return None
+
+
+def fetch_weather_json(tries=3, timeout=20):
     last = None
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": OM_UA})
+            req = urllib.request.Request(WEATHER_JSON_URL, headers={"User-Agent": WX_UA})
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                d = json.loads(r.read().decode("utf-8"))["daily"]
-            out = {kk: d[kk] for kk in emitter.DAILY_KEYS}
-            if not emitter.daily_ok(out):
-                raise ValueError("unexpected daily shape")
-            return out
+                d = json.loads(r.read().decode("utf-8"))
+            if d.get("schema_version") != 1 or not isinstance(d.get("lakes"), list):
+                raise ValueError("unexpected weather.json shape")
+            return d
         except Exception as e:  # noqa: BLE001
             last = e
             if i + 1 < tries:
                 time.sleep(3 * (i + 1))
-    raise RuntimeError(f"Open-Meteo daily failed after {tries} tries ({last})")
+    raise RuntimeError(f"weather.json failed after {tries} tries ({last})")
+
+
+def daily_from_weather(wlake):
+    """weather.json lake block -> legacy `daily` dict (DAILY_KEYS order, 7 days from TODAY). Raises
+    if fewer than 5 of the 7 days are present."""
+    by_date = {d.get("date"): d for d in (wlake or {}).get("daily") or [] if isinstance(d, dict)}
+    days = [(TODAY + timedelta(days=k)).isoformat() for k in range(emitter.DAILY_DAYS)]
+    if sum(1 for ds in days if ds in by_date) < 5:
+        raise ValueError("weather.json daily does not cover this week")
+    out = {kk: [] for kk in emitter.DAILY_KEYS}
+    for ds in days:
+        d = by_date.get(ds) or {}
+        wd = d.get("wind_dir")
+        out["time"].append(ds)
+        out["temperature_2m_max"].append(d.get("hi_f"))
+        out["temperature_2m_min"].append(d.get("lo_f"))
+        out["wind_speed_10m_max"].append(d.get("wind_mph_max"))
+        out["wind_direction_10m_dominant"].append(int(DIR16.index(wd) * 22.5) if wd in DIR16 else None)
+        out["weather_code"].append(nws_to_wmo(d.get("short"), d.get("sky_pct_avg")) if d else None)
+        out["precipitation_probability_max"].append(d.get("precip_pct"))
+    if not emitter.daily_ok(out):
+        raise ValueError("mapped daily failed shape check")
+    return out
 
 
 def lake_dailies(doc, prev_doc):
     """{key: daily|None} for every lake. Never raises: on failure reuse the previous lakes.json block
     if it is well-formed and its last date is today or later (Phoenix), else None."""
     prev = {lk.get("key"): lk.get("daily") for lk in (prev_doc or {}).get("lakes", []) if isinstance(lk, dict)}
+    wx, wx_err = {}, None
+    try:
+        wx = {lk.get("key"): lk for lk in fetch_weather_json()["lakes"] if isinstance(lk, dict)}
+    except Exception as e:  # noqa: BLE001
+        wx_err = e
     out = {}
     for lk in doc["lakes"]:
         k = lk.get("key")
         try:
-            out[k] = fetch_daily(lk["lat"], lk["lon"])
+            if wx_err:
+                raise wx_err
+            out[k] = daily_from_weather(wx.get(k))
         except Exception as e:  # noqa: BLE001
             p = prev.get(k)
             keep = False
@@ -732,17 +792,10 @@ def build_bs(old_bs):
         for k in range(days * 24 + hrs):
             tt = t0 + timedelta(hours=k)
             sky[(tt.date(), tt.hour)] = v["value"]
-    # Open-Meteo pressure (optional) for forecast-day trends
-    om = None
-    try:
-        om = fetch_json("https://api.open-meteo.com/v1/forecast?latitude=33.45&longitude=-112.07&hourly=pressure_msl&timezone=America%2FPhoenix&forecast_days=8&past_days=1")
-    except Exception as e:  # noqa: BLE001
-        log(f"WARN Open-Meteo pressure unavailable: {e}")
+    # Forecast-day pressure trends: NWS publishes no pressure forecast and weather.json carries only the
+    # last 24 h of observed pressure (observed_history), so there is nothing to compare for future days.
+    # `press` stays empty and forecast days report a stable trend (t6/t24 = 0). Today uses KPHX (baro).
     press = {}
-    if om:
-        for t, p in zip(om["hourly"]["time"], om["hourly"]["pressure_msl"]):
-            if p is not None:
-                press[datetime.fromisoformat(t)] = p * 0.0295300
     # today hourly 6..23
     hourly_fc = {}
     for p in hr:
@@ -1610,7 +1663,7 @@ def main():
     # Additive objects appended after every existing field: wind (this run), satellite + clarity
     # (sat/status.json, committed by the satellite workflow; read only, never git-added here).
     emitter.add_extras(doc, winds, emitter.load_sat_status())
-    # Per-lake 7-day forecast (Open-Meteo at the lake's own lat/lon), appended last. Never aborts.
+    # Per-lake 7-day forecast (NWS via weather.json, lake's own gridpoint), appended last. Never aborts.
     try:
         dailies = lake_dailies(doc, prev_doc)
     except Exception as e:  # noqa: BLE001

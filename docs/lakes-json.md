@@ -272,24 +272,53 @@ not on one of the three official sites; `checked` is not `YYYY-MM-DD`; or any te
 exits non-zero and does not write index.html or lakes.json, the same as the other checks. `validate` checks the shape again in the output.
 
 ## 7-day forecast (`daily`, added, app-only)
-The last key on every lake. `scripts/refresh.py` fetches Open-Meteo's forecast at **that lake's own `lat`/`lon`** on every
-refresh. It uses the same daily fields as the homepage "7-Day Outlook", which uses one regional point instead. The value is
-Open-Meteo's `daily` object exactly as returned: 7 arrays of equal length, where index *i* in each array is the same day.
+The last key on every lake. `scripts/refresh.py` reads the shared National Weather Service feed
+`https://tjone7306.github.io/b4ufish-data/weather.json` (repo `tjone7306/b4ufish-data`, schema in its
+`docs/weather-json.md`; refreshed from api.weather.gov at **that lake's own NWS gridpoint** every 15 min in the daytime)
+and maps that lake's `daily` entries into the legacy array shape below, so older app builds keep working.
+7 arrays of equal length, where index *i* in each array is the same day (today + *i*, Phoenix).
 
-| field | type | meaning |
-|---|---|---|
-| `time` | string[7] | local dates `YYYY-MM-DD`, America/Phoenix, starting today |
-| `temperature_2m_max` / `temperature_2m_min` | number[7] | daily high / low, °F |
-| `wind_speed_10m_max` | number[7] | max 10 m wind speed, mph |
-| `wind_direction_10m_dominant` | number[7] | dominant wind direction, degrees (direction the wind comes from) |
-| `weather_code` | int[7] | WMO weather code |
-| `precipitation_probability_max` | int[7] | max chance of precipitation, % |
+| field | type | meaning | weather.json source |
+|---|---|---|---|
+| `time` | string[7] | local dates `YYYY-MM-DD`, America/Phoenix, starting today | `daily[].date` |
+| `temperature_2m_max` / `temperature_2m_min` | number[7] | daily high / low, °F | `hi_f` (daytime period) / `lo_f` (the night that starts that evening) |
+| `wind_speed_10m_max` | number[7] | max sustained wind speed, mph | `wind_mph_max` |
+| `wind_direction_10m_dominant` | number[7] | wind direction, degrees (direction the wind comes from) | `wind_dir` (16-point compass of the day period) → degrees (N=0, NNE=22, …) |
+| `weather_code` | int[7] | WMO weather code (nearest match to the NWS text, table below) | `short` (+ `sky_pct_avg` when the text has no match) |
+| `precipitation_probability_max` | int[7] | max chance of precipitation, % | `precip_pct` |
 
-Any value may be `null` if Open-Meteo returns one. There is no score, sunrise or sunset in this block. If Open-Meteo fails for a
-lake, the refresh keeps that lake's previous `daily` block if its last date is today or later (Phoenix time). Otherwise `daily`
-is `null`. In a kept block, the first dates may already be past, so the app should skip dates before today. A forecast failure
-never stops the refresh. `validate` checks the exact keys, 7 entries in every array, and that no key contains score/sunrise/sunset.
-Weather data by Open-Meteo.com (CC BY 4.0).
+The key names are historical (they were Open-Meteo field names); the values are NWS data. Any value may be `null`.
+`temperature_2m_max` is `null` for today once the NWS forecast has moved on to "Tonight".
+
+**NWS text → WMO `weather_code`.** The NWS `shortForecast` is lower-cased and split on "then"; each part takes the first
+matching row; the day's code is the largest code of its parts. A part with "Slight Chance" counts as 2 (partly cloudy).
+If nothing matches, sky cover decides: ≤12 % → 0, ≤37 % → 1, ≤62 % → 2, else 3; with no sky cover the code is `null`.
+
+| NWS text contains (first match wins) | WMO code |
+|---|---|
+| thunder, t-storm | 95 thunderstorm |
+| freezing rain, freezing drizzle, sleet, ice pellets | 66 freezing rain |
+| snow shower, flurries | 85 snow showers |
+| heavy snow, blizzard | 75 heavy snow |
+| snow | 73 snow |
+| heavy rain | 65 heavy rain |
+| rain shower, showers | 80 rain showers |
+| drizzle | 51 drizzle |
+| light rain | 61 light rain |
+| rain | 63 rain |
+| fog | 45 fog |
+| partly sunny, partly cloudy | 2 partly cloudy |
+| mostly sunny, mostly clear | 1 mainly clear |
+| cloudy, mostly cloudy, overcast | 3 overcast |
+| haze, smoke, dust | 3 overcast (no closer code in this set) |
+| sunny, clear, fair | 0 clear |
+
+The homepage 7-Day Outlook uses the same table for its icons. There is no score, sunrise or sunset in this block.
+If weather.json cannot be read, or covers fewer than 5 of the 7 days for a lake, the refresh keeps that lake's previous
+`daily` block if its last date is today or later (Phoenix time). Otherwise `daily` is `null`. In a kept block, the first
+dates may already be past, so the app should skip dates before today. A forecast failure never stops the refresh.
+`validate` checks the exact keys, 7 entries in every array, and that no key contains score/sunrise/sunset.
+Weather: National Weather Service.
 
 ## Not exposed
 `water_temp_f` is **not** added. The refresh has no per-lake water temperature. It only estimates one Phoenix-wide
@@ -297,7 +326,7 @@ value from forecast air temperature, inside the bite score. Inflow/outflow are a
 
 ## Attributions
 - Wind and wind history: National Weather Service (api.weather.gov), public data.
-- 7-day forecast (`daily`): Open-Meteo.com (CC BY 4.0).
+- 7-day forecast (`daily`): National Weather Service (api.weather.gov) via weather.json, public data.
 - Ramps: USDA Forest Service Tonto National Forest, Maricopa County Parks and Recreation, Arizona State Parks (public pages).
 - Shorelines (`scripts/data/shorelines.json`, used for windward segments, image bbox and the water mask):
   © OpenStreetMap contributors (ODbL). Alamo: USGS National Hydrography Dataset (public domain), because OSM's Alamo
