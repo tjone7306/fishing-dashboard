@@ -61,8 +61,34 @@
         mode: "cors"
       }).catch(function () {});
     }
-    // Coarse country / US-state from our own /geo edge function (2-letter codes only;
-    // no IP, city, or coordinates). On failure, timeout, or page exit, record without them.
+    // Coarse country / US-state from geojs.io (the same lookup the homepage visit beacon
+    // uses). The browser calls geojs.io directly, so geojs sees the visitor IP; we keep
+    // ONLY 2-letter codes: country_code, and for the US the state's full `region` name
+    // mapped to its USPS code. IP, city, and coordinates are never read or stored.
+    // On failure, timeout, or page exit, record without them.
+    var US = {
+      "Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA",
+      "Colorado": "CO", "Connecticut": "CT", "Delaware": "DE", "District of Columbia": "DC",
+      "Florida": "FL", "Georgia": "GA", "Hawaii": "HI", "Idaho": "ID", "Illinois": "IL",
+      "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA",
+      "Maine": "ME", "Maryland": "MD", "Massachusetts": "MA", "Michigan": "MI", "Minnesota": "MN",
+      "Mississippi": "MS", "Missouri": "MO", "Montana": "MT", "Nebraska": "NE", "Nevada": "NV",
+      "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY",
+      "North Carolina": "NC", "North Dakota": "ND", "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR",
+      "Pennsylvania": "PA", "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD",
+      "Tennessee": "TN", "Texas": "TX", "Utah": "UT", "Vermont": "VT", "Virginia": "VA",
+      "Washington": "WA", "West Virginia": "WV", "Wisconsin": "WI", "Wyoming": "WY"
+    };
+    function toGeo(j) {
+      if (!j || typeof j.country_code !== "string") return null;
+      var cc = j.country_code.toUpperCase();
+      if (!CODE.test(cc)) return null;
+      var g = { country: cc };
+      if (cc === "US" && typeof j.region === "string" && Object.prototype.hasOwnProperty.call(US, j.region)) {
+        g.region = US[j.region];
+      }
+      return g;
+    }
     var ctl = null;
     try { ctl = new AbortController(); } catch (e) {}
     var timer = setTimeout(function () {
@@ -71,14 +97,14 @@
     }, 1500);
     try { addEventListener("pagehide", function () { send(null); }, { once: true }); } catch (e) {}
     try {
-      fetch("/geo", {
+      fetch("https://get.geojs.io/v1/ip/geo.json", {
         method: "GET",
         credentials: "omit",
         cache: "no-store",
         signal: ctl ? ctl.signal : undefined
       })
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (g) { clearTimeout(timer); send(g); })
+        .then(function (j) { clearTimeout(timer); send(toGeo(j)); })
         .catch(function () { clearTimeout(timer); send(null); });
     } catch (e) {
       clearTimeout(timer);
