@@ -162,6 +162,56 @@ def fetch_json(url, **kw):
     return json.loads(fetch(url, **kw))
 
 
+# ---------------------------------------------------------------- per-lake 7-day forecast (app-only)
+# Same daily fields as index.html's "7-Day Outlook", but at each lake's own lat/lon. lakes.json `daily`.
+OM_DAILY_URL = ("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+                "&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant,"
+                "weather_code,precipitation_probability_max&temperature_unit=fahrenheit&wind_speed_unit=mph"
+                "&timezone=America%2FPhoenix&forecast_days=7")
+OM_UA = "b4u.fish-refresh"  # generic client name (Open-Meteo needs no contact)
+
+
+def fetch_daily(lat, lon, tries=3, timeout=20):
+    """Open-Meteo `daily` for one point, keys in emitter.DAILY_KEYS order; raises on any failure."""
+    url = OM_DAILY_URL.format(lat=lat, lon=lon)
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": OM_UA})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                d = json.loads(r.read().decode("utf-8"))["daily"]
+            out = {kk: d[kk] for kk in emitter.DAILY_KEYS}
+            if not emitter.daily_ok(out):
+                raise ValueError("unexpected daily shape")
+            return out
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if i + 1 < tries:
+                time.sleep(3 * (i + 1))
+    raise RuntimeError(f"Open-Meteo daily failed after {tries} tries ({last})")
+
+
+def lake_dailies(doc, prev_doc):
+    """{key: daily|None} for every lake. Never raises: on failure reuse the previous lakes.json block
+    if it is well-formed and its last date is today or later (Phoenix), else None."""
+    prev = {lk.get("key"): lk.get("daily") for lk in (prev_doc or {}).get("lakes", []) if isinstance(lk, dict)}
+    out = {}
+    for lk in doc["lakes"]:
+        k = lk.get("key")
+        try:
+            out[k] = fetch_daily(lk["lat"], lk["lon"])
+        except Exception as e:  # noqa: BLE001
+            p = prev.get(k)
+            keep = False
+            try:
+                keep = emitter.daily_ok(p) and date.fromisoformat(p["time"][-1]) >= TODAY
+            except Exception:  # noqa: BLE001
+                keep = False
+            out[k] = p if keep else None
+            log(f"WARN daily forecast {k}: {e} ({'kept previous block' if keep else 'null'})")
+    return out
+
+
 # ---------------------------------------------------------------- helpers
 def f2(x):
     return f"{x:,.2f}"
@@ -1560,6 +1610,13 @@ def main():
     # Additive objects appended after every existing field: wind (this run), satellite + clarity
     # (sat/status.json, committed by the satellite workflow; read only, never git-added here).
     emitter.add_extras(doc, winds, emitter.load_sat_status())
+    # Per-lake 7-day forecast (Open-Meteo at the lake's own lat/lon), appended last. Never aborts.
+    try:
+        dailies = lake_dailies(doc, prev_doc)
+    except Exception as e:  # noqa: BLE001
+        dailies = {}; log(f"WARN daily forecast skipped: {e}")
+    for lk in doc["lakes"]:
+        lk["daily"] = dailies.get(lk["key"])
     doc["generated_at"] = NOW.isoformat(timespec="seconds")
     raw = (json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
     emitter.validate(doc, raw)

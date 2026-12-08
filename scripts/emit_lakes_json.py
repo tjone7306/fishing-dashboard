@@ -90,6 +90,26 @@ PT_KEYS = ("label", "raw_label", "rate_inhg_per_6h", "change_24h_inhg", "context
 PT_LABEL = {"rising-fast": "rising", "rising": "rising", "stable": "steady",
             "falling": "falling", "falling-fast": "falling"}
 SOL_KEYS = ("start", "end", "kind")
+# Per-lake 7-day forecast (`daily`, added by scripts/refresh.py): Open-Meteo `daily` arrays verbatim.
+DAILY_KEYS = ("time", "temperature_2m_max", "temperature_2m_min", "wind_speed_10m_max",
+              "wind_direction_10m_dominant", "weather_code", "precipitation_probability_max")
+DAILY_DAYS = 7
+DAILY_BANNED = ("score", "sunrise", "sunset")
+
+
+def daily_ok(d) -> bool:
+    """Light shape check for a lake's `daily` block: exact keys, 7 equal-length arrays, string dates,
+    numeric-or-null values, no score/sunrise/sunset anywhere."""
+    if not isinstance(d, dict) or tuple(d) != DAILY_KEYS:
+        return False
+    if any(b in kk for kk in d for b in DAILY_BANNED):
+        return False
+    if any(not isinstance(d[kk], list) or len(d[kk]) != DAILY_DAYS for kk in DAILY_KEYS):
+        return False
+    if not all(isinstance(t, str) and len(t) == 10 for t in d["time"]):
+        return False
+    return all(v is None or (not isinstance(v, bool) and isinstance(v, (int, float)))
+               for kk in DAILY_KEYS[1:] for v in d[kk])
 
 
 def _na(s: str | None) -> bool:
@@ -683,6 +703,8 @@ def _validate_extras(lk: dict) -> None:
             if not isinstance(r, dict) or tuple(r) != RAMP_KEYS:
                 raise SystemExit(f"lakes.json: {k} ramps[{i}] shape")
             _check_ramp(f"lakes.json: {k} ramps[{i}]", r)
+    if lk.get("daily") is not None and not daily_ok(lk["daily"]):
+        raise SystemExit(f"lakes.json: {k} daily shape")
 
 
 def _validate_fishing_today(ft) -> None:

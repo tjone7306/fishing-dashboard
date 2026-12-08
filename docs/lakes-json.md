@@ -257,12 +257,33 @@ exactly the 7 lake keys; an entry does not have exactly the 5 keys; `status` is 
 not on one of the three official sites; `checked` is not `YYYY-MM-DD`; or any text contains a phone number. The refresh then
 exits non-zero and does not write index.html or lakes.json, the same as the other checks. `validate` checks the shape again in the output.
 
+## 7-day forecast (`daily`, added, app-only)
+The last key on every lake. `scripts/refresh.py` fetches Open-Meteo's forecast at **that lake's own `lat`/`lon`** on every
+refresh. It uses the same daily fields as the homepage "7-Day Outlook", which uses one regional point instead. The value is
+Open-Meteo's `daily` object exactly as returned: 7 arrays of equal length, where index *i* in each array is the same day.
+
+| field | type | meaning |
+|---|---|---|
+| `time` | string[7] | local dates `YYYY-MM-DD`, America/Phoenix, starting today |
+| `temperature_2m_max` / `temperature_2m_min` | number[7] | daily high / low, °F |
+| `wind_speed_10m_max` | number[7] | max 10 m wind speed, mph |
+| `wind_direction_10m_dominant` | number[7] | dominant wind direction, degrees (direction the wind comes from) |
+| `weather_code` | int[7] | WMO weather code |
+| `precipitation_probability_max` | int[7] | max chance of precipitation, % |
+
+Any value may be `null` if Open-Meteo returns one. There is no score, sunrise or sunset in this block. If Open-Meteo fails for a
+lake, the refresh keeps that lake's previous `daily` block if its last date is today or later (Phoenix time). Otherwise `daily`
+is `null`. In a kept block, the first dates may already be past, so the app should skip dates before today. A forecast failure
+never stops the refresh. `validate` checks the exact keys, 7 entries in every array, and that no key contains score/sunrise/sunset.
+Weather data by Open-Meteo.com (CC BY 4.0).
+
 ## Not exposed
 `water_temp_f` is **not** added. The refresh has no per-lake water temperature. It only estimates one Phoenix-wide
 value from forecast air temperature, inside the bite score. Inflow/outflow are already exposed per lake in `flows` (above).
 
 ## Attributions
 - Wind and wind history: National Weather Service (api.weather.gov), public data.
+- 7-day forecast (`daily`): Open-Meteo.com (CC BY 4.0).
 - Ramps: USDA Forest Service Tonto National Forest, Maricopa County Parks and Recreation, Arizona State Parks (public pages).
 - Shorelines (`scripts/data/shorelines.json`, used for windward segments, image bbox and the water mask):
   © OpenStreetMap contributors (ODbL). Alamo: USGS National Hydrography Dataset (public domain), because OSM's Alamo
