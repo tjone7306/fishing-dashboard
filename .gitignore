@@ -1,3 +1,4 @@
 .gen-dump/
 __pycache__/
 sat/**/*.tmp*
+_site/
