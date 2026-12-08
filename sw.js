@@ -1,4 +1,4 @@
-const CACHE = 'b4u-fish-v3';
+const CACHE = 'b4u-fish-v4';
 self.addEventListener('install', function(e){ self.skipWaiting(); });
 self.addEventListener('activate', function(e){
   e.waitUntil(
@@ -18,7 +18,11 @@ self.addEventListener('fetch', function(e){
     );
     return;
   }
-  if (new URL(req.url).origin === self.location.origin) {
+  var u = new URL(req.url);
+  // Cache-busted data fetches (?t=<Date.now()>) are unique URLs: never cache them here,
+  // or every request would add a new cache entry forever. Let the network handle them.
+  if (u.origin === self.location.origin && u.searchParams.has('t')) return;
+  if (u.origin === self.location.origin) {
     // stale-while-revalidate for static assets so updated icons refresh on next load
     e.respondWith(
       caches.match(req).then(function(m){
