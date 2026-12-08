@@ -182,7 +182,7 @@ also prints a staleness table (and writes it to the job summary) and raises a Gi
 the 7 app lakes has `age_days` > 10 or no image (cause: the `reason` of the newest
 `skipped` entry, e.g. `empty data`; with nothing skipped: `no run` (previous run > 26 h earlier),
 `sources unavailable` or `no newer scene in catalog`), and when the previous satellite run was > 26 h earlier. `daily-refresh.yml` dispatches
-`satellite.yml` after 1:00 PM Phoenix if no satellite run was created since then (the cron slot is often late or
+`satellite.yml` after 12:30 PM Phoenix if no satellite run was created since then (the cron slot is often late or
 dropped).
 
 ## Clarity (`clarity`, added, heuristic)
