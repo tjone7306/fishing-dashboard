@@ -28,6 +28,8 @@ on:
 
 permissions:
   contents: write
+  # gh workflow run satellite.yml (last step) needs actions: write.
+  actions: write
 
 concurrency:
   group: daily-refresh
@@ -123,3 +125,59 @@ jobs:
           done
           echo "push failed after retries" >&2
           exit 1
+      - name: Dispatch satellite if it missed today's slot
+        # satellite.yml crons (12:41 / 12:51 PM Phoenix) are often hours late or dropped. After 1:00 PM
+        # Phoenix, if no satellite.yml run (any event, not cancelled) was created since 1:00 PM Phoenix
+        # today, dispatch one. Runs even when the 15-min guard skipped the refresh, but not after a
+        # failed step (success()). Never fails the job.
+        # Loop guard: the dispatched run exists immediately, so the next daily-refresh (incl. the one
+        # satellite.yml dispatches after it pushes) sees it and does not dispatch again.
+        if: success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          now=$(date -u +%s)
+          # America/Phoenix is UTC-7 all year (no DST): shift by a fixed 7 h, no tz database needed.
+          phx_date=$(date -u -d "@$((now - 25200))" +%F)
+          phx_hm=$(date -u -d "@$((now - 25200))" +%H%M)
+          cutoff="${phx_date}T20:00:00Z"   # 1:00 PM Phoenix on the Phoenix date = 20:00 UTC same date
+          echo "now $(date -u -d "@$now" '+%F %H:%M') UTC = $phx_date ${phx_hm:0:2}:${phx_hm:2:2} Phoenix; cutoff $cutoff"
+
+          runs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/satellite.yml/runs" \
+                   -f per_page=50 -f exclude_pull_requests=true 2>&1) || {
+            echo "::warning::satellite check: could not list satellite.yml runs; no dispatch. ${runs:0:300}"
+            exit 0
+          }
+
+          # Newest satellite.yml run that was not cancelled (any event).
+          newest=$(jq -r '[.workflow_runs[] | select(.conclusion != "cancelled") | .created_at] | max // empty' <<<"$runs")
+          if [ -z "$newest" ]; then
+            echo "::warning::satellite.yml has no run in the last 50; satellite hasn't run in >26 hours"
+          else
+            age_h=$(( (now - $(date -u -d "$newest" +%s)) / 3600 ))
+            echo "newest satellite.yml run created $newest (${age_h} h ago)"
+            if [ $(( now - $(date -u -d "$newest" +%s) )) -gt $(( 26 * 3600 )) ]; then
+              echo "::warning::satellite hasn't run in >26 hours (newest satellite.yml run created $newest, ${age_h} h ago)"
+            fi
+          fi
+
+          if [[ "$phx_hm" < "1300" ]]; then   # zero-padded HHMM: string order = time order
+            echo "Before 1:00 PM Phoenix: satellite's slot (12:41 PM) has not passed for today; no dispatch."
+            exit 0
+          fi
+          # ISO-8601 UTC strings compare correctly as text.
+          since=$(jq -r --arg c "$cutoff" '[.workflow_runs[] | select(.created_at >= $c and .conclusion != "cancelled")
+                   | "\(.id) \(.event) \(.status)/\(.conclusion // "-") \(.created_at)"] | .[]' <<<"$runs")
+          if [ -n "$since" ]; then
+            echo "satellite.yml already has run(s) created since $cutoff; no dispatch:"
+            echo "$since"
+            exit 0
+          fi
+          echo "No satellite.yml run created since $cutoff (1:00 PM Phoenix $phx_date); dispatching satellite.yml."
+          if gh workflow run satellite.yml --ref main; then
+            echo "Dispatched satellite.yml on main (it will wait for this job: shared concurrency group)."
+          else
+            echo "::warning::satellite check: gh workflow run satellite.yml failed"
+          fi

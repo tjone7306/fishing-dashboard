@@ -40,8 +40,11 @@ jobs:
       - name: Install deps
         run: pip install --quiet rasterio numpy pillow shapely requests
       - name: Fetch lake images (one lake failing never fails the others)
+        # Ends with a staleness report (stdout + job summary) and ::warning:: annotations for stale app
+        # lakes or a >26 h gap since the previous satellite run (Actions API via GH_TOKEN; warnings only).
         env:
           TZ: America/Phoenix
+          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/satellite.py
       - name: Commit sat/ if changed
         id: commit

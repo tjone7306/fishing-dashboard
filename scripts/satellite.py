@@ -89,6 +89,14 @@ SCENE_CLOUD_MAX = 60        # STAC eo:cloud_cover (whole tile), %
 LOCAL_CLOUD_MAX = 20        # crop-local SCL cloud + shadow + cirrus, %
 NODATA_MAX = 5              # crop-local nodata, %
 HISTORY_MAX = 8
+SKIPPED_MAX = 6             # staleness report: newest N skipped acquisitions kept per lake (lakes.json size)
+
+# ---- staleness report (end of run; warnings only, never a failed run)
+APP_LAKES = ("pleasant", "roosevelt", "apache", "canyon", "saguaro", "bartlett", "alamo")
+STALE_DAYS = 10             # app lake whose newest image is older than this -> ::warning::
+PHX = timezone(timedelta(hours=-7))  # America/Phoenix: UTC-7 all year (no DST)
+RUN_GAP_HOURS = 26          # previous satellite run longer ago than this -> ::warning:: (cause "no run")
+WORKFLOW_FILE = "satellite.yml"
 SCL_NODATA, SCL_SHADOW, SCL_WATER = 0, 3, 6
 SCL_CLOUD = (3, 8, 9, 10)   # cloud shadow, cloud medium/high probability, thin cirrus
 SCL_SNOW = 11
@@ -149,10 +157,16 @@ class EarthSearch:
     keys = {"visual": "visual", "red": "red", "green": "green", "nir": "nir", "scl": "scl"}
 
     def search(self, bbox, start, end) -> list[dict]:
+        # No server-side eo:cloud_cover filter: the full catalog is needed for the staleness report
+        # (newest_scene_date / skipped). scene_ok() applies the same "< SCENE_CLOUD_MAX" filter in code
+        # (an item without eo:cloud_cover is dropped, as the server-side `lt` query did).
         body = {"collections": [COLLECTION], "bbox": bbox, "limit": 100,
-                "datetime": f"{start:%Y-%m-%dT00:00:00Z}/{end:%Y-%m-%dT23:59:59Z}",
-                "query": {"eo:cloud_cover": {"lt": SCENE_CLOUD_MAX}}}
+                "datetime": f"{start:%Y-%m-%dT00:00:00Z}/{end:%Y-%m-%dT23:59:59Z}"}
         return http_json("POST", EARTH_SEARCH, json=body).get("features", [])
+
+    def scene_ok(self, item: dict) -> bool:
+        cc = item["properties"].get("eo:cloud_cover")
+        return cc is not None and float(cc) < SCENE_CLOUD_MAX
 
     def href(self, h: str) -> str:
         if h.startswith("s3://"):
@@ -178,8 +192,10 @@ class PlanetaryComputer(EarthSearch):
     def search(self, bbox, start, end) -> list[dict]:
         body = {"collections": [COLLECTION], "bbox": bbox, "limit": 100,
                 "datetime": f"{start:%Y-%m-%dT00:00:00Z}/{end:%Y-%m-%dT23:59:59Z}"}
-        feats = http_json("POST", PC_SEARCH, json=body).get("features", [])
-        return [f for f in feats if (f["properties"].get("eo:cloud_cover") or 0) < SCENE_CLOUD_MAX]
+        return http_json("POST", PC_SEARCH, json=body).get("features", [])
+
+    def scene_ok(self, item: dict) -> bool:
+        return (item["properties"].get("eo:cloud_cover") or 0) < SCENE_CLOUD_MAX
 
     def href(self, h: str) -> str:
         if PlanetaryComputer._token is None:
@@ -408,7 +424,8 @@ def url_for(key: str, d: str) -> str:
     return f"{PUBLIC_BASE}/{key}/{d}.jpg"
 
 
-def process_lake(key: str, lake: dict, prev: dict, today: date, write_images: bool) -> dict:
+def process_lake(key: str, lake: dict, prev: dict, today: date, write_images: bool,
+                 phx_today: date | None = None) -> dict:
     bbox = lake_bbox(lake)
     have = existing_dates(key)
     backfill = not have
@@ -421,21 +438,33 @@ def process_lake(key: str, lake: dict, prev: dict, today: date, write_images: bo
     new_entries = []
     errors = []
     used = None
+    catalog = None   # every acquisition date in the search window (any cloud), from the provider used
+    evals = {}       # date -> [reason, ...] for acquisitions evaluated and rejected (staleness report)
+    tile_ok = set()  # dates with at least one acquisition passing the whole-tile cloud filter
     for provider in PROVIDERS:
+        cur = None
         try:
-            groups = group_scenes(provider.search(bbox, start, today))
-            log(f"  {key}: {provider.name}: {len(groups)} acquisitions since {start} (scene cloud < {SCENE_CLOUD_MAX}%)")
+            items = provider.search(bbox, start, today)
+            catalog = sorted({g["date"] for g in group_scenes(items)}, reverse=True)
+            evals = {}
+            groups = group_scenes([it for it in items if provider.scene_ok(it)])
+            tile_ok = {g["date"] for g in groups}
+            log(f"  {key}: {provider.name}: {len(groups)} acquisitions since {start} (scene cloud < {SCENE_CLOUD_MAX}%), "
+                f"{len(catalog)} dates in catalog (any cloud), newest {catalog[0] if catalog else None}")
             seen_dates = set()
             for g in groups:
                 if g["date"] <= newest_have:
                     break  # everything older is already on disk (or was rejected before)
                 if g["date"] in seen_dates:
                     continue  # second overpass the same day: one image per date, newest passing wins
+                cur = g["date"]
                 cloud, nodata = scl_check(provider, g, grid20)
                 ok = cloud <= LOCAL_CLOUD_MAX and nodata < NODATA_MAX
                 log(f"    {g['date']} {g['items'][0]['id']} tiles={len(g['items'])} scene={g['cloud']:.0f}% "
                     f"local_cloud={cloud:.1f}% nodata={nodata:.1f}% -> {'OK' if ok else 'skip'}")
                 if not ok:
+                    evals.setdefault(g["date"], []).append("clouds" if cloud > LOCAL_CLOUD_MAX else "empty data")
+                    cur = None
                     continue
                 seen_dates.add(g["date"])
                 out = SAT / key / f"{g['date']}.jpg"
@@ -447,6 +476,7 @@ def process_lake(key: str, lake: dict, prev: dict, today: date, write_images: bo
                 new_entries.append({"date": g["date"], "cloud_pct": int(round(cloud)), "scene_id": g["items"][0]["id"],
                                     "scene_ids": [i["id"] for i in g["items"]], "sensed_at": g["datetime"].strftime("%Y-%m-%dT%H:%M:%SZ"),
                                     "source": provider.name, "clarity": cl})
+                cur = None
                 if not backfill or len(new_entries) >= BACKFILL_CAP:
                     break
             used = provider.name
@@ -455,6 +485,8 @@ def process_lake(key: str, lake: dict, prev: dict, today: date, write_images: bo
             errors.append(f"{provider.name}: {e}")
             log(f"  {key}: {provider.name} failed: {e}")
             new_entries = []
+            if cur:
+                evals.setdefault(cur, []).append("read error")
     # history: previous entries still on disk + new ones, newest first
     for ne in new_entries:
         hist[ne["date"]] = {"url": url_for(key, ne["date"]), "date": ne["date"], "cloud_pct": ne["cloud_pct"]}
@@ -489,7 +521,42 @@ def process_lake(key: str, lake: dict, prev: dict, today: date, write_images: bo
                       f"cloud and < {NODATA_MAX}% nodata over the lake")
     if errors and used is None:
         st["note"] = "imagery sources unavailable this run: " + "; ".join(errors)[:300]
+    # staleness report (checked_at is stamped by main() with the run's generated_at)
+    st["checked_at"] = None
+    st["age_days"] = age_days(st["latest_date"], phx_today or today)  # Phoenix date of the run (= sensing-date basis)
+    st["newest_scene_date"] = catalog[0] if catalog else None
+    st["skipped"] = skipped_list(catalog or [], st["latest_date"], set(have) | {e["date"] for e in new_entries},
+                                 evals, tile_ok)
     return st
+
+
+def age_days(latest: str | None, today: date) -> int | None:
+    try:
+        return (today - date.fromisoformat(latest)).days if latest else None
+    except ValueError:
+        return None
+
+
+def skipped_list(catalog: list[str], latest: str | None, image_dates: set, evals: dict,
+                 tile_ok: set) -> list[dict]:
+    """Catalog acquisitions newer than `latest` (all of them when there is no image) that did not become an
+    image, newest first, one entry per date. Reason: what the evaluation found ("clouds" = crop-local cloud
+    > LOCAL_CLOUD_MAX, "empty data" = crop-local nodata >= NODATA_MAX, "read error" = COG read failed);
+    a date never evaluated is "clouds" when it only had whole-tile cloud >= SCENE_CLOUD_MAX (filtered out
+    before evaluation), else "not processed" (loop stopped first, e.g. backfill cap)."""
+    out = []
+    for d in catalog:  # newest first
+        if (latest and d <= latest) or d in image_dates:
+            continue
+        rs = evals.get(d)
+        if rs:
+            reason = "+".join(dict.fromkeys(rs))  # same-date overpasses merged, unique reasons in order
+        elif d not in tile_ok:
+            reason = "clouds"  # whole-tile eo:cloud_cover >= SCENE_CLOUD_MAX: never evaluated
+        else:
+            reason = "not processed"
+        out.append({"date": d, "reason": reason})
+    return out[:SKIPPED_MAX]
 
 
 def cleanup(today: date) -> list[str]:
@@ -524,6 +591,105 @@ def check_shorelines(shores: dict) -> int:
     return 1 if bad else 0
 
 
+# ---------------------------------------------------------------- staleness report
+def _parse_ts(v) -> datetime | None:
+    try:
+        dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return dt.astimezone(timezone.utc) if dt.tzinfo else None
+    except ValueError:
+        return None
+
+
+def previous_run(run_started: datetime, prev_doc: dict) -> tuple[datetime | None, datetime, str]:
+    """(previous satellite run time, this run's time, basis). Prefers the Actions API (satellite.yml runs,
+    any event, excluding this run and runs that were cancelled before doing anything); falls back to the
+    previous sat/status.json generated_at (written by every run that pushed)."""
+    token, repo, run_id = os.environ.get("GH_TOKEN"), os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_RUN_ID")
+    this = run_started
+    if token and repo:
+        try:
+            hdr = {"User-Agent": UA, "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}"}
+            api = f"https://api.github.com/repos/{repo}/actions"
+            if run_id:
+                r = requests.get(f"{api}/runs/{run_id}", headers=hdr, timeout=30)
+                if r.status_code == 200:
+                    this = _parse_ts(r.json().get("created_at")) or this
+            r = requests.get(f"{api}/workflows/{WORKFLOW_FILE}/runs", headers=hdr, timeout=30,
+                             params={"per_page": 30, "created": f"<{this.strftime('%Y-%m-%dT%H:%M:%SZ')}"})
+            if r.status_code == 200:
+                times = [_parse_ts(w.get("created_at")) for w in r.json().get("workflow_runs", [])
+                         if str(w.get("id")) != str(run_id) and w.get("conclusion") != "cancelled"]
+                times = [t for t in times if t and t < this]
+                return (max(times) if times else None), this, "actions-api"
+            log(f"  actions API: HTTP {r.status_code}; falling back to sat/status.json generated_at")
+        except requests.RequestException as e:
+            log(f"  actions API failed ({e}); falling back to sat/status.json generated_at")
+    return _parse_ts(prev_doc.get("generated_at")), this, "status.json"
+
+
+def stale_cause(st: dict, no_run: bool) -> str:
+    """Why a lake's newest image is old. The newest skipped acquisition's reason wins (as stored, e.g.
+    "empty data" or "clouds+empty data"): it is the scene that would have refreshed the image. Only with
+    nothing skipped: "no run" (previous run > RUN_GAP_HOURS earlier), "sources unavailable" (this lake's
+    imagery sources failed this run), else "no newer scene in catalog"."""
+    sk = st.get("skipped") or []
+    if sk:
+        return str(sk[0].get("reason") or "unknown")
+    if no_run:
+        return "no run"
+    if st.get("source_error") or str(st.get("note") or "").startswith("imagery sources unavailable"):
+        return "sources unavailable"
+    return "no newer scene in catalog"
+
+
+def staleness_report(lakes: dict, processed: list, prev_doc: dict, run_started: datetime) -> None:
+    prev_at, this_at, basis = previous_run(run_started, prev_doc)
+    gap_h = (this_at - prev_at).total_seconds() / 3600 if prev_at else None
+    no_run = gap_h is not None and gap_h > RUN_GAP_HOURS
+    if no_run:
+        log(f"::warning title=Satellite run gap::previous satellite run was {gap_h:.1f} h before this one "
+            f"(> {RUN_GAP_HOURS} h; {prev_at:%Y-%m-%d %H:%M} UTC, from {basis})")
+    rows = []
+    for key in LAKES:
+        st = lakes.get(key)
+        if not st:
+            continue
+        sk = " ".join(f"{s['date'][5:]}:{s['reason']}" for s in st.get("skipped") or []) or "-"
+        rows.append((key, st.get("latest_date") or "none", "-" if st.get("age_days") is None else str(st["age_days"]),
+                     st.get("newest_scene_date") or "none", sk, "" if key in processed else "(not checked this run)"))
+    hdr = ("lake", "latest image", "age_days", "newest scene", "skipped (MM-DD:reason)", "")
+    w = [max(len(r[i]) for r in rows + [hdr]) for i in range(len(hdr))]
+    log("\nSTALENESS REPORT (age_days = America/Phoenix date of this run - latest image date)")
+    for r in [hdr] + rows:
+        log("  " + "  ".join(c.ljust(w[i]) for i, c in enumerate(r)).rstrip())
+    if gap_h is not None:
+        log(f"  previous satellite run: {prev_at:%Y-%m-%d %H:%M} UTC ({gap_h:.1f} h before this run, from {basis})")
+    else:
+        log(f"  previous satellite run: unknown ({basis})")
+    warns = []
+    for key in APP_LAKES:
+        st = lakes.get(key)
+        if not st or key not in processed:
+            continue
+        age = st.get("age_days")
+        if age is None or age > STALE_DAYS:
+            msg = (f"{key}: newest image {st.get('latest_date') or 'none'} is "
+                   f"{'n/a' if age is None else age} days old; cause: {stale_cause(st, no_run)}")
+            warns.append(msg)
+            log(f"::warning title=Stale satellite::{msg}")
+    summ = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summ:
+        lines = ["## Satellite staleness report", "",
+                 "| lake | latest image | age_days | newest scene | skipped |", "|---|---|---|---|---|"]
+        lines += [f"| {(r[0] + ' ' + r[5]).strip()} | {r[1]} | {r[2]} | {r[3]} | {r[4]} |" for r in rows]
+        lines += ["", "Previous satellite run: " + (f"{prev_at:%Y-%m-%d %H:%M} UTC, {gap_h:.1f} h before this run"
+                                                     f"{' **(> %d h)**' % RUN_GAP_HOURS if no_run else ''} ({basis})"
+                                                     if gap_h is not None else f"unknown ({basis})")]
+        lines += [""] + [f"- :warning: {m}" for m in warns]
+        with open(summ, "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--lakes", default=",".join(LAKES))
@@ -533,7 +699,9 @@ def main(argv=None) -> int:
     shores = json.loads(SHORELINES.read_text(encoding="utf-8"))["lakes"]
     if args.check:
         return check_shorelines(shores)
-    today = datetime.now(timezone.utc).date()
+    run_started = datetime.now(timezone.utc)
+    today = run_started.date()                  # UTC: search window + 30-day cleanup (unchanged)
+    phx_today = run_started.astimezone(PHX).date()  # age_days basis: image dates are Sentinel-2 sensing dates = Phoenix dates
     try:
         prev_doc = json.loads(STATUS.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -544,28 +712,42 @@ def main(argv=None) -> int:
         for r in cleanup(today):
             log(f"deleted sat/{r} (older than {KEEP_DAYS} days)")
     lakes_out = dict(prev_lakes)
+    processed = []
     for key in [k.strip() for k in args.lakes.split(",") if k.strip()]:
         if key not in shores:
             log(f"{key}: no shoreline; skipped")
             continue
         log(f"{key}:")
+        processed.append(key)
         try:
-            lakes_out[key] = process_lake(key, shores[key], prev_lakes.get(key, {}), today, write)
+            lakes_out[key] = process_lake(key, shores[key], prev_lakes.get(key, {}), today, write, phx_today)
         except Exception as e:  # noqa: BLE001  one lake never breaks the others
             log(f"  {key}: FAILED {e}")
             keep = prev_lakes.get(key)
-            lakes_out[key] = keep if keep else {"latest_url": None, "latest_date": None, "cloud_pct": None,
+            lakes_out[key] = dict(keep) if keep else {"latest_url": None, "latest_date": None, "cloud_pct": None,
                                                 "scene_id": None, "source": None, "bbox": lake_bbox(shores[key]),
                                                 "history": [], "credit": None, "note": f"processing failed: {e}"[:300],
                                                 "clarity": {"status": None, "ndti": None, "date": None,
                                                             "reliable": False, "reason": "processing failed"}}
+            lakes_out[key].update(age_days=age_days(lakes_out[key].get("latest_date"), phx_today),
+                                  newest_scene_date=None, skipped=[], source_error=True)
         s = lakes_out[key]
         log(f"  => latest {s.get('latest_date')} cloud {s.get('cloud_pct')}% {s.get('source')} "
             f"clarity {s['clarity'].get('status')} ({s['clarity'].get('ndti')}, {s['clarity'].get('reason')}) "
             f"history {len(s.get('history') or [])} note {s.get('note')}")
-    doc = {"generated_at": datetime.now(timezone(timedelta(hours=-7))).isoformat(timespec="seconds"),
+    generated_at = datetime.now(PHX).isoformat(timespec="seconds")
+    for key in processed:
+        if key in lakes_out:
+            lakes_out[key]["checked_at"] = generated_at
+    doc = {"generated_at": generated_at,
            "date_basis": "UTC sensing date (Sentinel-2 passes ~18:00 UTC, same as the America/Phoenix date)",
            "lakes": {k: lakes_out[k] for k in LAKES if k in lakes_out}}
+    try:
+        staleness_report(doc["lakes"], processed, prev_doc, run_started)
+    except Exception as e:  # noqa: BLE001  the report must never stop status.json from being written
+        log(f"::warning::satellite staleness report failed: {e}")
+    for st in doc["lakes"].values():
+        st.pop("source_error", None)
     if write:
         SAT.mkdir(exist_ok=True)
         tmp = STATUS.with_suffix(".tmp")

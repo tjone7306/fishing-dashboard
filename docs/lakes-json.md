@@ -6,6 +6,8 @@ Compact UTF-8 JSON, always ≤ 32 KB (typically ~26 KB; ~28 KB worst case with e
 The size cap is a self-imposed guard (`MAX_BYTES` in `scripts/emit_lakes_json.py`). It was raised from 8 KB to
 32 KB when `wind`, `satellite` and `clarity` were added; the iPhone app tolerates this size. Adding `fishing_today`,
 `ramps` and `wind.history_12h` took the file from ~16.6 KB to ~26 KB (measured 25,945 bytes on 2026-12-02).
+The satellite staleness fields (2026-12-07) add ~1.2 KB typical and ≤ ~2.9 KB worst case (6 `skipped` on every
+lake): 28,136 → 29,324 bytes with that day's real values, ~31,000 bytes worst case.
 **Contract:** same URL, existing fields are never renamed, removed or retyped; new fields may be added.
 The file is only written after every check passes. A partial or broken file is never published. If one lake's
 source fails, that lake keeps its last good values with `source_ok: false` and `stale: true`.
@@ -161,6 +163,10 @@ Copernicus **Sentinel-2 L2A** read from the public **Element84 Earth Search** ST
 | `history` | array | up to 8 images, newest first: `{url, date, cloud_pct}` (includes the latest). Images are kept 30 days. The cap of 8 is applied both in `sat/status.json` (`HISTORY_MAX` in `scripts/satellite.py`) and here. A lake with fewer than 8 had fewer passing scenes in the last 30 days; nothing cuts it below 8 |
 | `credit` | string or null | `Contains modified Copernicus Sentinel data <year>`. Show it with the image |
 | `note` | string or null | why there is no image (e.g. no scene with ≤ 20% cloud in 20 days, or sources unavailable); null otherwise |
+| `checked_at` | string or null | *(added 2026-12-07, staleness)* ISO 8601 with `-07:00`: when the satellite run last checked this lake (the run's `sat/status.json` `generated_at`). Advances every run even when no new image passed. Null until the first run with this field |
+| `age_days` | integer or null | *(added 2026-12-07)* whole days from `latest_date` to the America/Phoenix date of the run (the date in `checked_at`; same basis as the sensing dates). Not recomputed by later refreshes. Null when there is no image |
+| `newest_scene_date` | string or null | *(added 2026-12-07)* `YYYY-MM-DD` of the newest Sentinel-2 acquisition the catalog has over the lake crop in the search window (20 days; 30 when backfilling), **regardless of cloud**. Later than `latest_date` = newer scenes exist but none passed. Null if the catalog has none or could not be reached |
+| `skipped` | array | *(added 2026-12-07)* up to 6 `{date, reason}`, newest first, one per date: catalog acquisitions newer than `latest_date` (all checked ones when there is no image) that did not become an image. `reason`: `clouds` (crop-local cloud > 20%, or whole-tile cloud ≥ 60% so it was not evaluated), `empty data` (crop-local nodata ≥ 5%: lake at the swath edge), `read error` (image read failed), `not processed` (not reached, e.g. backfill cap of 8). Same-date overpasses with different results are joined with `+` (e.g. `clouds+empty data`). `[]` = nothing newer was skipped |
 
 Scene choice: scenes from the last 20 days with whole-tile cloud < 60%, newest first. The newest with ≤ 20% crop-local
 cloud and < 5% nodata wins. A lake with no images yet backfills every passing scene from the last 30 days (max 8).
@@ -170,6 +176,14 @@ then 768 px (same bbox, so the overlay corners don't change). Clarity is compute
 When nothing new passes, the last good image stays `latest` with its real date. Sentinel-2 revisits every ~5 days
 (2–3 days with three satellites), so "latest" is often several days old. Clouds can stop updates for days.
 Pixels are 10 m.
+
+Staleness: `checked_at` / `age_days` / `newest_scene_date` / `skipped` explain an old `latest_date`. The satellite run
+also prints a staleness table (and writes it to the job summary) and raises a GitHub Actions `::warning::` when one of
+the 7 app lakes has `age_days` > 10 or no image (cause: the `reason` of the newest
+`skipped` entry, e.g. `empty data`; with nothing skipped: `no run` (previous run > 26 h earlier),
+`sources unavailable` or `no newer scene in catalog`), and when the previous satellite run was > 26 h earlier. `daily-refresh.yml` dispatches
+`satellite.yml` after 1:00 PM Phoenix if no satellite run was created since then (the cron slot is often late or
+dropped).
 
 ## Clarity (`clarity`, added, heuristic)
 Computed from the same scene as `satellite.latest_*`.

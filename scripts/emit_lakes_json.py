@@ -71,7 +71,9 @@ WIND_KEYS = ("speed_mph", "gust_mph", "dir_deg", "dir_text", "sustained_hours", 
 WIND_LIST_KEYS = ("windward_segments", "history_12h")  # always arrays, never null
 WIND_HIST_KEYS = ("t", "mph", "dir_deg")
 SAT_KEYS = ("latest_url", "latest_date", "cloud_pct", "scene_id", "source", "sensed_at", "bbox",
-            "history", "credit", "note")
+            "history", "credit", "note", "checked_at", "age_days", "newest_scene_date", "skipped")
+SAT_SKIPPED_KEYS = ("date", "reason")
+SAT_SKIPPED_MAX = 6  # same cap as SKIPPED_MAX in scripts/satellite.py (lakes.json size budget)
 CLARITY_KEYS = ("status", "ndti", "date", "reliable", "reason")
 CLARITY_STATUS = ("clear", "stained", "muddy", None)
 RAMP_KEYS = ("name", "status", "note", "official_url", "checked")
@@ -627,6 +629,14 @@ def satellite_obj(st: dict | None) -> dict:
         for h in (st.get("history") or [])[:8] if isinstance(h, dict)
     ]
     out["bbox"] = [_r(v, 5) for v in st["bbox"]] if isinstance(st.get("bbox"), list) and len(st["bbox"]) == 4 else None
+    age = out["age_days"]
+    out["age_days"] = age if isinstance(age, int) and not isinstance(age, bool) else None
+    for f in ("checked_at", "newest_scene_date"):
+        out[f] = out[f] if isinstance(out[f], str) and out[f] else None
+    out["skipped"] = [
+        {"date": s.get("date"), "reason": str(s.get("reason") or "")[:24] or None}
+        for s in (st.get("skipped") or [])[:SAT_SKIPPED_MAX] if isinstance(s, dict) and isinstance(s.get("date"), str)
+    ]
     if not st:
         out["note"] = "no satellite status yet"
     return out
@@ -689,6 +699,13 @@ def _validate_extras(lk: dict) -> None:
             raise SystemExit(f"lakes.json: {k} satellite shape")
         if (s["latest_url"] is None) != (s["latest_date"] is None):
             raise SystemExit(f"lakes.json: {k} satellite latest_url/latest_date mismatch")
+        if s["age_days"] is not None and (isinstance(s["age_days"], bool) or not isinstance(s["age_days"], int)):
+            raise SystemExit(f"lakes.json: {k} satellite.age_days not int")
+        sk = s["skipped"]
+        if (not isinstance(sk, list) or len(sk) > SAT_SKIPPED_MAX
+                or any(not isinstance(e, dict) or tuple(e) != SAT_SKIPPED_KEYS or not isinstance(e["date"], str)
+                       for e in sk)):
+            raise SystemExit(f"lakes.json: {k} satellite.skipped shape/size")
     c = lk.get("clarity")
     if c is not None:
         if not isinstance(c, dict) or tuple(c) != CLARITY_KEYS or c["status"] not in CLARITY_STATUS:
