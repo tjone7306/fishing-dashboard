@@ -82,6 +82,8 @@ jobs:
               rm -f .refresh_commit_msg
             fi
             git add -A -- index.html lakes.json guides.json lake/az tournaments.json sitemap.xml
+            # watershed.json only exists after the first run with SRP data; a missing pathspec would fail.
+            if [ -e watershed.json ]; then git add -A -- watershed.json; fi
             if git diff --cached --quiet; then
               echo "No changes; nothing to commit."
               return 1

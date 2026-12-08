@@ -1634,6 +1634,17 @@ def main():
         log(f"guides.json {'updated' if g_changed else 'unchanged'}")
     except Exception as e:  # noqa: BLE001
         log(f"WARN guides.json not emitted: {e}")
+    # watershed.json: SRP Salt/Verde + CAP storage roll-up (docs/watershed-json.md). Best-effort like
+    # guides.json; skipped entirely when SRP failed this run so the previous file is kept.
+    if srp:
+        try:
+            import emit_watershed_json  # noqa: E402
+            w_changed, _ = emit_watershed_json.emit(srp, cap, NOW)
+            log(f"watershed.json {'updated' if w_changed else 'unchanged'}")
+        except Exception as e:  # noqa: BLE001
+            log(f"WARN watershed.json not emitted: {e}")
+    else:
+        log("WARN watershed.json not emitted: SRP unavailable; previous file kept")
     msg = f'daily refresh {NOW.strftime("%Y-%m-%d %H:%M")} MST'
     (ROOT / ".refresh_commit_msg").write_text(msg + "\n")
     log(f"OK {msg}; failed sources: {failed or 'none'}; guides: {guides_changed}")
