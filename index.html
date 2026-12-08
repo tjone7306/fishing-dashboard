@@ -1606,14 +1606,89 @@
   function score(t,w,p){ // simple fishability score: warmth + low wind
     return (t-65) - Math.max(0,(w-8))*1.5 - (p>=80?5:0);
   }
-  fetch(url).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
-    if (d) { window.__fcst7day = d; document.dispatchEvent(new CustomEvent('fcst7day-ready', {detail:d})); }
-    if(!d || !d.daily) {
-      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:14px">Forecast temporarily unavailable</div>';
-      pickEl.textContent = 'Will retry on next page load.';
-      return;
+  function usableDaily(dly){
+    return !!(dly && Array.isArray(dly.time) && dly.time.length &&
+              Array.isArray(dly.temperature_2m_max) && Array.isArray(dly.temperature_2m_min));
+  }
+  function arrAt(a, i){ return (Array.isArray(a) && a[i] != null) ? a[i] : null; }
+  function showUnavailable(){
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:14px">Forecast temporarily unavailable</div>';
+    if(pickEl) pickEl.textContent = 'Will retry on next page load.';
+  }
+  // Tell the tap-to-expand script that fallback tiles (no hourly data) are in the grid.
+  function announceFallback(src){
+    try { document.dispatchEvent(new CustomEvent('fcst7day-fallback', {detail:{source:src}})); } catch(e){}
+  }
+  // Fallback (a): tiles from embedded #bs-data by_day
+  function readBsByDay(){
+    try {
+      var el = document.getElementById('bs-data'); if(!el) return null;
+      var bd = JSON.parse(el.textContent).by_day;
+      if(!Array.isArray(bd) || !bd.length) return null;
+      for(var i=0;i<bd.length;i++){ if(!bd[i] || bd[i].high_f == null) return null; }
+      return bd;
+    } catch(e){ return null; }
+  }
+  function cloudIcon(c){
+    if(c == null || isNaN(c)) return '🌤️';
+    if(c <= 20) return '☀️';
+    if(c <= 60) return '⛅';
+    return '☁️';
+  }
+  function renderByDay(bd){
+    var TIER_RANK = {peak:5, good:4, fair:3, tough:2, skip:1};
+    var html = '', bestIdx = 0, bestRank = -1;
+    for(var i=0;i<bd.length;i++){
+      var d = bd[i];
+      var mph = d.wind_mph != null ? Math.round(d.wind_mph) : null;
+      var windText = (mph != null && mph < 2) ? 'Calm' : ((d.wind_dir||'') + ' ' + (mph != null ? mph : '')).trim();
+      var r = TIER_RANK[d.tier] || 0;
+      if(r > bestRank){ bestRank = r; bestIdx = i; }
+      html += '<div class="fcst-tile" data-i="'+i+'">'+
+              '<div class="fcst-day">'+(d.label || '')+'</div>'+
+              '<div class="fcst-ic">'+cloudIcon(d.cloud_pct_avg)+'</div>'+
+              '<div class="fcst-hi">'+Math.round(d.high_f)+'°</div>'+
+              '<div class="fcst-lo">Lo '+(d.low_f != null ? Math.round(d.low_f)+'°' : '–')+'</div>'+
+              '<div class="fcst-wind">'+windText+'</div>'+
+              '</div>';
     }
-    var dly = d.daily;
+    grid.innerHTML = html;
+    var pickTile = grid.querySelector('[data-i="'+bestIdx+'"]');
+    if(pickTile) pickTile.classList.add('pick');
+    var p = bd[bestIdx];
+    if(pickEl && p) pickEl.innerHTML = '<b>'+(p.label||'')+'</b>'+(p.is_today?' (today)':'')+(p.verdict?' &mdash; '+p.verdict:'');
+  }
+  // Fallback (b): first lake in lakes.json with a usable Open-Meteo daily block
+  function firstLakeDaily(j){
+    var lakes = j && j.lakes;
+    if(!lakes) return null;
+    var list = Array.isArray(lakes) ? lakes : Object.keys(lakes).map(function(k){ return lakes[k]; });
+    for(var i=0;i<list.length;i++){ if(list[i] && usableDaily(list[i].daily)) return list[i].daily; }
+    return null;
+  }
+  function runFallback(){
+    var bd = readBsByDay();
+    if(bd){
+      try { renderByDay(bd); announceFallback('bs-data'); return; } catch(e){}
+    }
+    fetch('lakes.json', {cache:'no-cache'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      var dly = firstLakeDaily(j);
+      if(!dly){ showUnavailable(); return; }
+      renderDaily(dly);
+      announceFallback('lakes.json');
+    }).catch(showUnavailable);
+  }
+
+  fetch(url).then(function(r){
+    if(!r.ok) throw new Error('http ' + r.status);
+    return r.json();
+  }).then(function(d){
+    if(!d || !usableDaily(d.daily)) throw new Error('no daily');
+    window.__fcst7day = d; document.dispatchEvent(new CustomEvent('fcst7day-ready', {detail:d}));
+    renderDaily(d.daily);
+  }).catch(runFallback);
+
+  function renderDaily(dly){
     var html = '';
     var bestIdx = 0, bestScore = -999;
     var dailyData = [];
@@ -1622,11 +1697,11 @@
       var dayShort = dayNames[date.getDay()];
       var hi = Math.round(dly.temperature_2m_max[i]);
       var lo = Math.round(dly.temperature_2m_min[i]);
-      var wMax = Math.round(dly.wind_speed_10m_max[i]);
-      var wDeg = dly.wind_direction_10m_dominant[i];
+      var wMax = Math.round(arrAt(dly.wind_speed_10m_max, i) || 0);
+      var wDeg = arrAt(dly.wind_direction_10m_dominant, i) || 0;
       var dir = wMax<2 ? 'Calm' : windDir(wDeg);
-      var pop = dly.precipitation_probability_max[i] || 0;
-      var ic = wmoIcon(dly.weather_code[i]);
+      var pop = arrAt(dly.precipitation_probability_max, i) || 0;
+      var ic = wmoIcon(arrAt(dly.weather_code, i));
       var s = score(hi, wMax, pop);
       dailyData.push({i:i, hi:hi, lo:lo, wMax:wMax, dir:dir, pop:pop, dayFull:dayFull[date.getDay()], score:s});
       if(s > bestScore){ bestScore = s; bestIdx = i; }
@@ -1656,10 +1731,7 @@
     if(p.pop < 15) rationale.push('dry');
     var when = (bestIdx===0?'today':(bestIdx===1?'tomorrow':p.dayFull));
     pickEl.innerHTML = '<b>'+p.dayFull+'</b> ('+when+') &mdash; '+p.hi+'° hi, '+rationale.join(', ')+'.';
-  }).catch(function(){
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:14px">Forecast temporarily unavailable</div>';
-    pickEl.textContent = 'Will retry on next page load.';
-  });
+  }
 })();
 
 // --- HABITAT STRUCTURE MAP (AZGFD GPX + live SRP elevation) ---
@@ -2175,6 +2247,8 @@
 
   var DATA = null;
   document.addEventListener('fcst7day-ready', function(e){ DATA = e.detail; bindTiles(); });
+  // Fallback tiles (Open-Meteo unavailable): no hourly data, but still bind taps
+  document.addEventListener('fcst7day-fallback', function(){ bindTiles(); });
   if (window.__fcst7day) { DATA = window.__fcst7day; bindTiles(); }
   // also retry once tiles are decorated
   setTimeout(bindTiles, 1500);
@@ -2184,7 +2258,7 @@
 
   function bindTiles(){
     var tiles = grid.querySelectorAll('.fcst-tile');
-    if (!tiles.length || !DATA) return;
+    if (!tiles.length) return;
     tiles.forEach(function(tile){
       if (tile.__fdBound) return;
       tile.__fdBound = true;
@@ -2226,18 +2300,19 @@
   }
 
   function render(dayIdx){
-    if (!DATA || !DATA.hourly || !DATA.hourly.time) {
-      detail.innerHTML = '<div class="fcst-detail-h"><div class="fd-title">Hourly data unavailable</div><button class="fcst-detail-close" aria-label="Close">×</button></div>';
+    var dTime = (DATA && DATA.daily && Array.isArray(DATA.daily.time)) ? DATA.daily.time[dayIdx] : null;
+    if (!DATA || !DATA.hourly || !Array.isArray(DATA.hourly.time) || !dTime) {
+      detail.innerHTML = '<div class="fcst-detail-h"><div class="fd-title">Hourly detail unavailable</div><button class="fcst-detail-close" type="button" aria-label="Close">×</button></div>';
       bindClose();
       return;
     }
-    var d0 = new Date(DATA.daily.time[dayIdx] + 'T00:00:00');
+    var d0 = new Date(dTime + 'T00:00:00');
     var dayStr = dayFull[d0.getDay()] + ' · ' + fmtDate(d0);
     // slice 24h starting at this day's midnight
     var allTimes = DATA.hourly.time;
     var startIdx = -1;
     for (var k=0;k<allTimes.length;k++){
-      if (allTimes[k].slice(0,10) === DATA.daily.time[dayIdx]) { startIdx = k; break; }
+      if (allTimes[k].slice(0,10) === dTime) { startIdx = k; break; }
     }
     if (startIdx === -1) startIdx = dayIdx * 24;
     var hours = [];
