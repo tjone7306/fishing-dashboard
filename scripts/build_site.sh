@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Build the GitHub Pages artifact directory `_site` from the repo root.
+# Called by .github/workflows/pages.yml; also runnable locally for testing:
+#   bash scripts/build_site.sh            # builds ./_site, prints the content hash
+#
+# 1. Copies only publishable files (no repo tooling, docs, Netlify config, Python, etc.).
+# 2. Writes a deterministic content hash to _site/deployed-hash.txt:
+#    sha256 over the sorted list of "<sha256>  <path>" lines for every file in _site
+#    (excluding deployed-hash.txt itself). Not a dotfile on purpose:
+#    actions/upload-pages-artifact drops hidden files.
+# Prints the hash as the last line of stdout.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+rm -rf _site
+mkdir _site
+
+rsync -a \
+  --exclude='.git' \
+  --exclude='.github' \
+  --exclude='scripts' \
+  --exclude='docs' \
+  --exclude='netlify' \
+  --exclude='netlify.toml' \
+  --exclude='CLAUDE.md' \
+  --exclude='.gitignore' \
+  --exclude='*.md' \
+  --exclude='*.py' \
+  --exclude='.DS_Store' \
+  --exclude='.gen-dump' \
+  --exclude='__pycache__' \
+  --exclude='_site' \
+  ./ _site/
+
+if command -v sha256sum >/dev/null 2>&1; then
+  sha() { sha256sum "$@"; }
+else
+  sha() { shasum -a 256 "$@"; }
+fi
+
+hash="$(
+  cd _site
+  find . -type f ! -path './deployed-hash.txt' | LC_ALL=C sort | while IFS= read -r f; do
+    printf '%s  %s\n' "$(sha "$f" | cut -d' ' -f1)" "$f"
+  done | sha | cut -d' ' -f1
+)"
+
+printf '%s\n' "$hash" > _site/deployed-hash.txt
+echo "$hash"

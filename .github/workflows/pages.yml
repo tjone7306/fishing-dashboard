@@ -1,0 +1,97 @@
+name: pages
+
+# Deploy b4u.fish to GitHub Pages (Actions-based deploy, custom domain via CNAME).
+#
+# Why workflow_run: daily-refresh.yml and satellite.yml commit data to main with the
+#   default GITHUB_TOKEN, and pushes made with GITHUB_TOKEN do NOT trigger `push`
+#   workflows. Without the workflow_run trigger, refreshed data would never deploy.
+#   For workflow_run we only deploy when the triggering run succeeded, and we always
+#   check out the latest main (not the triggering run's SHA).
+# Why a single job: Actions minutes are billed per job, rounded up to the next minute,
+#   so build + hash-check + deploy all live in one short job.
+# Why the content hash: scripts/build_site.sh writes a deterministic sha256 of the
+#   built site to _site/deployed-hash.txt, which is published with the site. Before
+#   deploying we fetch the live https://b4u.fish/deployed-hash.txt; if it matches, the
+#   site content is unchanged and the deploy steps are SKIPPED. Refresh runs that change
+#   nothing publishable (and repeated triggers) cost only a few seconds, which keeps
+#   private-repo Actions minutes low.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - ".github/**"
+      - "scripts/**"
+      - "docs/**"
+      - "netlify/**"
+      - "netlify.toml"
+      - "CLAUDE.md"
+      - "**/*.md"
+      - ".gitignore"
+  workflow_dispatch: {}
+  workflow_run:
+    workflows: [daily-refresh, satellite]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Build _site and content hash
+        id: build
+        run: |
+          set -euo pipefail
+          hash="$(bash scripts/build_site.sh | tail -n 1)"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          echo "Built _site, content hash $hash"
+
+      - name: Compare with live deployed-hash.txt
+        id: check
+        env:
+          NEW_HASH: ${{ steps.build.outputs.hash }}
+        run: |
+          set -u
+          live="$(curl -fsS --max-time 15 --retry 1 https://b4u.fish/deployed-hash.txt 2>/dev/null | head -n 1 | tr -d '[:space:]')" || live=""
+          [ -n "$live" ] || live="unknown"
+          echo "live=$live new=$NEW_HASH"
+          if [ "$live" = "$NEW_HASH" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Deploy skipped"
+              echo "Site content unchanged (hash \`$NEW_HASH\` already live at https://b4u.fish/deployed-hash.txt)."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Live hash: \`$live\`, new hash: \`$NEW_HASH\`; deploying." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/configure-pages@v5
+        if: steps.check.outputs.changed == 'true'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.changed == 'true'
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/deploy-pages@v4
