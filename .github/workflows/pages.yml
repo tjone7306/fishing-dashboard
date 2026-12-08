@@ -50,9 +50,13 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # workflow_run: always build the latest main (the triggering run's SHA may be stale,
+      #   since the refresh workflows commit new data on top of it).
+      # push / workflow_dispatch: build the commit that triggered the run (github.sha), so a
+      #   temporary branch trigger can test pages.yml before merging (docs/pages-migration.md).
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
           fetch-depth: 1
 
       - name: Build _site and content hash
@@ -69,7 +73,10 @@ jobs:
           NEW_HASH: ${{ steps.build.outputs.hash }}
         run: |
           set -u
-          live="$(curl -fsS --max-time 15 --retry 1 https://b4u.fish/deployed-hash.txt 2>/dev/null | head -n 1 | tr -d '[:space:]')" || live=""
+          # The Pages CDN caches files for 10 minutes (max-age=600). A stale cached hash could
+          # skip a needed deploy, so bust the cache with a unique query string plus a
+          # no-cache request header to get the current live hash.
+          live="$(curl -fsS --max-time 15 --retry 1 -H 'Cache-Control: no-cache' "https://b4u.fish/deployed-hash.txt?t=$(date +%s)" 2>/dev/null | head -n 1 | tr -d '[:space:]')" || live=""
           [ -n "$live" ] || live="unknown"
           echo "live=$live new=$NEW_HASH"
           if [ "$live" = "$NEW_HASH" ]; then

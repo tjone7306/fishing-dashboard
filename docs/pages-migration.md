@@ -103,3 +103,21 @@ Install steps (at cutover, by hand):
 - GoDaddy DNS: apex A/AAAA to GitHub Pages IPs, `www` CNAME to `tjone7306.github.io`.
 - Remove `netlify.toml` and `netlify/` after cutover.
 - Install the Mini weather job (above) and apply the weather URL snippet in index.html.
+
+## Pre-merge test of pages.yml
+
+A workflow file that exists only on a feature branch cannot be dispatched (`workflow_dispatch`
+only works for workflows present on the default branch). To verify the deploy on the
+`tjone7306.github.io` URL before merging into main:
+
+1. On the branch, temporarily add it to the push trigger in `pages.yml`, e.g.
+   `branches: [main, pages-migration]`, commit and push the branch.
+2. Under Settings -> Environments -> `github-pages` -> Deployment branches, allow that branch
+   (by default only main may deploy to the `github-pages` environment).
+3. Check the run and the github.io site. For `push` the workflow checks out `github.sha`, so it
+   builds the branch commit, not main.
+4. Revert the extra branch line (back to `branches: [main]`) before merging.
+
+`deployed-hash.txt` is compared against the live `https://b4u.fish/deployed-hash.txt`. Before
+the DNS cutover b4u.fish is still served by Netlify, so the fetch returns 404 (live hash
+`unknown`) and the check always deploys. That is intended.
