@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  PREPARED, NOT INSTALLED. Do not copy to ~/Library/LaunchAgents or `launchctl load` it until the
+  GitHub Pages cutover (see docs/pages-migration.md). Variant of
+  ~/dev/b4ufish-data/launchd/com.tim.b4ufish-weather.plist that runs
+  scripts/mini/run-weather-into-site.sh from the dedicated ~/dev/fishing-dashboard-weather clone,
+  publishing weather.json into the site repo instead of b4ufish-data.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.tim.b4ufish-weather-site</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/tim/dev/fishing-dashboard-weather/scripts/mini/run-weather-into-site.sh</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>900</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/tim/Library/Logs/b4ufish-weather-site.out</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/tim/Library/Logs/b4ufish-weather-site.out</string>
+</dict>
+</plist>
