@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-07T20:03:09-07:00",
+ "generated_at": "2026-12-07T20:24:45-07:00",
  "date_basis": "UTC sensing date (Sentinel-2 passes ~18:00 UTC, same as the America/Phoenix date)",
  "lakes": {
   "pleasant": {
@@ -45,7 +45,11 @@
     "date": "2026-12-07",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-07",
+   "skipped": []
   },
   "roosevelt": {
    "latest_url": "https://b4u.fish/sat/roosevelt/2026-11-26.jpg",
@@ -90,7 +94,20 @@
     "date": "2026-11-26",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 11,
+   "newest_scene_date": "2026-12-04",
+   "skipped": [
+    {
+     "date": "2026-12-04",
+     "reason": "clouds"
+    },
+    {
+     "date": "2026-11-29",
+     "reason": "clouds"
+    }
+   ]
   },
   "apache": {
    "latest_url": "https://b4u.fish/sat/apache/2026-11-26.jpg",
@@ -135,7 +152,32 @@
     "date": "2026-11-26",
     "reliable": false,
     "reason": "low signal"
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 11,
+   "newest_scene_date": "2026-12-07",
+   "skipped": [
+    {
+     "date": "2026-12-07",
+     "reason": "empty data"
+    },
+    {
+     "date": "2026-12-04",
+     "reason": "clouds"
+    },
+    {
+     "date": "2026-12-02",
+     "reason": "clouds"
+    },
+    {
+     "date": "2026-11-29",
+     "reason": "clouds"
+    },
+    {
+     "date": "2026-11-27",
+     "reason": "clouds"
+    }
+   ]
   },
   "canyon": {
    "latest_url": "https://b4u.fish/sat/canyon/2026-11-26.jpg",
@@ -180,7 +222,32 @@
     "date": "2026-11-26",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 11,
+   "newest_scene_date": "2026-12-07",
+   "skipped": [
+    {
+     "date": "2026-12-07",
+     "reason": "empty data"
+    },
+    {
+     "date": "2026-12-04",
+     "reason": "clouds"
+    },
+    {
+     "date": "2026-12-02",
+     "reason": "clouds"
+    },
+    {
+     "date": "2026-11-29",
+     "reason": "clouds"
+    },
+    {
+     "date": "2026-11-27",
+     "reason": "clouds"
+    }
+   ]
   },
   "saguaro": {
    "latest_url": "https://b4u.fish/sat/saguaro/2026-12-07.jpg",
@@ -240,7 +307,11 @@
     "date": "2026-12-07",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-07",
+   "skipped": []
   },
   "bartlett": {
    "latest_url": "https://b4u.fish/sat/bartlett/2026-12-07.jpg",
@@ -300,7 +371,11 @@
     "date": "2026-12-07",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-07",
+   "skipped": []
   },
   "alamo": {
    "latest_url": "https://b4u.fish/sat/alamo/2026-12-07.jpg",
@@ -345,7 +420,11 @@
     "date": "2026-12-07",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-07",
+   "skipped": []
   },
   "horseshoe": {
    "latest_url": "https://b4u.fish/sat/horseshoe/2026-12-07.jpg",
@@ -405,7 +484,11 @@
     "date": "2026-12-07",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-07",
+   "skipped": []
   },
   "mead": {
    "latest_url": "https://b4u.fish/sat/mead/2026-12-05.jpg",
@@ -450,7 +533,11 @@
     "date": "2026-12-05",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 2,
+   "newest_scene_date": "2026-12-05",
+   "skipped": []
   },
   "powell": {
    "latest_url": "https://b4u.fish/sat/powell/2026-12-07.jpg",
@@ -490,7 +577,11 @@
     "date": "2026-12-07",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-07",
+   "skipped": []
   },
   "mohave": {
    "latest_url": "https://b4u.fish/sat/mohave/2026-12-05.jpg",
@@ -540,7 +631,11 @@
     "date": "2026-12-05",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 2,
+   "newest_scene_date": "2026-12-05",
+   "skipped": []
   },
   "lyman": {
    "latest_url": "https://b4u.fish/sat/lyman/2026-11-29.jpg",
@@ -595,7 +690,24 @@
     "date": "2026-11-29",
     "reliable": false,
     "reason": "clouds"
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 8,
+   "newest_scene_date": "2026-12-06",
+   "skipped": [
+    {
+     "date": "2026-12-06",
+     "reason": "empty data"
+    },
+    {
+     "date": "2026-12-04",
+     "reason": "clouds"
+    },
+    {
+     "date": "2026-12-01",
+     "reason": "empty data"
+    }
+   ]
   },
   "sancarlos": {
    "latest_url": "https://b4u.fish/sat/sancarlos/2026-11-26.jpg",
@@ -640,7 +752,20 @@
     "date": "2026-11-26",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 11,
+   "newest_scene_date": "2026-12-04",
+   "skipped": [
+    {
+     "date": "2026-12-04",
+     "reason": "clouds"
+    },
+    {
+     "date": "2026-11-29",
+     "reason": "clouds"
+    }
+   ]
   },
   "havasu": {
    "latest_url": "https://b4u.fish/sat/havasu/2026-12-05.jpg",
@@ -695,7 +820,16 @@
     "date": "2026-12-05",
     "reliable": true,
     "reason": null
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 2,
+   "newest_scene_date": "2026-12-07",
+   "skipped": [
+    {
+     "date": "2026-12-07",
+     "reason": "empty data"
+    }
+   ]
   },
   "cragin": {
    "latest_url": "https://b4u.fish/sat/cragin/2026-12-07.jpg",
@@ -760,7 +894,11 @@
     "date": "2026-12-07",
     "reliable": false,
     "reason": "too few water pixels"
-   }
+   },
+   "checked_at": "2026-12-07T20:24:45-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-07",
+   "skipped": []
   }
  }
 }
