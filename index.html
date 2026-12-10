@@ -428,20 +428,6 @@
   .ll-features span{font-size:.7rem;color:#9fb3ad;line-height:1.35}
 
 
-  /* Copperstate Tackle sale bar.
-     To run a new sale: update the text and data-ends on #cst-sale-bar.
-     To remove it: delete #cst-sale-bar, this CSS, and the script immediately after the bar. */
-  #cst-sale-bar{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:0 12px;height:40px;box-sizing:border-box;background:var(--surface);border:1px solid rgba(245,180,76,.28);border-radius:10px;color:var(--text);font-size:.82rem;line-height:1.2;text-decoration:none;overflow:hidden}
-  #cst-sale-bar[hidden]{display:none!important}
-  #cst-sale-bar:hover,#cst-sale-bar:focus{border-color:rgba(245,180,76,.5);color:var(--text);text-decoration:none}
-  #cst-sale-bar img{width:20px;height:20px;flex:0 0 20px;background:#fff;border-radius:4px;padding:1px;object-fit:contain;box-sizing:border-box}
-  #cst-sale-bar .cst-sale-text{min-width:0;flex:1;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #cst-sale-bar .cst-sale-text b{color:#f5e2b8;font-weight:700}
-  @media(max-width:520px){
-    #cst-sale-bar{height:auto;min-height:36px;max-height:44px;padding:6px 10px;font-size:.78rem}
-    #cst-sale-bar .cst-sale-text{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-  }
-
   /* Wickenburg Marine partner spot */
   .wm-spot{margin:28px 0 0;padding:14px 0 0;border-top:1px solid var(--border);text-align:center}
   .wm-spot a{display:inline-flex;align-items:center;gap:10px;color:var(--muted);text-decoration:none;line-height:1.25}
@@ -597,14 +583,6 @@
     <button class="fb-btn exit" id="fb-exit" type="button">Exit</button>
   </div>
 
-  <!-- Copperstate Tackle sale bar: update text + data-ends for a new sale; delete this block, #cst-sale-bar CSS, and the script below to remove it. Hidden after data-ends (Phoenix time). -->
-  <a id="cst-sale-bar" href="https://copperstatetackle.com/collections/urchin-sale" target="_blank" rel="noopener noreferrer" data-ends="2026-12-09T23:59:59-07:00">
-    <img src="cst-logo.png" alt="">
-    <span class="cst-sale-text"><b>Copperstate Tackle sale:</b> 35% off Urchin baits thru Wed 12/9 →</span>
-  </a>
-  <script>
-  (function(){var el=document.getElementById('cst-sale-bar');if(!el)return;var ends=el.getAttribute('data-ends');if(!ends)return;var t=Date.parse(ends);if(!isNaN(t)&&Date.now()>t)el.hidden=true;})();
-  </script>
 
 <style>
   .hx-hero{background:radial-gradient(circle 30px at 82% 22%,#f5efd6 0%,#f5efd6 68%,rgba(245,239,214,0) 72%),radial-gradient(circle 84px at 82% 22%,rgba(255,244,216,.32) 0%,rgba(255,244,216,0) 70%),radial-gradient(135% 78% at 46% 103%,rgba(255,214,130,.5) 0%,rgba(224,122,68,.10) 40%,rgba(224,122,68,0) 68%),linear-gradient(180deg,#181b3a 0%,#2c2b56 26%,#5d3f63 46%,#9c5560 62%,#c8633f 76%,#ef9a44 89%,#f4b65c 100%);position:relative;width:100%;min-height:404px;border-radius:18px;overflow:hidden;border:1.5px solid #52657b;font-family:'Oswald',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#eaf1f8;margin:4px 0 6px}
