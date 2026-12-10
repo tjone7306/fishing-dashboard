@@ -1,14 +1,14 @@
 {
- "generated_at": "2026-12-09T17:02:01-07:00",
+ "generated_at": "2026-12-10T01:34:25-07:00",
  "date_basis": "UTC sensing date (Sentinel-2 passes ~18:00 UTC, same as the America/Phoenix date)",
  "lakes": {
   "pleasant": {
-   "latest_url": "https://b4u.fish/sat/pleasant/2026-12-07.jpg",
-   "latest_date": "2026-12-07",
-   "cloud_pct": 0,
-   "scene_id": "S2C_12SUC_20261207_0_L2A",
+   "latest_url": "https://b4u.fish/sat/pleasant/2026-12-09.jpg",
+   "latest_date": "2026-12-09",
+   "cloud_pct": 1,
+   "scene_id": "S2A_12SUC_20261209_1_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-07T18:24:50Z",
+   "sensed_at": "2026-12-09T18:24:53Z",
    "bbox": [
     -112.33165,
     33.83689,
@@ -16,6 +16,11 @@
     33.98461
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/pleasant/2026-12-09.jpg",
+     "date": "2026-12-09",
+     "cloud_pct": 1
+    },
     {
      "url": "https://b4u.fish/sat/pleasant/2026-12-07.jpg",
      "date": "2026-12-07",
@@ -41,14 +46,14 @@
    "note": null,
    "clarity": {
     "status": "clear",
-    "ndti": -0.452,
-    "date": "2026-12-07",
+    "ndti": -0.375,
+    "date": "2026-12-09",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 2,
-   "newest_scene_date": "2026-12-07",
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
+   "newest_scene_date": "2026-12-09",
    "skipped": []
   },
   "roosevelt": {
@@ -95,8 +100,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-09",
    "skipped": []
   },
@@ -144,8 +149,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-09",
    "skipped": []
   },
@@ -193,8 +198,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-09",
    "skipped": []
   },
@@ -257,8 +262,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-09",
    "skipped": []
   },
@@ -321,18 +326,18 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-09",
    "skipped": []
   },
   "alamo": {
-   "latest_url": "https://b4u.fish/sat/alamo/2026-12-07.jpg",
-   "latest_date": "2026-12-07",
-   "cloud_pct": 0,
-   "scene_id": "S2C_12STC_20261207_0_L2A",
+   "latest_url": "https://b4u.fish/sat/alamo/2026-12-09.jpg",
+   "latest_date": "2026-12-09",
+   "cloud_pct": 1,
+   "scene_id": "S2A_12STC_20261209_0_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-07T18:24:54Z",
+   "sensed_at": "2026-12-09T18:24:57Z",
    "bbox": [
     -113.60699,
     34.22614,
@@ -340,6 +345,11 @@
     34.31085
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/alamo/2026-12-09.jpg",
+     "date": "2026-12-09",
+     "cloud_pct": 1
+    },
     {
      "url": "https://b4u.fish/sat/alamo/2026-12-07.jpg",
      "date": "2026-12-07",
@@ -365,14 +375,14 @@
    "note": null,
    "clarity": {
     "status": "muddy",
-    "ndti": 0.149,
-    "date": "2026-12-07",
+    "ndti": 0.141,
+    "date": "2026-12-09",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 2,
-   "newest_scene_date": "2026-12-07",
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
+   "newest_scene_date": "2026-12-09",
    "skipped": []
   },
   "horseshoe": {
@@ -434,8 +444,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-09",
    "skipped": []
   },
@@ -483,18 +493,18 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 4,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 5,
    "newest_scene_date": "2026-12-05",
    "skipped": []
   },
   "powell": {
-   "latest_url": "https://b4u.fish/sat/powell/2026-12-07.jpg",
-   "latest_date": "2026-12-07",
+   "latest_url": "https://b4u.fish/sat/powell/2026-12-09.jpg",
+   "latest_date": "2026-12-09",
    "cloud_pct": 0,
-   "scene_id": "S2C_12SVF_20261207_0_L2A",
+   "scene_id": "S2A_12SVF_20261209_1_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-07T18:24:03Z",
+   "sensed_at": "2026-12-09T18:24:06Z",
    "bbox": [
     -111.62,
     36.93,
@@ -502,6 +512,11 @@
     37.1
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/powell/2026-12-09.jpg",
+     "date": "2026-12-09",
+     "cloud_pct": 0
+    },
     {
      "url": "https://b4u.fish/sat/powell/2026-12-07.jpg",
      "date": "2026-12-07",
@@ -522,14 +537,14 @@
    "note": null,
    "clarity": {
     "status": "clear",
-    "ndti": -0.6,
-    "date": "2026-12-07",
+    "ndti": -0.412,
+    "date": "2026-12-09",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 2,
-   "newest_scene_date": "2026-12-07",
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
+   "newest_scene_date": "2026-12-09",
    "skipped": []
   },
   "mohave": {
@@ -581,8 +596,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 4,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 5,
    "newest_scene_date": "2026-12-05",
    "skipped": []
   },
@@ -640,8 +655,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-09",
    "skipped": []
   },
@@ -689,8 +704,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-09",
    "skipped": []
   },
@@ -748,10 +763,14 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 4,
-   "newest_scene_date": "2026-12-07",
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 5,
+   "newest_scene_date": "2026-12-09",
    "skipped": [
+    {
+     "date": "2026-12-09",
+     "reason": "empty data"
+    },
     {
      "date": "2026-12-07",
      "reason": "empty data"
@@ -822,8 +841,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-09T17:02:01-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-10T01:34:25-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-09",
    "skipped": []
   }
