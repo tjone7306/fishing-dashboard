@@ -34,6 +34,12 @@ rsync -a \
   --exclude='_site' \
   ./ _site/
 
+# Sale bar -> app banner sync (Tim's standing rule, Dec 12 2026): the published
+# copperstate-sale.json, which the B4UFish app reads, mirrors the #cst-sale-bar in index.html.
+# Active while the bar is present and before its data-ends; active false once the bar is
+# removed or its end has passed (the next deploy after that, e.g. a daily refresh).
+python3 scripts/sync_copperstate_sale.py --site-dir _site
+
 if command -v sha256sum >/dev/null 2>&1; then
   sha() { sha256sum "$@"; }
 else
