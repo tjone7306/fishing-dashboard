@@ -1,6 +1,7 @@
 // b4u.fish paid tier: bite.html renderer (statewide comparison + hour-by-hour best times).
 import { PAID_CONFIG } from './paid-config.js';
-import { refreshPass, DEVICE_REMOVED_MESSAGE } from './pass.js';
+import { refreshPass, getProfile, prependName, DEVICE_REMOVED_MESSAGE } from './pass.js';
+import { friendlyFor, renderFriendly } from './friendly.js';
 import { placeholderBox, ctaTarget, PREMIUM_PREVIEWS } from './placeholders.js';
 import { plansOn, fetchCounts, fetchMine, markGoing, cancelGoing, shortChip, chipText, dayWord, refusalText } from './plans.js';
 import { accessMode, statewideRows, availableDates, hourBars, lakeDay, dayLabel, TIER_COLORS, sharedBestWindow, sharedBestNote, astroLine } from './bite-model.js';
@@ -33,6 +34,9 @@ function renderHours() {
   const lake = DOC.lakes.find((l) => l.key === LAKE);
   $('lakename').textContent = lake ? lake.name : '';
   $('astro').textContent = day ? astroLine(day.astro) : '';
+  // Friendly line (friendly.js): signed in with a screen name and "Friendly messages" on. A named line
+  // on every kind of day and for whichever date is shown (no line says "today"); one per lake per day.
+  renderFriendly($('friendly'), day ? friendlyFor(getProfile(), day, DATE, LAKE) : null);
   if (!day) {
     const row = statewideRows(DOC, DATE).find((r) => r.key === LAKE);
     $('hours').innerHTML = `<p class="muted">${esc(row ? row.unavailable : 'Score unavailable: no forecast for this lake and day')}</p>`;
@@ -106,6 +110,8 @@ async function main() {
   const mode = accessMode(PAID_CONFIG, pass);
   $('passnote').textContent = mode === 'demo' ? 'Local demo mode (no pass check)'
     : mode === 'entitled' ? (pass.state === 'trial' ? `Trial: ${pass.daysLeft} day(s) left` : 'Web pass active') : '';
+  // Signed-in name in the status note that is already in the top bar (no new bar element).
+  if (mode === 'entitled') prependName($('passnote'));
   if (mode === 'locked') {
     // No data is fetched for locked users: placeholder boxes only, never blurred real values.
     $('content').hidden = true;
@@ -144,4 +150,4 @@ async function main() {
   render();
 }
 
-main();
+export const ready = main(); // awaited by the jsdom tests

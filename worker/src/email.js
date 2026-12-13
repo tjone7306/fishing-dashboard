@@ -63,31 +63,38 @@ function wrap(bodyHtml) {
  *  pre-open links can't use it up; the nonce is also reusable for its 15 minutes.
  *  signoutLink (optional): "Not you? Sign out other devices" (signed, single use, 24 hours; it also
  *  opens a page with a Confirm button, see worker/src/devices.js). */
-export function magicLinkEmail({ link, intent, signoutLink }) {
+/** Greeting line for a person with a screen name (profile.js greetingName); none without one.
+ *  Names go in the body only, never in a subject line (subjects show in notifications and previews
+ *  that other people can see). HTML part: escaped. Text part: the name is already cleaned of markup
+ *  characters and line breaks by greetingName, so it stays one plain line. */
+const greetHtml = (name) => (name ? `<p>Hi ${esc(name)},</p>` : '');
+const greetText = (name) => (name ? `Hi ${String(name).replace(/[\r\n<>&"'`\\]/g, '')},\n\n` : '');
+
+export function magicLinkEmail({ link, intent, signoutLink, name = null }) {
   const what = intent === 'trial' ? 'start your free 7-day b4u.fish trial' : 'sign in to your b4u.fish web pass';
   const soHtml = signoutLink ? `<p style="font-size:13px">Not you? <a href="${esc(signoutLink)}">Sign out other devices</a> (works once, for 24 hours).</p>` : '';
   const soText = signoutLink ? `\n\nNot you? Sign out other devices (works once, for 24 hours):\n${signoutLink}` : '';
   return {
     subject: intent === 'trial' ? 'Start your b4u.fish free trial' : 'Your b4u.fish sign-in link',
-    html: wrap(`<p>Tap the button to ${what}. The link works for 15 minutes.</p>` +
+    html: wrap(greetHtml(name) + `<p>Tap the button to ${what}. The link works for 15 minutes.</p>` +
       `<p><a href="${esc(link)}" style="display:inline-block;background:#0d6efd;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Continue</a></p>` +
       `<p style="font-size:13px">If you didn't ask for this, ignore this email.</p>` + soHtml),
-    text: `Open this link to ${what} (works for 15 minutes):\n${link}\n\nIf you didn't ask for this, ignore this email.${soText}${TEXT_FOOTER}`,
+    text: `${greetText(name)}Open this link to ${what} (works for 15 minutes):\n${link}\n\nIf you didn't ask for this, ignore this email.${soText}${TEXT_FOOTER}`,
   };
 }
 
 /** Trial-ending reminder, sent about 48 hours before the trial ends (correction 6). The web trial
  *  takes no card, so nothing is charged automatically; the email says so plainly. */
-export function trialReminderEmail({ trialEnd, buyLink, unsubscribeLink, priceText = '$1.99/year' }) {
+export function trialReminderEmail({ trialEnd, buyLink, unsubscribeLink, priceText = '$1.99/year', name = null }) {
   const when = new Date(trialEnd).toLocaleString('en-US', {
     timeZone: 'America/Phoenix', weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
   });
   return {
     subject: 'Your b4u.fish free trial ends in 2 days',
-    html: wrap(`<p>Your free b4u.fish trial ends on <b>${esc(when)}</b> (Arizona time).</p>` +
+    html: wrap(greetHtml(name) + `<p>Your free b4u.fish trial ends on <b>${esc(when)}</b> (Arizona time).</p>` +
       `<p>Nothing is charged automatically: the trial didn't take a card. To keep the 3D lake cross-sections and other web pass features, get the pass for ${esc(priceText)}. It renews each year until you cancel, and you can cancel any time.</p>` +
       `<p><a href="${esc(buyLink)}" style="display:inline-block;background:#0d6efd;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Keep the web pass</a></p>` +
       `<p style="font-size:12px"><a href="${esc(unsubscribeLink)}">Don't send me trial reminders</a></p>`),
-    text: `Your free b4u.fish trial ends on ${when} (Arizona time).\nNothing is charged automatically. Keep the web pass (${priceText}, renews yearly until you cancel): ${buyLink}\nStop trial reminders: ${unsubscribeLink}${TEXT_FOOTER}`,
+    text: `${greetText(name)}Your free b4u.fish trial ends on ${when} (Arizona time).\nNothing is charged automatically. Keep the web pass (${priceText}, renews yearly until you cancel): ${buyLink}\nStop trial reminders: ${unsubscribeLink}${TEXT_FOOTER}`,
   };
 }

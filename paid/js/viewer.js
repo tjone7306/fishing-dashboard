@@ -15,7 +15,7 @@ import {
 } from './topo-core.js';
 import { PAID_CONFIG } from './paid-config.js';
 import { twoTouches, classifyTwo, tiltPolar, twoFingerTransform, buttonZoom } from './gestures.js';
-import { getToken, refreshPass, passState, workerUrl, deviceHeaders, noteAuthFailure, signedOutReason, DEVICE_REMOVED_MESSAGE } from './pass.js';
+import { getToken, refreshPass, passState, workerUrl, deviceHeaders, noteAuthFailure, signedOutReason, prependName, DEVICE_REMOVED_MESSAGE } from './pass.js';
 import { track } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -422,6 +422,7 @@ async function main() {
     const st = await refreshPass();
     if (st.state === 'none' || st.state === 'expired') { track('paywall_view', { from: '3d' }); return showLock(); }
     $('passnote').textContent = st.state === 'trial' ? `Free trial: ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'} left` : 'Web pass active';
+    prependName($('passnote')); // signed-in name in the note that is already in the bar
   } else {
     $('passnote').textContent = 'Local demo mode (no pass check)';
   }
