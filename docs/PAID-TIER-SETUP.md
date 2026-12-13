@@ -14,9 +14,10 @@ Nothing here has been done; no accounts exist. Order matters.
    - Optional per-IP limit with no code: Security → WAF → Rate limiting rule on
      `/auth/start` and `/restore` (e.g. 20 requests / 10 min per IP). Cloudflare counts this
      itself; the Worker stores no IPs.
-2. **Resend**: account, add domain `b4u.fish`, add its SPF/DKIM (and optional DMARC) TXT records
-   at the DNS host (GoDaddy today), verify, then `npx wrangler secret put RESEND_API_KEY`.
-   `EMAIL_FROM` in `wrangler.toml` must be on the verified domain.
+2. **Resend**: DONE (Dec 13, 2026). `b4u.fish` is verified (us-east-1, DNS at GoDaddy) in Resend team
+   "tjones7306". Sending-only key "b4u.fish paid site", restricted to b4u.fish, is stored on the Mac mini at
+   `~/.b4ufish-resend-key` (never committed); at deploy run `npx wrangler secret put RESEND_API_KEY`.
+   `EMAIL_FROM` in `wrangler.toml` is `b4u.fish <pass@b4u.fish>`, on the verified domain.
 3. **Stripe**: `docs/STRIPE-SETUP.md` (test mode first).
 4. **Deploy the Worker**: `npx wrangler deploy` → note the workers.dev URL; set
    `PAID_CONFIG.WORKER_BASE` and `WORKER_ORIGIN` to it (see `docs/DNS-RECOMMENDATION.md`).
