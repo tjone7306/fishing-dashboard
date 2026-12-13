@@ -18,7 +18,7 @@ ALLOWED_ORIGINS = "https://b4u.fish,https://www.b4u.fish"   # CORS: the site cal
 # (and put the same URL in paid/js/paid-config.js WORKER_BASE). /health lists leftover placeholders.
 WORKER_ORIGIN = "https://b4ufish-pass.ACCOUNT_SUBDOMAIN_PLACEHOLDER.workers.dev"
 EMAIL_FROM = "b4u.fish <pass@b4u.fish>"
-STRIPE_PRICE_ID = "price_PLACEHOLDER"
+STRIPE_PRICE_ID = "price_1UmILsKMvGuQXOHEiKUxudP5"
 STRIPE_API_VERSION = "2025-03-31.basil"
 # server-side "paid" analytics event (public identifiers, not secrets); empty = off
 FIREBASE_PROJECT_ID = ""

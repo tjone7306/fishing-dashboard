@@ -5,7 +5,7 @@
   "currency": "usd",
   "interval": "year",
   "price_text": "$1.99/year",
-  "stripe_price_id": "price_PLACEHOLDER",
+  "stripe_price_id": "price_1UmILsKMvGuQXOHEiKUxudP5",
   "portal_login_url": "https://billing.stripe.com/p/login/test_PLACEHOLDER",
   "trial_days": 7,
   "trial_reminder_hours_before_end": 48,
