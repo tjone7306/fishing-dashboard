@@ -82,7 +82,7 @@ test('round 3/5: shared best window is detected only when every lake shares it; 
   const spread = astroSpreadMinutes(d14);
   assert.ok(spread >= 20 && spread <= 30, String(spread));
   const note = sharedBestNote(d14);
-  assert.match(note, /^Same best time at all 15 lakes today: .* differ by at most \d+ minutes across them/);
+  assert.match(note, /^Same best time at all 15 lakes this day: .* differ by at most \d+ minutes across them/);
   assert.ok(!note.includes('7 lakes') && note.length < 200 && !note.includes('\n'));
   const mixed = d14.map((r, i) => (i ? r : { ...r, best_hours: [{ text: '6:00 AM – 8:00 AM' }] }));
   assert.equal(sharedBestWindow(mixed), null);

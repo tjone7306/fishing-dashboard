@@ -110,7 +110,7 @@ export function sharedBestNote(rows) {
   const n = (rows || []).filter((r) => r.best_hours && r.best_hours[0]).length;
   const spread = astroSpreadMinutes(rows);
   const by = spread == null ? 'only minutes' : spread <= 1 ? 'about a minute' : `at most ${spread} minutes`;
-  return `Same best time at all ${n} lakes today: it follows the moon and sunset, which differ by ${by} across them, and best times are whole hours.`;
+  return `Same best time at all ${n} lakes this day: it follows the moon and sunset, which differ by ${by} across them, and best times are whole hours.`;
 }
 
 /** "7:24 AM" from "07:24" (null-safe). */
