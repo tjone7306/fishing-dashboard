@@ -2,7 +2,7 @@
 // To try it locally, add to a page:  <script type="module" src="/paid/js/gate.js"></script>
 //
 // What it does:
-//  1. Adds locked PLACEHOLDER previews of the premium features (3D cross-section, statewide 8 bite
+//  1. Adds locked PLACEHOLDER previews of the premium features (3D cross-section, statewide bite
 //     scores, hourly best times). They are grey boxes with a lock, never blurred real values:
 //     no premium value is ever in the page.
 //  2. Shows a device-aware call to action: iPhone/iPad -> the B4UFish app (App Store);
@@ -14,37 +14,12 @@
 import { PAID_CONFIG } from './paid-config.js';
 import { getToken, passState } from './pass.js';
 import { isMobileish } from './topo-core.js';
+import { PREMIUM_PREVIEWS, ctaTarget, placeholderBox } from './placeholders.js';
 
-export const PREMIUM_PREVIEWS = [
-  { id: '3d', title: '3D lake cross-sections', text: 'Lake bed in 3D at today\'s level; draw a line for a depth profile.' },
-  { id: 'statewide8', title: 'Statewide 8 bite scores', text: 'Bite score for all 8 lakes side by side.' },
-  { id: 'besttime', title: 'Best time to fish, hour by hour', text: 'Hourly bite windows for the next 7 days.' },
-];
+export { PREMIUM_PREVIEWS, ctaTarget, placeholderBox };
 
 // Candidate selectors for today's FREE features (only used when the flag is true). Confirm with Tim.
 export const FREE_FEATURE_SELECTORS = ['.hx-gauge', '#hero-wind', '.fcst-wind', '.lk-cons'];
-
-export function ctaTarget(nav) {
-  const ua = (nav && nav.userAgent) || '';
-  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1);
-  return ios ? 'app' : 'web-pass';
-}
-
-export function placeholderBox(doc, { title, text }, cta) {
-  const box = doc.createElement('div');
-  box.className = 'b4u-locked';
-  box.setAttribute('role', 'group');
-  box.setAttribute('aria-label', title + ' (locked)');
-  box.style.cssText = 'border:1px dashed #9fb0c0;border-radius:12px;padding:14px;margin:10px 0;background:repeating-linear-gradient(45deg,#eef2f6,#eef2f6 10px,#e6ebf0 10px,#e6ebf0 20px);color:#33414e';
-  const h = doc.createElement('b'); h.textContent = '\u{1F512} ' + title;
-  const p = doc.createElement('div'); p.textContent = text; p.style.fontSize = '13px';
-  const a = doc.createElement('a');
-  a.href = cta === 'app' ? 'https://apps.apple.com/app/id0000000000' /* placeholder: B4UFish App Store URL */ : '/paid/pass.html';
-  a.textContent = cta === 'app' ? 'Get it in the B4UFish app' : `Try free for ${PAID_CONFIG.TRIAL_DAYS} days, then ${PAID_CONFIG.PRICE_TEXT}`;
-  a.style.cssText = 'display:inline-block;margin-top:8px;font-weight:600';
-  box.append(h, p, a);
-  return box;
-}
 
 export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, token = getToken()) {
   const st = passState(token);

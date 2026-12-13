@@ -3,7 +3,7 @@
  "interval": "year",
  "paid_features": [
   "3D lake cross-sections (7 lakes + Jojoba 6 m detail)",
-  "Statewide 8 bite scores",
+  "Bite scores for all 7 lakes, side by side",
   "Best time to fish, hour by hour"
  ],
  "portal_login_url": "https://billing.stripe.com/p/login/test_PLACEHOLDER",
