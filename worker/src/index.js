@@ -38,6 +38,14 @@ const TOPO_FILE = /^\/topo\/(?:manifest\.json|[a-z]{3,12}\/(?:meta\.json|height\
 const nowMs = (env) => (env.__now ? env.__now() : Date.now());
 const fx = (env) => env.__fetch || fetch;
 
+// ---------- Setup checks (launch target: workers.dev, decided Dec 13 2026) ----------
+// wrangler.toml ships placeholders. Until Tim sets the real values, /health lists them and the
+// reminder cron refuses to send emails with a broken unsubscribe link.
+export const isPlaceholder = (v) => !v || /PLACEHOLDER|[<>]/.test(String(v));
+export function setupPlaceholders(env) {
+  return ['WORKER_ORIGIN', 'STRIPE_PRICE_ID'].filter((k) => isPlaceholder(env[k]));
+}
+
 // ---------- HTTP helpers ----------
 function cors(env, req) {
   const origin = req.headers.get('Origin');
@@ -260,6 +268,9 @@ export async function runReminders(env) {
   const site = env.SITE_ORIGIN || CONFIG.site_origin;
   const nowIso = new Date(now).toISOString();
   const sent = [], skipped = [];
+  // The unsubscribe link must point at this Worker (workers.dev at launch). Never email a broken
+  // link: with WORKER_ORIGIN unset or a placeholder, send nothing and keep every due key for later.
+  if (isPlaceholder(env.WORKER_ORIGIN)) return { sent, skipped, error: 'WORKER_ORIGIN is not set' };
   let cursor;
   do {
     const page = await env.ACCOUNTS.list({ prefix: 'due:', cursor });
@@ -274,7 +285,7 @@ export async function runReminders(env) {
         const msg = trialReminderEmail({
           trialEnd: acct.trial_end, priceText: CONFIG.price_text,
           buyLink: `${site}/paid/pass.html#buy`,
-          unsubscribeLink: `${env.WORKER_ORIGIN || site}/reminders/off?a=${id}&s=${sig}`,
+          unsubscribeLink: `${env.WORKER_ORIGIN.replace(/\/$/, '')}/reminders/off?a=${id}&s=${sig}`,
         });
         try {
           await sendEmail(env, { to: acct.email, ...msg }, fx(env));
@@ -335,7 +346,7 @@ export default {
       if (req.method === 'GET') {
         if (p.startsWith('/topo/')) return await topo(env, req, p);
         if (p === '/reminders/off') return await remindersOff(env, req, url);
-        if (p === '/health') return json(env, req, 200, { ok: true });
+        if (p === '/health') return json(env, req, 200, { ok: true, setup_placeholders: setupPlaceholders(env) });
       }
       return json(env, req, 404, { error: 'not_found' });
     } catch (e) {

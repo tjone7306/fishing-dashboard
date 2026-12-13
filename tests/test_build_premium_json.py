@@ -10,7 +10,7 @@ spec = importlib.util.spec_from_file_location("bpj", os.path.join(ROOT, "scripts
 bpj = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bpj)
 PHX = dt.timezone(dt.timedelta(hours=-7))
-BASE = {"product_name": "b4u.fish web pass", "price_text": "$2/year", "price_cents": 200, "trial_days": 7,
+BASE = {"product_name": "b4u.fish web pass", "price_text": "$1.99/year", "price_cents": 199, "trial_days": 7,
         "paid_features": ["3D"], "stripe_price_id": "price_X", "promo": {"active": True, "code": "promo_123",
         "text": "$1 first year", "end": "2026-12-20"}}
 

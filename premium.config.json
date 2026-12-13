@@ -1,10 +1,10 @@
 {
   "_comment": "Single source of truth for the b4u.fish web pass. scripts/build_premium_json.py writes premium.json (SITE ONLY; the iOS app must never read it) and the Worker imports this file at deploy time. No secrets here: Stripe ids are public identifiers, keys live in Worker secrets.",
   "product_name": "b4u.fish web pass",
-  "price_cents": 200,
+  "price_cents": 199,
   "currency": "usd",
   "interval": "year",
-  "price_text": "$2/year",
+  "price_text": "$1.99/year",
   "stripe_price_id": "price_PLACEHOLDER",
   "portal_login_url": "https://billing.stripe.com/p/login/test_PLACEHOLDER",
   "trial_days": 7,

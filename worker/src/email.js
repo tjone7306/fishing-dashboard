@@ -70,7 +70,7 @@ export function magicLinkEmail({ link, intent }) {
 
 /** Trial-ending reminder, sent about 48 hours before the trial ends (correction 6). The web trial
  *  takes no card, so nothing is charged automatically; the email says so plainly. */
-export function trialReminderEmail({ trialEnd, buyLink, unsubscribeLink, priceText = '$2/year' }) {
+export function trialReminderEmail({ trialEnd, buyLink, unsubscribeLink, priceText = '$1.99/year' }) {
   const when = new Date(trialEnd).toLocaleString('en-US', {
     timeZone: 'America/Phoenix', weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
   });

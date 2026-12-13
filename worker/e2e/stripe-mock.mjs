@@ -56,7 +56,7 @@ export function signPayload(raw, secret, tSec) {
 }
 
 export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecret = 'whsec_test_local_mock',
-  priceId = 'price_test_mock', amount = 200, now = () => Date.now(), log = () => {} } = {}) {
+  priceId = 'price_test_mock', amount = 199, now = () => Date.now(), log = () => {} } = {}) {
   let offset = 0;
   const clock = () => now() + offset;
   const sec = () => Math.floor(clock() / 1000);

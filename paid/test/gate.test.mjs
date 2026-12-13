@@ -44,7 +44,7 @@ test('defaults are inert: nothing added, nothing replaced', async () => {
 test('UI on: free user gets placeholder previews, free features untouched while the paywall flag is false', () => {
   const gauge = el('div');
   const d = fakeDoc([gauge]);
-  const r = applyGate(d, android, { PAID_UI_ON_FREE_PAGES: true, PAYWALL_HIDES_FREE_FEATURES: false, TRIAL_DAYS: 7, PRICE_TEXT: '$2/year' }, null);
+  const r = applyGate(d, android, { PAID_UI_ON_FREE_PAGES: true, PAYWALL_HIDES_FREE_FEATURES: false, TRIAL_DAYS: 7, PRICE_TEXT: '$1.99/year' }, null);
   assert.equal(r.entitled, false);
   assert.equal(r.added, 3);
   assert.equal(gauge.replaced, null);
@@ -54,7 +54,7 @@ test('UI on: free user gets placeholder previews, free features untouched while 
 
 test('flag on: free features replaced (not blurred) for free users only', () => {
   const gauge = el('div');
-  const r = applyGate(fakeDoc([gauge]), android, { PAID_UI_ON_FREE_PAGES: true, PAYWALL_HIDES_FREE_FEATURES: true, TRIAL_DAYS: 7, PRICE_TEXT: '$2/year' }, null);
+  const r = applyGate(fakeDoc([gauge]), android, { PAID_UI_ON_FREE_PAGES: true, PAYWALL_HIDES_FREE_FEATURES: true, TRIAL_DAYS: 7, PRICE_TEXT: '$1.99/year' }, null);
   assert.equal(r.added, 4);
   assert.ok(gauge.replaced);
   const g2 = el('div');

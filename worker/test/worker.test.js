@@ -56,7 +56,7 @@ describe('email', () => {
     expect(m.text).toContain('#confirm=abc');
   });
   it('trial reminder template: end time, no auto-charge, opt-out', () => {
-    const m = trialReminderEmail({ trialEnd: Date.UTC(2026, 11, 20, 16), buyLink: 'https://b4u.fish/paid/pass.html#buy', unsubscribeLink: 'https://pass.b4u.fish/reminders/off?a=1&s=2' });
+    const m = trialReminderEmail({ trialEnd: Date.UTC(2026, 11, 20, 16), buyLink: 'https://b4u.fish/paid/pass.html#buy', unsubscribeLink: 'https://b4ufish-pass.test-acct.workers.dev/reminders/off?a=1&s=2' });
     expect(m.subject).toMatch(/ends in 2 days/);
     expect(m.html).toContain('Sunday, December 20');
     expect(m.text).toMatch(/Nothing is charged automatically/);

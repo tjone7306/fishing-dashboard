@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Creates the "b4u.fish web pass" product and its $2/year recurring price in Stripe TEST mode.
+// Creates the "b4u.fish web pass" product and its $1.99/year recurring price in Stripe TEST mode.
 // NOT RUN by Claude. Tim runs it once after creating a Stripe account:
 //   STRIPE_SECRET_KEY=sk_test_... node worker/scripts/create-stripe-product.mjs
 // It refuses live keys. Prints the price id to put in premium.config.json (stripe_price_id) and
@@ -27,7 +27,15 @@ async function api(method, path, params) {
 const LOOKUP = 'b4ufish_web_pass_yearly';
 const existing = await api('GET', '/prices', { 'lookup_keys[]': LOOKUP, active: 'true' });
 if (existing.data.length) {
-  console.log('Price already exists:', existing.data[0].id);
+  const p = existing.data[0];
+  if (p.unit_amount !== cfg.price_cents || p.currency !== cfg.currency) {
+    // Stripe prices can't be edited. An old price (e.g. the earlier $2.00 draft) must be archived
+    // in the dashboard first; then re-run this script to create the $1.99 one.
+    console.error(`Price ${p.id} is ${p.unit_amount} ${p.currency}, but premium.config.json says ${cfg.price_cents} ${cfg.currency}. ` +
+      'Archive it in the Stripe dashboard (Product catalog), then re-run.');
+    process.exit(3);
+  }
+  console.log('Price already exists:', p.id, p.unit_amount, p.currency);
   process.exit(0);
 }
 const product = await api('POST', '/products', {
@@ -38,7 +46,7 @@ const product = await api('POST', '/products', {
 });
 const price = await api('POST', '/prices', {
   product: product.id, currency: cfg.currency, unit_amount: cfg.price_cents,
-  recurring: { interval: cfg.interval }, lookup_key: LOOKUP, tax_behavior: 'unspecified',
+  recurring: { interval: cfg.interval }, lookup_key: LOOKUP, transfer_lookup_key: 'true', tax_behavior: 'unspecified',
 });
 console.log('Product:', product.id);
 console.log('Price:  ', price.id, '-> premium.config.json stripe_price_id and wrangler.toml STRIPE_PRICE_ID');

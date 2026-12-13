@@ -1,7 +1,7 @@
 # DRAFT: Terms of Sale for the b4u.fish web pass
 
 Status: DRAFT for Tim's approval; becomes `paid/terms.html` (linked from the pass page) once
-approved. Not published. Bracketed items are Tim's decisions.
+approved. Not published. Bracketed items are Tim's decisions (only the effective date is left).
 
 ---
 
@@ -21,7 +21,7 @@ unlock the web pass.
 card and ends on its own; nothing is charged when it ends. We email a reminder about 48 hours
 before it ends.
 
-**3. Price and automatic renewal.** The web pass costs **[$2.00] per year** (US dollars, plus
+**3. Price and automatic renewal.** The web pass costs **$1.99 per year** (US dollars, plus
 any tax we're required to collect). **It renews automatically every year at the then-current
 price, charged to the card you used, until you cancel.** We'll tell you before any price change
 takes effect, and Stripe emails a reminder before each renewal.
@@ -30,12 +30,14 @@ takes effect, and Stripe emails a reminder before each renewal.
 in your Stripe receipt, or by emailing us. Cancelling stops the next renewal; you keep access
 until the end of the year you've paid for.
 
-**5. Refunds.** [Proposed: If you're not happy, email us within 14 days of a charge (first
-purchase or renewal) for a full refund; after that, no partial refunds for the unused part of
-a year, unless the law requires it.] A refunded pass ends right away.
+**5. Refunds.** Refunds are available on request. Ask by emailing us at
+timjones+b4ufish@mail.grokbot.com (include the email you bought the pass with); we handle it
+through Stripe, using the Stripe customer portal ("Manage or cancel" on the pass page) or by
+hand. A refunded pass ends right away. A refund doesn't cancel the renewal by itself, so we
+cancel it for you at the same time, unless you ask us not to.
 
-**6. Who can buy.** Sales are for US cards only. You must be 18 or older, or have a parent's
-permission.
+**6. Who can buy.** **The web pass is sold in the United States only.** You need a US card
+and a US billing address. You must be 18 or older, or have a parent's permission.
 
 **7. Changes and availability.** We may change features or end the web pass. If we end it, we'll
 refund the unused part of your current year.
@@ -52,4 +54,5 @@ Notes for Tim (not part of the page):
   receipts + the portal link cover this if Stripe emails are turned on), and online cancellation
   (the Stripe portal).
 - Ask an accountant about Arizona TPT on digital subscriptions before charging.
-- Refund wording in [5] is a proposal; pick the policy.
+- Decided Dec 13 2026 (round 4): $1.99/year, US only, refunds on request (Stripe portal or by
+  hand). Still bracketed: the effective [date], set when the page is approved.

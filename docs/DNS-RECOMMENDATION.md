@@ -37,6 +37,9 @@ plan rules as I remember them (Tim should confirm on Cloudflare's docs before ac
   down. GitHub Pages' "Enforce HTTPS" can lapse briefly if records are wrong.
 
 ## Recommendation
+**Decided Dec 13 2026 (round 4): launch on workers.dev (A), no DNS change off GoDaddy.** `worker/wrangler.toml`
+ships `WORKER_ORIGIN = "https://b4ufish-pass.ACCOUNT_SUBDOMAIN_PLACEHOLDER.workers.dev"`; replace it after the first deploy.
+
 1. **Launch on workers.dev (A).** It needs no DNS change and the code already supports it.
 2. **Later, at a quiet time, move nameservers to Cloudflare (C)** if a first-party
    `pass.b4u.fish` is wanted: import the GoDaddy zone, check every record against GoDaddy,

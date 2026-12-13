@@ -5,6 +5,16 @@ Commands run from `worker/` after `npx wrangler login`. `<id>` is an account id 
 KV commands carry `--remote` on purpose: without it, wrangler can act on a local test copy instead of production.
 Every `wrangler secret put` or `wrangler secret delete` goes live within seconds, with no redeploy.
 
+## Where the Worker lives (launch target, decided Dec 13 2026)
+- **workers.dev, no DNS change at GoDaddy:** `https://b4ufish-pass.<account>.workers.dev` (the exact host is printed by
+  the first `npx wrangler deploy`). The same URL goes in `worker/wrangler.toml` `WORKER_ORIGIN` and
+  `paid/js/paid-config.js` `WORKER_BASE`; the Stripe webhook endpoint is `https://b4ufish-pass.<account>.workers.dev/stripe/webhook`.
+- CORS: `ALLOWED_ORIGINS = "https://b4u.fish,https://www.b4u.fish"` lets the site call the Worker from either host.
+- Check after any deploy: `curl https://b4ufish-pass.<account>.workers.dev/health` should print
+  `{"ok":true,"setup_placeholders":[]}`. A name in that list (e.g. `WORKER_ORIGIN`) is still a placeholder; while
+  `WORKER_ORIGIN` is a placeholder the hourly reminder job sends nothing (so it never emails a broken opt-out link).
+- Moving to `pass.b4u.fish` later needs the DNS move in `docs/DNS-RECOMMENDATION.md` (option C) first.
+
 ## 0. Secrets at a glance
 | Secret | Used for | If it leaks | Rotation |
 |---|---|---|---|
@@ -64,7 +74,11 @@ Steps:
 2. **A full refund does not stop the subscription.** Also go to Subscriptions → the subscription → **Cancel immediately**. That sends `customer.subscription.deleted`, which ends paid access too. Otherwise Stripe would charge again next year.
 3. If you meant to keep access after a partial refund, there's nothing else to do. To end access after a partial refund, cancel immediately as in step 2.
 4. Check: Developers → Webhooks → recent deliveries show `charge.refunded` → `200`, with the note `refunded` (or `partial refund`). Use the KV check in §8 if needed.
-5. The refund window is what the Terms of Sale say (`paid/terms.html`, still a draft: proposed 14 days).
+5. Policy (decided Dec 13 2026; `paid/terms.html`, still a draft): **refunds on request**, no fixed window. A customer
+   asks by email (the support address); refund by hand as above, after finding the payment by their email in Stripe →
+   Customers. The customer can cancel the renewal themselves in the Stripe customer portal ("Manage or cancel"),
+   but the portal has no refund button, so every refund is a step 1–2 action here. The terms promise to cancel the
+   renewal along with a refund unless they ask otherwise.
 
 ## 7. Disputes (chargebacks)
 `charge.dispute.created` makes the Worker look up the charge in Stripe, find the customer, and set `revoked: true`, `flagged: true`. Access ends at once.

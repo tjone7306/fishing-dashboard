@@ -20,6 +20,8 @@ purchases go through Apple.
   address; b4u.fish keeps only the 2-letter codes, never the IP address, city or coordinates.
 
 ## The web pass (only if you start a trial or buy one)
+The web pass is sold in the United States only (see the Terms of Sale).
+
 **What we store:** your email address; when your free trial started and ends; whether you have
 a paid pass and until when; your Stripe customer and subscription ids; whether you turned off
 trial reminders. That's kept by our Cloudflare Worker in Cloudflare KV.

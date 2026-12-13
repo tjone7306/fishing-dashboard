@@ -7,7 +7,7 @@ against Stripe. All values in the repo are placeholders (`sk_test_...`, `price_.
 
 - **No Payment Link.** The Worker creates each Checkout Session itself (`POST /checkout`,
   `worker/src/stripe.js` `checkoutParams`):
-  `mode=subscription`, the $2/year price, `customer_email` prefilled (the buyer can't change it),
+  `mode=subscription`, the $1.99/year price, `customer_email` prefilled (the buyer can't change it),
   or `customer` when the account already has a Stripe customer, `client_reference_id` and
   `metadata.account_id`, and `subscription_data.metadata.account_id` so renewals and
   cancellations map back to the account. Promotion codes are allowed (or one is applied when
@@ -39,7 +39,7 @@ against Stripe. All values in the repo are placeholders (`sk_test_...`, `price_.
 3. Create the product and price, either:
    - run `STRIPE_SECRET_KEY=sk_test_... node worker/scripts/create-stripe-product.mjs`
      (refuses live keys; prints the price id), or
-   - by hand: Product catalog → Add product "b4u.fish web pass", Recurring, $2.00 USD, Yearly,
+   - by hand: Product catalog → Add product "b4u.fish web pass", Recurring, $1.99 USD, Yearly,
      lookup key `b4ufish_web_pass_yearly`.
    Put the `price_...` id in `premium.config.json` (`stripe_price_id`) and
    `worker/wrangler.toml` (`STRIPE_PRICE_ID`).
@@ -51,9 +51,9 @@ against Stripe. All values in the repo are placeholders (`sk_test_...`, `price_.
 6. Developers → API keys: create a **restricted key** with write access to Checkout Sessions,
    Customer portal and read access to Charges, Customers, Subscriptions. Then:
    `cd worker && npx wrangler secret put STRIPE_SECRET_KEY` (paste the `rk_test_...`).
-7. Developers → Webhooks → Add endpoint `https://<worker host>/stripe/webhook` with the 7 events
+7. Developers → Webhooks → Add endpoint `https://b4ufish-pass.<account>.workers.dev/stripe/webhook` (launch target: workers.dev, no DNS change) with the 7 events
    above. Copy the signing secret: `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
-8. Radar → Rules: `Block if :card_country: != 'US'` (US-only sales; avoids EU VAT registration).
+8. Radar → Rules: `Block if :card_country: != 'US'` (US-only sales, decided Dec 13 2026; avoids EU VAT registration).
 9. Optional promos: Product catalog → Coupons → create a coupon and a promotion code; put the
    **promotion code id** (`promo_...`) in `premium.config.json` `promo.code` and set
    `promo.active` true. Web-pass promos stay site-only (never in `copperstate-sale.json`).
@@ -61,7 +61,7 @@ against Stripe. All values in the repo are placeholders (`sk_test_...`, `price_.
     turns paid; use **Test clocks** (Billing → Test clocks) to advance a year and see
     `invoice.paid` extend it; cancel in the portal; refund in the dashboard and check access ends.
     Local webhook testing: `stripe listen --forward-to localhost:8787/stripe/webhook`.
-11. Go live: repeat 3–8 in live mode, `wrangler secret put` the live values, one real $2
+11. Go live: repeat 3–8 in live mode, `wrangler secret put` the live values, one real $1.99
     purchase, then refund it.
 
 ## Local end-to-end tests (no accounts, no keys) — already passing
@@ -133,5 +133,5 @@ Use the full **test** secret key `sk_test_...` for this run. A restricted `rk_te
 
 ## Fees (from memory; confirm on stripe.com/pricing)
 
-2.9% + 30¢ per US card charge plus 0.7% Stripe Billing ≈ **$1.63 net** on $2.00. A dispute costs
+2.9% + 30¢ per US card charge plus 0.7% Stripe Billing ≈ **$1.62 net** on $1.99. A dispute costs
 $15. The App Store yearly ($1.99, 15% small-business rate) nets about $1.69.

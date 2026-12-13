@@ -17,9 +17,9 @@ export const subDeleted = (acctId) => ({
 });
 export const chargeRefunded = (full = true) => ({
   id: 'evt_test_refund_' + (full ? 'full' : 'part'), object: 'event', type: 'charge.refunded',
-  data: { object: { id: 'ch_test_1', object: 'charge', customer: 'cus_test_123', amount: 200, amount_refunded: full ? 200 : 50 } },
+  data: { object: { id: 'ch_test_1', object: 'charge', customer: 'cus_test_123', amount: 199, amount_refunded: full ? 199 : 50 } },
 });
 export const disputeCreated = () => ({
   id: 'evt_test_dispute_1', object: 'event', type: 'charge.dispute.created',
-  data: { object: { id: 'dp_test_1', object: 'dispute', charge: 'ch_test_1', amount: 200 } },
+  data: { object: { id: 'dp_test_1', object: 'dispute', charge: 'ch_test_1', amount: 199 } },
 });

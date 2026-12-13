@@ -1,9 +1,10 @@
 // b4u.fish paid tier: client config. Placeholders only, no secrets (nothing here is secret:
 // it all ships to browsers). Tim fills these in once the Worker is deployed.
 export const PAID_CONFIG = {
-  // Base URL of the Cloudflare Worker (pass.b4u.fish, or the workers.dev fallback).
+  // Base URL of the Cloudflare Worker. Launch target (Dec 13 2026): workers.dev, no DNS change.
+  // Set after the first deploy, the same value as WORKER_ORIGIN in worker/wrangler.toml.
   // Empty string = local demo mode: 3D files load from ./topo/ with no pass check.
-  WORKER_BASE: '',            // e.g. 'https://pass.b4u.fish' or 'https://b4ufish-pass.<account>.workers.dev'
+  WORKER_BASE: '',            // e.g. 'https://b4ufish-pass.<account>.workers.dev' ('' = demo mode)
   LOCAL_TOPO_BASE: './topo/', // used only in local demo mode
   LAKES_JSON: '../lakes.json',
   // Per-lake bite scores + hour-by-hour best times (scripts/bite_statewide.py via refresh.py). Public file;
@@ -13,10 +14,11 @@ export const PAID_CONFIG = {
   // Master switch for the hook on FREE pages (index.html loads paid/js/gate.js on the branch only).
   // false = gate.js changes nothing on free pages (no previews, no pass bar, nothing hidden).
   PAID_UI_ON_FREE_PAGES: false,
-  // Keep today's free site features (bite gauge, ramps, wind, flows, ...) visible to free users
-  // until Tim decides what free users lose. true = replace them with locked placeholder boxes.
+  // Decided Dec 13 2026: free users keep every free feature they have today (bite gauge, ramps,
+  // wind, flows, ...). Only 3D and the premium extras are locked. Keep this false.
+  // (true would replace free features with locked placeholder boxes.)
   PAYWALL_HIDES_FREE_FEATURES: false,
-  PRICE_TEXT: '$2/year',
+  PRICE_TEXT: '$1.99/year',
   // Seller and support contact shown on the paid pages (same address as the site's privacy page).
   SELLER_NAME: 'Before You Fish',
   SUPPORT_EMAIL: 'timjones+b4ufish@mail.grokbot.com',

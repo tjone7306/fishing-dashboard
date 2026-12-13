@@ -29,7 +29,7 @@ export function makeEnv(over = {}) {
     TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
     SITE_ORIGIN: 'https://b4u.fish',
     ALLOWED_ORIGINS: 'https://b4u.fish',
-    WORKER_ORIGIN: 'https://pass.b4u.fish',
+    WORKER_ORIGIN: 'https://b4ufish-pass.test-acct.workers.dev',
     STRIPE_PRICE_ID: 'price_test_123',
     __now: () => now,
     __fetch: async (url, init = {}) => {
@@ -52,5 +52,5 @@ export function req(method, path, { body, token, headers = {}, raw } = {}) {
   const h = { Origin: 'https://b4u.fish', ...headers };
   if (token) h.Authorization = 'Bearer ' + token;
   if (body !== undefined) h['Content-Type'] = 'application/json';
-  return new Request('https://pass.b4u.fish' + path, { method, headers: h, body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined });
+  return new Request('https://b4ufish-pass.test-acct.workers.dev' + path, { method, headers: h, body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined });
 }

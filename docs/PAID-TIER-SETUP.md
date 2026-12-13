@@ -27,8 +27,12 @@ Nothing here has been done; no accounts exist. Order matters.
    site, token into `analytics-config.js`. Set `enabled: true` only after the privacy text is live.
 6. **Legal**: approve `docs/drafts/privacy-draft.md` and `docs/drafts/terms-draft.md`; publish
    them (privacy page update + `paid/terms.html`).
-7. **Decisions** before linking the pass from the live home page: what free users lose (flag
-   `PAYWALL_HIDES_FREE_FEATURES`), $2 vs $1.99, refund policy, the premium.json/promo exception.
+7. **Decisions (settled Dec 13 2026, round 4):** price **$1.99/year** (matches the app);
+   free users keep every free feature (`PAYWALL_HIDES_FREE_FEATURES` stays `false`; only 3D and
+   the premium extras are locked); 7-day no-card trial, no demo lake; **US only**; refunds **on
+   request**, through the Stripe customer portal or by hand; launch on **workers.dev** with no DNS
+   change at GoDaddy. Still open: the premium.json/promo exception, and when to turn on
+   `PAID_UI_ON_FREE_PAGES`.
 8. **Go live**: merge via a reviewed PR (check the Netlify app isn't still linked, or a deploy
-   preview may build), then add `<script type="module" src="/paid/js/gate.js">` to index.html
-   when ready.
+   preview may build). The `gate.js` hook is already in index.html on the branch and stays inert
+   until `PAID_UI_ON_FREE_PAGES` is set to `true` in `paid/js/paid-config.js`.
