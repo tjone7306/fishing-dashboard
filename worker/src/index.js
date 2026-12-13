@@ -21,7 +21,7 @@ import CONFIG from '../../premium.config.json';
 import { randomId, hmacHex, safeEqual } from './crypto.js';
 import { sendPaidEvent } from './analytics.js';
 import { apiBase, e2eEnabled, withE2EClock, E2E_CLOCK_KEY } from './guard.js';
-import { signToken, verifyToken, bearer, MAX_TOKEN_SECONDS } from './token.js';
+import { signToken, verifyToken, tokenSecrets, bearer, MAX_TOKEN_SECONDS } from './token.js';
 import { normalizeEmail, isDisposable, sendEmail, magicLinkEmail, trialReminderEmail } from './email.js';
 import {
   accountId, newAccount, getAccount, putAccount, deleteAccount, entitlement, startTrial, dueKey, findBy,
@@ -97,7 +97,7 @@ async function tokenFor(env, acct) {
   return { token: await signToken(env.HMAC_SECRET, { sub: acct.id, st, exp, iat: Math.floor(now / 1000) }), state: st, until: ent.until };
 }
 async function authAccount(env, req) {
-  const p = await verifyToken(env.HMAC_SECRET, bearer(req), Math.floor(nowMs(env) / 1000));
+  const p = await verifyToken(tokenSecrets(env), bearer(req), Math.floor(nowMs(env) / 1000));
   if (!p) return null;
   return getAccount(env, p.sub);
 }
@@ -183,7 +183,13 @@ async function portal(env, req) {
 export async function webhook(env, req) {
   const raw = await req.text(); // raw body: the signature is over the exact bytes
   const sigNow = env.__e2eClock ? Date.now() : nowMs(env); // Stripe signs with real time
-  const v = await verifyStripeSignature(raw, req.headers.get('Stripe-Signature'), env.STRIPE_WEBHOOK_SECRET, Math.floor(sigNow / 1000));
+  // During a webhook-secret roll Stripe signs with both secrets; STRIPE_WEBHOOK_SECRET_PREVIOUS also
+  // lets the Worker accept the old one, so the order of the two changes doesn't matter (runbook).
+  let v = { ok: false };
+  for (const secret of [env.STRIPE_WEBHOOK_SECRET, env.STRIPE_WEBHOOK_SECRET_PREVIOUS].filter(Boolean)) {
+    v = await verifyStripeSignature(raw, req.headers.get('Stripe-Signature'), secret, Math.floor(sigNow / 1000));
+    if (v.ok) break;
+  }
   if (!v.ok) return new Response('bad signature', { status: 400 });
   const event = JSON.parse(raw);
   if (await env.ACCOUNTS.get('evt:' + event.id)) return new Response('duplicate', { status: 200 });
@@ -234,10 +240,12 @@ async function deleteMe(env, req) {
   return json(env, req, 200, { deleted: true });
 }
 
-export async function unsubscribeSig(env, id) { return (await hmacHex(env.HMAC_SECRET, 'unsub:' + id)).slice(0, 32); }
+export async function unsubscribeSig(env, id, secret = env.HMAC_SECRET) { return (await hmacHex(secret, 'unsub:' + id)).slice(0, 32); }
 async function remindersOff(env, req, url) {
   const id = url.searchParams.get('a'), s = url.searchParams.get('s');
-  if (!id || !s || !safeEqual(s, await unsubscribeSig(env, id))) return new Response('Bad link', { status: 400 });
+  let ok = false;
+  if (id && s) for (const secret of tokenSecrets(env)) if (safeEqual(s, await unsubscribeSig(env, id, secret))) { ok = true; break; }
+  if (!ok) return new Response('Bad link', { status: 400 });
   const acct = await getAccount(env, id);
   if (acct) { acct.reminders_opt_out = true; await putAccount(env, acct, nowMs(env)); }
   return new Response('Done: no more trial reminder emails.', { status: 200, headers: { 'Content-Type': 'text/plain' } });

@@ -16,13 +16,23 @@ export async function signToken(secret, payload) {
   return `v1.${body}.${sig}`;
 }
 
-/** Returns the payload, or null if malformed, tampered or expired. */
-export async function verifyToken(secret, token, nowSec) {
+/** Secrets that may verify a token: the current HMAC_SECRET, plus HMAC_SECRET_PREVIOUS during a
+ *  rotation window (docs/RUNBOOK-KEYS-AND-REFUNDS.md). New tokens are always signed with the current one. */
+export function tokenSecrets(env) {
+  return [env.HMAC_SECRET, env.HMAC_SECRET_PREVIOUS].filter((s, i, a) => s && a.indexOf(s) === i);
+}
+
+/** Returns the payload, or null if malformed, tampered or expired. `secrets`: one secret or a list
+ *  (current first, then the previous one during a rotation window). */
+export async function verifyToken(secrets, token, nowSec) {
   if (typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 3 || parts[0] !== 'v1') return null;
-  const want = b64url(await hmac(secret, 'v1.' + parts[1]));
-  if (!safeEqual(want, parts[2])) return null;
+  let good = false;
+  for (const secret of [].concat(secrets).filter(Boolean)) {
+    if (safeEqual(b64url(await hmac(secret, 'v1.' + parts[1])), parts[2])) { good = true; break; }
+  }
+  if (!good) return null;
   let p;
   try { p = JSON.parse(dec.decode(b64urlToBytes(parts[1]))); } catch (e) { return null; }
   if (!p || typeof p.exp !== 'number' || p.exp <= nowSec) return null;

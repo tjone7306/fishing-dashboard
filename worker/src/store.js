@@ -2,7 +2,8 @@
 // at this size (free tier: 100k reads/day, 1k writes/day).
 //
 // Keys:
-//   acct:<id>              account record (JSON), id = HMAC(HMAC_SECRET, "email:" + normalized email)
+//   acct:<id>              account record (JSON), id = HMAC(ACCOUNT_ID_SECRET, "email:" + normalized email)
+//                          (ACCOUNT_ID_SECRET falls back to HMAC_SECRET; it is never rotated, see the runbook)
 //   sub:<subscription id>  -> account id     (webhook lookups)
 //   cus:<customer id>      -> account id     (refund / dispute lookups)
 //   evt:<stripe event id>  -> "1"            (webhook idempotency, 30-day TTL)
@@ -12,8 +13,11 @@
 // No IP addresses or fingerprints are stored anywhere.
 import { hmacHex } from './crypto.js';
 
+/** Stable account id. Uses ACCOUNT_ID_SECRET (never rotated: changing it orphans every account) and
+ *  falls back to HMAC_SECRET, so a deployment that started with HMAC_SECRET only can rotate it by first
+ *  setting ACCOUNT_ID_SECRET to the old HMAC_SECRET value (docs/RUNBOOK-KEYS-AND-REFUNDS.md). */
 export async function accountId(env, normalizedEmail) {
-  return (await hmacHex(env.HMAC_SECRET, 'email:' + normalizedEmail)).slice(0, 32);
+  return (await hmacHex(env.ACCOUNT_ID_SECRET || env.HMAC_SECRET, 'email:' + normalizedEmail)).slice(0, 32);
 }
 
 export function newAccount(id, email, nowMs) {

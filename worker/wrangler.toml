@@ -1,6 +1,7 @@
 # b4u.fish web pass Worker. NOT DEPLOYED. Placeholders only: Tim replaces the ids after creating
 # the Cloudflare resources (see docs/PAID-TIER-SETUP.md). Secrets are NOT set here; use
-#   wrangler secret put STRIPE_SECRET_KEY | STRIPE_WEBHOOK_SECRET | HMAC_SECRET | RESEND_API_KEY | TURNSTILE_SECRET_KEY
+#   wrangler secret put STRIPE_SECRET_KEY | STRIPE_WEBHOOK_SECRET | HMAC_SECRET | ACCOUNT_ID_SECRET | RESEND_API_KEY | TURNSTILE_SECRET_KEY
+# (HMAC_SECRET_PREVIOUS / STRIPE_WEBHOOK_SECRET_PREVIOUS only during rotations: docs/RUNBOOK-KEYS-AND-REFUNDS.md)
 name = "b4ufish-pass"
 main = "src/index.js"
 compatibility_date = "2026-12-01"

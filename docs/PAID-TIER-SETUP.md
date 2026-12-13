@@ -9,6 +9,8 @@ Nothing here has been done; no accounts exist. Order matters.
    - Turnstile: add a widget for `b4u.fish` → site key into `paid/js/paid-config.js`
      `TURNSTILE_SITE_KEY`; `npx wrangler secret put TURNSTILE_SECRET_KEY`.
    - `npx wrangler secret put HMAC_SECRET` (64 random hex chars, e.g. `openssl rand -hex 32`).
+   - `npx wrangler secret put ACCOUNT_ID_SECRET` (a **different** `openssl rand -hex 32`; never rotated).
+     Keep both values in the password manager: see `docs/RUNBOOK-KEYS-AND-REFUNDS.md` §3.
    - Optional per-IP limit with no code: Security → WAF → Rate limiting rule on
      `/auth/start` and `/restore` (e.g. 20 requests / 10 min per IP). Cloudflare counts this
      itself; the Worker stores no IPs.
