@@ -1,0 +1,32 @@
+# Setting up the web pass services (Tim)
+
+Nothing here has been done; no accounts exist. Order matters.
+
+1. **Cloudflare** (free plan; R2 needs a card on file):
+   - `cd worker && npm install && npx wrangler login`
+   - `npx wrangler kv namespace create ACCOUNTS` → put the id in `wrangler.toml`.
+   - `npx wrangler r2 bucket create b4ufish-topo` (private) → `bash worker/scripts/upload-topo-r2.sh`.
+   - Turnstile: add a widget for `b4u.fish` → site key into `paid/js/paid-config.js`
+     `TURNSTILE_SITE_KEY`; `npx wrangler secret put TURNSTILE_SECRET_KEY`.
+   - `npx wrangler secret put HMAC_SECRET` (64 random hex chars, e.g. `openssl rand -hex 32`).
+   - Optional per-IP limit with no code: Security → WAF → Rate limiting rule on
+     `/auth/start` and `/restore` (e.g. 20 requests / 10 min per IP). Cloudflare counts this
+     itself; the Worker stores no IPs.
+2. **Resend**: account, add domain `b4u.fish`, add its SPF/DKIM (and optional DMARC) TXT records
+   at the DNS host (GoDaddy today), verify, then `npx wrangler secret put RESEND_API_KEY`.
+   `EMAIL_FROM` in `wrangler.toml` must be on the verified domain.
+3. **Stripe**: `docs/STRIPE-SETUP.md` (test mode first).
+4. **Deploy the Worker**: `npx wrangler deploy` → note the workers.dev URL; set
+   `PAID_CONFIG.WORKER_BASE` and `WORKER_ORIGIN` to it (see `docs/DNS-RECOMMENDATION.md`).
+5. **Firebase**: in the existing project, add the `paid_events` rules from `docs/ANALYTICS.md`;
+   put projectId/apiKey in `paid/js/analytics-config.js` (+ `wrangler.toml` vars for the server
+   `paid` event). **PostHog**: create a project (US cloud), project key into the same file,
+   personal API key (read) into `ops/analytics-sanity.env`. **Cloudflare Web Analytics**: add a
+   site, token into `analytics-config.js`. Set `enabled: true` only after the privacy text is live.
+6. **Legal**: approve `docs/drafts/privacy-draft.md` and `docs/drafts/terms-draft.md`; publish
+   them (privacy page update + `paid/terms.html`).
+7. **Decisions** before linking the pass from the live home page: what free users lose (flag
+   `PAYWALL_HIDES_FREE_FEATURES`), $2 vs $1.99, refund policy, the premium.json/promo exception.
+8. **Go live**: merge via a reviewed PR (check the Netlify app isn't still linked, or a deploy
+   preview may build), then add `<script type="module" src="/paid/js/gate.js">` to index.html
+   when ready.

@@ -1,0 +1,50 @@
+# b4u.fish paid web tier (branch web/paid-tier)
+
+Nothing here is live. Main is untouched; the branch is never merged or deployed by Claude.
+
+## Pieces
+| Part | Where | Notes |
+|---|---|---|
+| Topo assets | `scripts/build_topo_web.py` → `paid/topo/` | heights: raw uint16 LE, gzipped, `ft = min_ft + v*scale_ft`; masks: 1-channel 8-bit PNG; aerials: WebP ≤2048 px; slim `meta.json` with `navd88_minus_srp_offset_ft`, `full_pool_ft`, `grid_datum`. 5.5 MB total, one lake at a time. `--check` verifies decode vs the source. |
+| 3D viewer | `paid/3d.html`, `paid/js/viewer.js`, `paid/js/topo-core.js` | three r187 vendored (`tools/vendor-three`). Water plane = lakes.json `elevation_ft` in the grid datum (both are the reporting datum). Tap two points → depth profile. Orbit/drag, tilt (iOS permission from a tap; Android direct; desktop drag). Phones use every 2nd grid point and DPR ≤ 2. |
+| Free-page hook | `paid/js/gate.js` | **Not included in any live page.** Locked placeholder boxes (no real values); device-aware CTA (iPhone/iPad → app, others → web pass). `PAYWALL_HIDES_FREE_FEATURES = false` (in `paid/js/paid-config.js`) keeps today's free bite gauge, ramps, wind, flows visible until Tim decides. |
+| Pass page | `paid/pass.html` | trial, sign-in, confirm, buy, claim, manage/cancel, sign out, delete data. |
+| Worker | `worker/` | see `docs/STRIPE-SETUP.md`; not deployed. |
+| premium.json | `premium.config.json` → `scripts/build_premium_json.py` | **Site only.** |
+| Analytics | `paid/js/analytics.js`, `docs/ANALYTICS.md` | off by default. |
+| Legal drafts | `docs/drafts/` | live privacy page not edited. |
+
+## premium.json is site-only (the iOS app must never read it)
+The B4UFish app must never fetch `premium.json` (or anything about the web pass): a remote
+file holding an outside purchase link invites App Review rejection (3.1.1/3.1.3 anti-steering,
+2.3.1 hidden features). Web-pass promos live only in `premium.config.json` → `premium.json`,
+never in `#cst-sale-bar` or `copperstate-sale.json` (which the app reads).
+`python3 scripts/build_premium_json.py --check` fails if web-pass wording shows up in either.
+**Needs Tim's sign-off:** this is an exception to the Dec 12 rule that every site promo must
+also show in the app; web-pass promos must not.
+
+## Honest gating
+Bite scores, flows, wind, ramps and clarity are public in `lakes.json` (app build 43 reads them)
+and in `index.html` `#bs-data`. Hiding them on screen is honor-system only. Only the 3D files
+(private R2 behind the Worker) are truly gated.
+
+## Build pipeline (branch only)
+`scripts/build_site.sh` now also writes `_site/premium.json` and excludes `worker/`, `tools/`,
+`ops/`, `tests/`, `paid/test/`, `paid/topo/` (served from R2 in production), `node_modules`,
+`package*.json`, `premium.config.json`. No GitHub Actions were added.
+
+## Local demo
+    python3 tools/serve_local.py --seconds 600
+    open http://127.0.0.1:8765/paid/3d.html?lake=bartlett     # demo mode: no Worker, no pass check
+    # QA: ?pick=c1,r1,c2,r2 draws a cross-section between grid cells
+
+## Tests
+    node --test paid/test/                   # topo math, gate, pass token, analytics client
+    cd worker && npm install && npx vitest run   # Worker, Stripe, trial, reminder, paid event
+    python3 -m unittest discover -s tests    # premium.json generator, analytics sanity check
+    python3 scripts/build_topo_web.py --check
+    python3 scripts/build_premium_json.py --check
+    python3 ops/analytics_sanity.py --selftest
+
+## Deploy order (Tim, later)
+See `~/dev/b4ufish-webpaid-RESULT.md` checklist and `docs/PAID-TIER-SETUP.md`.
