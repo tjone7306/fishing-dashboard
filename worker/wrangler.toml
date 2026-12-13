@@ -16,7 +16,7 @@ ALLOWED_ORIGINS = "https://b4u.fish,https://www.b4u.fish"   # CORS: the site cal
 # Launch target (decided Dec 13 2026): workers.dev, no DNS change at GoDaddy. After the first
 # `wrangler deploy`, replace ACCOUNT_SUBDOMAIN_PLACEHOLDER with the workers.dev subdomain it prints
 # (and put the same URL in paid/js/paid-config.js WORKER_BASE). /health lists leftover placeholders.
-WORKER_ORIGIN = "https://b4ufish-pass.ACCOUNT_SUBDOMAIN_PLACEHOLDER.workers.dev"
+WORKER_ORIGIN = "https://b4ufish-pass.b4ufish.workers.dev"
 EMAIL_FROM = "b4u.fish <pass@b4u.fish>"
 STRIPE_PRICE_ID = "price_1UmITrKMvGuQXOHEvEo8HHJn"
 STRIPE_API_VERSION = "2025-03-31.basil"
@@ -28,7 +28,7 @@ POSTHOG_PROJECT_KEY = ""
 
 [[kv_namespaces]]
 binding = "ACCOUNTS"
-id = "KV_NAMESPACE_ID_PLACEHOLDER"
+id = "ac4cc6de63674dc78f34d13aefaee935"
 
 [[r2_buckets]]
 binding = "TOPO"

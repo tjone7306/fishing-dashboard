@@ -5,7 +5,7 @@ approved. Not published. Bracketed items are Tim's decisions (only the effective
 
 ---
 
-**b4u.fish web pass: Terms of Sale** (Effective [date])
+**b4u.fish web pass: Terms of Sale** (Effective December 13, 2026)
 
 Seller: Before You Fish, Arizona, USA. Contact: timjones+b4ufish@mail.grokbot.com.
 
@@ -55,4 +55,4 @@ Notes for Tim (not part of the page):
   (the Stripe portal).
 - Ask an accountant about Arizona TPT on digital subscriptions before charging.
 - Decided Dec 13 2026 (round 4): $1.99/year, US only, refunds on request (Stripe portal or by
-  hand). Still bracketed: the effective [date], set when the page is approved.
+  hand). Effective date set to December 13, 2026.

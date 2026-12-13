@@ -6,7 +6,7 @@ turns the web pass on. Bracketed items are Tim's to fill in.
 
 ---
 
-**B4UFish and b4u.fish Privacy Policy** (Effective [date])
+**B4UFish and b4u.fish Privacy Policy** (Effective December 13, 2026)
 
 This policy covers the B4UFish iPhone app and the b4u.fish website, including the optional
 b4u.fish web pass. The app part is unchanged: the app collects no personal data, and its

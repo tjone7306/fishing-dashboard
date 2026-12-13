@@ -58,22 +58,23 @@ test('refunds on request through the Stripe customer portal or by hand; proposal
   assert.match(PASS, /Refunds on request/);
 });
 
-test('terms: the only undecided bracket left is the effective date', () => {
+test('terms: no undecided brackets left; effective date set (Dec 13 2026)', () => {
   const tbd = [...T.matchAll(/<span class="tbd">([^<]*)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(tbd, ['[date]']);
+  assert.deepEqual(tbd, []);
   const body = T.replace(/<!--[\s\S]*?-->/g, '').replace(/<style>[\s\S]*?<\/style>/, '');
-  assert.deepEqual(body.match(/\[[^\]]*\]/g), ['[date]']);
+  assert.equal(body.match(/\[[^\]]*\]/g), null);
+  assert.match(T, /Effective December 13, 2026/);
   const page = DRAFT.split('\n---\n')[1];
-  assert.deepEqual(page.match(/\[[^\]]*\]/g), ['[date]']);
+  assert.equal(page.match(/\[[^\]]*\]/g), null);
   assert.match(T, /Seller: <b>Before You Fish<\/b>/);
   assert.match(T, /timjones\+b4ufish@mail\.grokbot\.com/);
 });
 
 test('workers.dev launch target in the client config comment and wrangler.toml', () => {
-  assert.equal(PAID_CONFIG.WORKER_BASE, ''); // demo mode until Tim deploys
+  assert.equal(PAID_CONFIG.WORKER_BASE, 'https://b4ufish-pass.b4ufish.workers.dev'); // deployed Dec 13 2026
   assert.match(read('paid/js/paid-config.js'), /workers\.dev/);
   const toml = read('worker/wrangler.toml');
-  assert.match(toml, /^WORKER_ORIGIN = "https:\/\/b4ufish-pass\.[A-Z_]+\.workers\.dev"/m);
+  assert.match(toml, /^WORKER_ORIGIN = "https:\/\/b4ufish-pass\.b4ufish\.workers\.dev"/m);
   assert.match(toml, /^ALLOWED_ORIGINS = "https:\/\/b4u\.fish,https:\/\/www\.b4u\.fish"/m);
   assert.ok(!/^\s*routes\s*=/m.test(toml));
 });

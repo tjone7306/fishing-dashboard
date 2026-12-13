@@ -4,7 +4,7 @@ export const PAID_CONFIG = {
   // Base URL of the Cloudflare Worker. Launch target (Dec 13 2026): workers.dev, no DNS change.
   // Set after the first deploy, the same value as WORKER_ORIGIN in worker/wrangler.toml.
   // Empty string = local demo mode: 3D files load from ./topo/ with no pass check.
-  WORKER_BASE: '',            // e.g. 'https://b4ufish-pass.<account>.workers.dev' ('' = demo mode)
+  WORKER_BASE: 'https://b4ufish-pass.b4ufish.workers.dev',  // deployed Dec 13 2026 (Gmail Cloudflare acct)
   LOCAL_TOPO_BASE: './topo/', // used only in local demo mode
   LAKES_JSON: '../lakes.json',
   // Per-lake bite scores + hour-by-hour best times (scripts/bite_statewide.py via refresh.py). Public file;

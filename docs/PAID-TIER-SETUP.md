@@ -44,3 +44,10 @@ Nothing here has been done; no accounts exist. Order matters.
 - **Stripe:** the **Limit Lock live account** (`acct_1TQuWUKMvGuQXOHE`), live price `price_1UmITrKMvGuQXOHEvEo8HHJn` ($1.99/year). The customer portal login page is enabled; its URL is `portal_login_url` in `premium.config.json`.
 - Secrets (live Stripe restricted key, Turnstile secret, Resend key) are never committed; they go in with `wrangler secret put`.
 
+
+## Deployed (Dec 13 2026)
+
+- Worker `b4ufish-pass` at https://b4ufish-pass.b4ufish.workers.dev (workers.dev subdomain `b4ufish`), KV `ACCOUNTS` ac4cc6de63674dc78f34d13aefaee935, R2 bucket `b4ufish-topo` (33 topo files).
+- Worker secrets set: STRIPE_SECRET_KEY (live restricted key), STRIPE_WEBHOOK_SECRET, HMAC_SECRET, ACCOUNT_ID_SECRET, RESEND_API_KEY, TURNSTILE_SECRET_KEY. Copies are in mode-600 files on the Mac mini (~/.b4ufish-*), never committed.
+- Live Stripe webhook endpoint we_1UmJ92KMvGuQXOHEXW8Zq3mt -> /stripe/webhook (7 handled events).
+

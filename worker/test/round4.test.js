@@ -67,8 +67,9 @@ describe('launch on workers.dev (no DNS change)', () => {
   });
 
   it('/health lists leftover placeholders (the shipped wrangler.toml has two), none once set', async () => {
-    expect(isPlaceholder(tomlVar('WORKER_ORIGIN'))).toBe(true);
-    expect(setupPlaceholders({ WORKER_ORIGIN: tomlVar('WORKER_ORIGIN'), STRIPE_PRICE_ID: tomlVar('STRIPE_PRICE_ID') })).toEqual(['WORKER_ORIGIN', 'STRIPE_PRICE_ID']);
+    // Placeholder detection itself (the shipped wrangler.toml now has real values, checked below).
+    expect(setupPlaceholders({ WORKER_ORIGIN: 'https://b4ufish-pass.ACCOUNT_SUBDOMAIN_PLACEHOLDER.workers.dev', STRIPE_PRICE_ID: 'price_PLACEHOLDER' })).toEqual(['WORKER_ORIGIN', 'STRIPE_PRICE_ID']);
+    expect(setupPlaceholders({ WORKER_ORIGIN: tomlVar('WORKER_ORIGIN'), STRIPE_PRICE_ID: tomlVar('STRIPE_PRICE_ID') })).toEqual([]);
     expect(isPlaceholder('https://b4ufish-pass.<account>.workers.dev')).toBe(true);
     const t = makeEnv();
     const j = await (await call(t.env, req('GET', '/health'))).json();
@@ -76,7 +77,7 @@ describe('launch on workers.dev (no DNS change)', () => {
   });
 
   it('reminder cron never emails a broken unsubscribe link: with a placeholder WORKER_ORIGIN it sends nothing and keeps the due key', async () => {
-    const t = makeEnv({ WORKER_ORIGIN: tomlVar('WORKER_ORIGIN') });
+    const t = makeEnv({ WORKER_ORIGIN: 'https://b4ufish-pass.ACCOUNT_SUBDOMAIN_PLACEHOLDER.workers.dev' });
     await startTrial(t);
     const before = t.calls.filter((c) => c.url.includes('resend')).length;
     t.advance(5 * DAY + HOUR);
