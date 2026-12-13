@@ -1,0 +1,125 @@
+// paid/pass.html: start trial, sign in (magic link), confirm, buy (Worker-created Checkout Session),
+// claim after Stripe, manage/cancel (Stripe customer portal), sign out, delete my data.
+import { PAID_CONFIG } from './paid-config.js';
+import { getToken, setToken, passState, authedFetch, refreshPass, workerUrl } from './pass.js';
+import { track } from './analytics.js';
+
+const $ = (id) => document.getElementById(id);
+const msg = (t) => { $('msg').textContent = t; };
+const DEMO = !PAID_CONFIG.WORKER_BASE;
+let turnstileToken = '';
+
+async function post(path, body, auth = false) {
+  const opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
+  const r = auth ? await authedFetch(path, opts) : await fetch(workerUrl(path), opts);
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, j };
+}
+
+function render() {
+  const st = passState(getToken());
+  const signedIn = st.state === 'trial' || st.state === 'paid' || st.state === 'expired';
+  $('status-card').hidden = !signedIn;
+  $('signin-card').hidden = st.state === 'trial' || st.state === 'paid';
+  $('b4u-account-tools').hidden = !signedIn;
+  $('buy').hidden = st.state === 'paid';
+  $('manage').hidden = st.state !== 'paid';
+  if (st.state === 'trial') $('status-text').textContent = `Free trial: ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'} left (ends ${new Date(st.exp * 1000).toLocaleString()}).`;
+  else if (st.state === 'paid') $('status-text').textContent = 'Your web pass is active.';
+  else if (st.state === 'expired') $('status-text').textContent = 'Your trial or pass has ended.';
+  if (st.state === 'expired') { $('signin-title').textContent = 'Get the web pass'; track('paywall_view', { state: st.state }); }
+}
+
+async function startEmail(e) {
+  e.preventDefault();
+  if (DEMO) return msg('Demo mode: the Worker is not deployed yet, so no email is sent.');
+  const email = $('email').value;
+  const intent = getToken() ? 'signin' : 'trial';
+  $('send').disabled = true;
+  const r = await post('/auth/start', { email, turnstile: turnstileToken, intent });
+  $('send').disabled = false;
+  if (r.ok) { msg('Check your email for the link (it works for 15 minutes).'); track('trial_start', { intent }); }
+  else msg({ bad_email: 'That email address looks wrong.', disposable_email: 'Please use a regular email address.', turnstile: 'Please complete the check and try again.', rate_limited: 'Too many tries; wait a few minutes.' }[r.j.error] || 'Something went wrong; try again.');
+  if (window.turnstile) window.turnstile.reset();
+}
+
+async function confirm(nonce) {
+  const r = await post('/auth/confirm', { nonce });
+  history.replaceState(null, '', location.pathname);
+  $('confirm-card').hidden = true;
+  if (!r.ok) return msg(r.status === 410 ? 'That link has expired. Enter your email again.' : 'Could not sign in; try again.');
+  setToken(r.j.token);
+  track('trial_verified', { trial_started: !!r.j.trial_started });
+  msg(r.j.trial_started ? 'Your 7-day free trial has started.' : r.j.had_trial && r.j.state === 'free' ? 'This email has already had its free trial.' : 'Signed in.');
+  render();
+}
+
+async function buy() {
+  track('checkout_start', {});
+  const r = await post('/checkout', {}, true);
+  if (r.ok && r.j.url) location.href = r.j.url;
+  else msg(r.status === 401 ? 'Sign in with your email first.' : 'Could not open checkout; try again.');
+}
+
+async function claim(sessionId) {
+  msg('Confirming your payment...');
+  for (let i = 0; i < 6; i++) { // webhook may lag a few seconds; /claim also asks Stripe directly
+    const r = await post('/claim', { session_id: sessionId }, true);
+    if (r.ok && r.j.token) { setToken(r.j.token); if (r.j.state === 'paid') { history.replaceState(null, '', location.pathname); msg('Thanks! Your web pass is active.'); return render(); } }
+    await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
+  }
+  msg('Payment received but not confirmed yet. Refresh this page in a minute, or sign in by email.');
+}
+
+async function manage() {
+  const r = await post('/portal', {}, true);
+  if (r.ok && r.j.url) location.href = r.j.url;
+  else if (r.j.login_url) location.href = r.j.login_url;
+  else msg('Could not open the billing portal; try again.');
+}
+
+async function del() {
+  if (!window.confirm('Delete your b4u.fish web pass record? Stripe keeps its own billing records.')) return;
+  const r = await post('/account/delete', {}, true);
+  if (r.ok) { setToken(null); msg('Deleted.'); render(); }
+  else msg(r.j.error === 'cancel_first' ? 'Cancel the subscription first (Manage or cancel), then delete.' : 'Could not delete; try again.');
+}
+
+function loadTurnstile() {
+  if (!PAID_CONFIG.TURNSTILE_SITE_KEY || DEMO) return;
+  window.onTurnstileLoad = () => window.turnstile.render('#turnstile', { sitekey: PAID_CONFIG.TURNSTILE_SITE_KEY, callback: (t) => { turnstileToken = t; } });
+  const s = document.createElement('script');
+  s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit';
+  s.async = true; s.defer = true;
+  document.head.appendChild(s);
+}
+
+async function main() {
+  $('price').textContent = PAID_CONFIG.PRICE_TEXT;
+  try {
+    const prem = await (await fetch('../premium.json', { cache: 'no-store' })).json();
+    $('features').innerHTML = '';
+    for (const f of prem.paid_features || []) { const li = document.createElement('li'); li.textContent = f; $('features').appendChild(li); }
+    if (prem.price_text) $('price').textContent = prem.price_text;
+  } catch (e) { /* premium.json is optional for this page */ }
+  $('email-form').addEventListener('submit', startEmail);
+  $('buy').addEventListener('click', buy);
+  $('manage').addEventListener('click', manage);
+  $('signout').addEventListener('click', () => { setToken(null); render(); });
+  $('delete').addEventListener('click', del);
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const q = new URLSearchParams(location.search);
+  if (hash.get('confirm')) {
+    // Scanner-safe: only a human tap POSTs the nonce.
+    $('confirm-card').hidden = false;
+    $('confirm').addEventListener('click', () => confirm(hash.get('confirm')), { once: true });
+  }
+  if (DEMO) msg('Demo mode: the Worker is not deployed yet.');
+  else if (q.get('claim')) await claim(q.get('claim'));
+  else await refreshPass();
+  if (q.get('checkout') === 'cancelled') msg('Checkout cancelled; nothing was charged.');
+  render();
+  if (location.hash === '#buy' && passState(getToken()).state !== 'paid') track('paywall_view', { from: 'email' });
+  loadTurnstile();
+}
+main();
