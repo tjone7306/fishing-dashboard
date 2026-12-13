@@ -48,12 +48,12 @@ export function passBar(doc, st) {
   const bar = doc.createElement('div');
   bar.className = 'b4u-pass-bar';
   bar.setAttribute('role', 'status');
-  bar.style.cssText = 'margin:10px auto;max-width:960px;padding:8px 12px;border-radius:10px;background:#e8f1ff;color:#13212e;font:14px/1.4 system-ui,sans-serif';
+  bar.style.cssText = 'margin:10px auto;max-width:960px;padding:8px 12px;border-radius:10px;background:#13202e;border:1px solid rgba(245,180,76,.35);color:#eaf1f8;font:14px/1.4 system-ui,sans-serif';
   const t = doc.createElement('span'); t.textContent = text + ' ';
   bar.append(t);
   for (const [href, label] of links) {
     const a = doc.createElement('a'); a.href = href; a.textContent = label;
-    a.style.cssText = 'margin-left:8px;font-weight:600';
+    a.style.cssText = 'margin-left:8px;font-weight:600;color:#ffc56b';
     bar.append(a);
   }
   return bar;

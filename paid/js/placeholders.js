@@ -20,13 +20,14 @@ export function placeholderBox(doc, { title, text }, cta) {
   box.className = 'b4u-locked';
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', title + ' (locked)');
-  box.style.cssText = 'border:1px dashed #9fb0c0;border-radius:12px;padding:14px;margin:10px 0;background:repeating-linear-gradient(45deg,#eef2f6,#eef2f6 10px,#e6ebf0 10px,#e6ebf0 20px);color:#33414e';
-  const h = doc.createElement('b'); h.textContent = '\u{1F512} ' + title;
+  // Site navy + gold (paid/css/paid.css .b4u-locked has the same values; inline so free pages need no extra CSS).
+  box.style.cssText = 'border:1px dashed rgba(245,180,76,.55);border-radius:12px;padding:14px;margin:10px 0;background:repeating-linear-gradient(45deg,#13202e,#13202e 10px,#172838 10px,#172838 20px);color:#eaf1f8';
+  const h = doc.createElement('b'); h.textContent = '\u{1F512} ' + title; h.style.color = '#f5e2b8';
   const p = doc.createElement('div'); p.textContent = text; p.style.fontSize = '13px';
   const a = doc.createElement('a');
   a.href = cta === 'app' ? 'https://apps.apple.com/app/id0000000000' /* placeholder: B4UFish App Store URL */ : '/paid/pass.html';
   a.textContent = cta === 'app' ? 'Get it in the B4UFish app' : `Try free for ${PAID_CONFIG.TRIAL_DAYS} days, then ${PAID_CONFIG.PRICE_TEXT}`;
-  a.style.cssText = 'display:inline-block;margin-top:8px;font-weight:600';
+  a.style.cssText = 'display:inline-block;margin-top:8px;font-weight:600;color:#ffc56b';
   box.append(h, p, a);
   return box;
 }

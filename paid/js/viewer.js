@@ -1,6 +1,8 @@
 // b4u.fish paid 3D cross-section viewer (three.js, vendored in ../vendor/three-lite.min.js).
 // Terrain mesh + aerial texture, water plane at today's level (lakes.json elevation_ft converted to
 // the grid datum), tap two points for a depth profile, orbit/drag, phone tilt.
+// Round 3: touch gestures like the B4UFish app's Topo map (gestures.js): one finger orbits (OrbitControls),
+// two fingers pinch-zoom / twist / pan together, two fingers sliding up or down tilt; +/- zoom buttons.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, Float32BufferAttribute,
   Mesh, MeshLambertMaterial, MeshBasicMaterial, PlaneGeometry, Color, Fog, HemisphereLight,
@@ -12,13 +14,16 @@ import {
   tiltToOrbit, tiltMode, isMobileish,
 } from './topo-core.js';
 import { PAID_CONFIG } from './paid-config.js';
+import { twoTouches, classifyTwo, tiltPolar, twoFingerTransform, buttonZoom } from './gestures.js';
 import { getToken, refreshPass, passState, workerUrl } from './pass.js';
 import { track } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const EXAG = 2.5;
 const MOBILE = isMobileish(navigator);
 const DEMO = !PAID_CONFIG.WORKER_BASE;
+const SKY = 0x16263a; // site navy (index.html --surface family)
 
 // ---------- asset loading (local demo dir, or the Worker with the pass token) ----------
 function assetUrl(lake, file) {
@@ -72,7 +77,7 @@ function initRenderer() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MOBILE ? 2 : 2));
   renderer.outputColorSpace = SRGBColorSpace;
   scene = new Scene();
-  scene.background = new Color(0xbfd8ea);
+  scene.background = new Color(SKY);
   camera = new PerspectiveCamera(50, 1, 10, 200000);
   controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -83,8 +88,11 @@ function initRenderer() {
   scene.add(sun);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); status('Graphics reset, reloading view...'); });
   canvas.addEventListener('webglcontextrestored', () => { if (lake) show(lake); });
+  // Two-finger touches are handled by gestures.js (below), not OrbitControls (which would dolly + pan).
+  controls.touches = { ONE: controls.touches.ONE, TWO: null };
   resize();
   window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
   renderer.setAnimationLoop(tick);
 }
 function resize() {
@@ -165,7 +173,7 @@ function frameCamera(meta) {
   camera.position.set(0, s * 0.75, s * 0.95);
   controls.target.set(0, waterFt != null ? frame.yFromFt(waterFt) : 0, 0);
   controls.maxDistance = s * 3; controls.minDistance = s / 60;
-  scene.fog = new Fog(0xbfd8ea, s * 1.5, s * 6);
+  scene.fog = new Fog(SKY, s * 1.5, s * 6);
   controls.update();
 }
 
@@ -184,12 +192,17 @@ async function show(id) {
     track('lake_open', { lake: id });
     const ws = waterStats(L.heights, waterFt);
     const asOf = lv.asOf ? new Date(lv.asOf).toLocaleString('en-US', { timeZone: 'America/Phoenix', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : (L.meta.srp_level_as_of || '?');
+    // Compact one-line summary (round 3); the rest is under the toggle.
     $('info').innerHTML =
-      `<b>${L.meta.name}</b> water ${waterFt != null ? waterFt.toFixed(2) + ' ft' : 'unknown'}` +
-      (L.meta.full_pool_ft ? ` (${(L.meta.full_pool_ft - waterFt).toFixed(1)} ft below full ${L.meta.full_pool_ft} ft)` : '') +
-      ` <span class="muted">as of ${asOf}${lv.stale ? ' (stale)' : ''}; ${L.meta.datum}; NAVD88 = +${L.meta.navd88_minus_srp_offset_ft ?? '?'} ft. Deepest ${ws.max_depth_ft.toFixed(0)} ft.</span>`;
-    status('Tap two points to see a depth cross-section.');
-    $('attr').textContent = 'Data: ' + (L.meta.attribution || []).join('; ');
+      `<b>${esc(L.meta.name)}</b> ${waterFt != null ? waterFt.toFixed(1) + ' ft' : 'level unknown'}` +
+      (L.meta.full_pool_ft && waterFt != null ? ` &middot; ${(L.meta.full_pool_ft - waterFt).toFixed(1)} ft below full` : '');
+    $('info-more').innerHTML =
+      `Water ${waterFt != null ? waterFt.toFixed(2) + ' ft' : 'unknown'}` +
+      (L.meta.full_pool_ft ? ` (full pool ${L.meta.full_pool_ft} ft)` : '') +
+      `, as of ${esc(asOf)}${lv.stale ? ' (stale)' : ''}. Deepest ${ws.max_depth_ft.toFixed(0)} ft.<br>` +
+      `${esc(L.meta.datum)}; NAVD88 = +${L.meta.navd88_minus_srp_offset_ft ?? '?'} ft.`;
+    status('Tap two points for a depth cross-section.');
+    $('attr').innerHTML = '<ul>' + (L.meta.attribution || []).map((a) => `<li>${esc(a)}</li>`).join('') + '</ul>';
     window.__b4u3d = { ok: true, lake: id, waterFt, wet_pct: ws.wet_pct };
     document.body.dataset.ready = JSON.stringify(window.__b4u3d);
     // QA hook: ?pick=c1,r1,c2,r2 (grid cols/rows) draws a cross-section without tapping.
@@ -217,9 +230,9 @@ async function show(id) {
 const ray = new Raycaster();
 let picks = [];
 let downAt = null;
-canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerdown', (e) => { downAt = touches.size ? null : [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', (e) => {
-  if (!downAt || !terrain) return;
+  if (!downAt || !terrain || multiTouched) return;
   if (Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return; // that was a drag
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
@@ -280,11 +293,82 @@ function drawChart(pr) {
   x.beginPath(); x.moveTo(X(0), H - pad.b);
   for (const p of pr.points) x.lineTo(X(p.d_m), Y(p.ground_ft));
   x.lineTo(X(pr.length_m), H - pad.b); x.closePath(); x.fill();
-  x.fillStyle = '#334'; x.font = '11px system-ui';
+  x.fillStyle = '#c9d6e3'; x.font = '11px system-ui';
   x.fillText(hi.toFixed(0) + ' ft', 2, pad.t + 9); x.fillText(lo.toFixed(0) + ' ft', 2, H - pad.b);
   const mi = pr.length_m / 1609.344;
   x.fillText(mi >= 0.2 ? mi.toFixed(2) + ' mi' : (pr.length_m * 3.28084).toFixed(0) + ' ft', W - 60, H - 5);
   $('pstats').textContent = `Max depth ${pr.max_depth_ft.toFixed(1)} ft over ${mi.toFixed(2)} mi (heights x1, map x${EXAG} vertical)`;
+}
+
+// ---------- touch gestures (app-style) and zoom buttons ----------
+const touches = new Map(); // pointerId -> [x, y] (touch pointers only)
+let multiTouched = false, two = null;
+function camState() {
+  const off = camera.position.clone().sub(controls.target);
+  const dist = off.length();
+  return { target: [controls.target.x, controls.target.y, controls.target.z], az: Math.atan2(off.x, off.z),
+    polar: Math.acos(Math.min(1, Math.max(-1, off.y / (dist || 1)))), dist };
+}
+function setCam(st) {
+  const sp = Math.sin(st.polar);
+  controls.target.set(st.target[0], st.target[1], st.target[2]);
+  camera.position.set(st.target[0] + st.dist * sp * Math.sin(st.az), st.target[1] + st.dist * Math.cos(st.polar),
+    st.target[2] + st.dist * sp * Math.cos(st.az));
+  camera.lookAt(controls.target);
+  controls.update();
+}
+function limits() {
+  const half = frame ? frame.sizeM / 2 : Infinity;
+  return { minDist: controls.minDistance, maxDist: controls.maxDistance, minPolar: 0.05, maxPolar: controls.maxPolarAngle,
+    bounds: frame ? { minX: -half, maxX: half, minZ: -half, maxZ: half } : null };
+}
+function viewOf() {
+  const r = canvas.getBoundingClientRect();
+  return { w: r.width || 1, h: r.height || 1, fovDeg: camera.fov, left: r.left, top: r.top };
+}
+function local(e, v) { return [e.clientX - v.left, e.clientY - v.top]; }
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  touches.set(e.pointerId, [e.clientX, e.clientY]);
+  if (touches.size > 1) multiTouched = true;
+  if (touches.size === 2 && controls) {
+    const v = viewOf();
+    const [a, b] = [...touches.values()].map((p) => [p[0] - v.left, p[1] - v.top]);
+    controls.enableDamping = false; controls.update(); // flush any one-finger spin before we take over
+    two = { ids: [...touches.keys()], a0: a, b0: b, base: camState(), mode: 'undecided' };
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, [e.clientX, e.clientY]);
+  if (!two || touches.size !== 2 || !frame) return;
+  const v = viewOf();
+  const a = local({ clientX: touches.get(two.ids[0])[0], clientY: touches.get(two.ids[0])[1] }, v);
+  const b = local({ clientX: touches.get(two.ids[1])[0], clientY: touches.get(two.ids[1])[1] }, v);
+  const t = twoTouches(two.a0, two.b0, a, b);
+  if (two.mode === 'undecided') two.mode = classifyTwo(t);
+  if (two.mode === 'tilt') setCam({ ...two.base, polar: tiltPolar(two.base.polar, t.centroid[1] - t.startCentroid[1], limits()) });
+  else if (two.mode === 'transform') setCam(twoFingerTransform(two.base, v, t, limits()));
+});
+function endTouch(e) {
+  if (!touches.delete(e.pointerId)) return;
+  if (touches.size < 2 && two) { two = null; controls.enableDamping = true; }
+  if (touches.size === 0) multiTouched = false;
+}
+canvas.addEventListener('pointerup', endTouch);
+canvas.addEventListener('pointercancel', endTouch);
+let zoomAnim = 0;
+function zoomBy(zoomIn) {
+  if (!controls || !frame) return;
+  const from = camState(), to = buttonZoom(from, zoomIn, limits());
+  const t0 = performance.now(), id = ++zoomAnim;
+  const step = (now) => {
+    if (id !== zoomAnim) return;
+    const k = Math.min(1, (now - t0) / 220), e = 1 - (1 - k) * (1 - k);
+    setCam({ ...camState(), dist: from.dist * Math.pow(to.dist / from.dist, e) });
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // ---------- tilt ----------
@@ -346,6 +430,8 @@ async function main() {
   if (want && man.lakes.some((l) => l.id === want)) sel.value = want;
   sel.addEventListener('change', () => show(sel.value));
   $('tilt').addEventListener('click', toggleTilt);
+  $('zoom-in').addEventListener('click', () => zoomBy(true));
+  $('zoom-out').addEventListener('click', () => zoomBy(false));
   $('clear').addEventListener('click', () => { picks = []; for (const m of markers) scene.remove(m); markers = []; if (line) scene.remove(line); line = null; $('profile').hidden = true; });
   await show(sel.value);
 }

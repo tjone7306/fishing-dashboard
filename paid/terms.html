@@ -8,20 +8,25 @@
 <link rel="icon" href="../favicon.svg">
 <!-- Source: docs/drafts/terms-draft.md. DRAFT pending Tim's approval. Linked only from paid/pass.html;
      never link it from a live page until Tim approves it and fills in the [bracketed] items. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/paid.css">
 <style>
-  body { margin:0; font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:#13212e; background:#f4f7fa; }
-  main { max-width:700px; margin:0 auto; padding:16px; }
-  .draft { background:#fff3bf; border:2px solid #e8590c; color:#7a2e00; border-radius:10px; padding:12px 14px; font-weight:700; margin:12px 0; }
-  .card { background:#fff; border-radius:14px; padding:18px 20px; box-shadow:0 2px 12px rgba(0,0,0,.06); }
-  h1 { font-size:24px; margin:8px 0; }
-  h2 { font-size:17px; margin:18px 0 4px; }
-  .tbd { background:#fff3bf; padding:0 3px; border-radius:3px; }
-  .muted { color:#5b6b7a; font-size:13px; }
+  main { max-width:700px; margin:0 auto; padding:16px 14px 40px; }
+  /* DRAFT banner: must stay impossible to miss on the dark page */
+  .draft { background:#f5b44c; border:2px solid #ffd27a; color:#1a1000; border-radius:10px; padding:12px 14px; font-weight:700; margin:12px 0; }
+  .card { line-height:1.6; }
+  h1 { font-size:1.7rem; }
+  h2 { font-size:1.1rem; margin:20px 0 4px; color:var(--gold-2); }
+  .tbd { background:rgba(245,180,76,.22); color:#ffe2a8; padding:0 4px; border-radius:3px; outline:1px dashed rgba(245,180,76,.6); }
+  #seller b { color:var(--gold-soft); }
 </style>
 </head>
 <body>
 <main>
-  <p><a href="./pass.html">&larr; Web pass</a></p>
+  <header class="pbar"><a class="brand" href="../"><img src="../icon-b4u-192.png" alt="" width="30" height="30"><span>b4u<b>.fish</b></span></a> <span class="kicker">Web pass</span></header>
+  <p class="muted"><a href="./pass.html">&larr; Web pass</a></p>
   <div class="draft" role="note" id="draft-banner">DRAFT - pending Tim's approval, not yet in force.
     <span style="font-weight:400">Highlighted items are not decided yet.</span></div>
   <div class="card">

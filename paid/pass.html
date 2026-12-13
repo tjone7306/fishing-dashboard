@@ -6,22 +6,23 @@
 <title>b4u.fish web pass</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="../favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/paid.css">
 <style>
-  body { margin:0; font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:#13212e; background:#f4f7fa; }
-  main { max-width:520px; margin:0 auto; padding:16px; }
-  .card { background:#fff; border-radius:14px; padding:18px; margin:12px 0; box-shadow:0 2px 12px rgba(0,0,0,.06); }
-  .card[hidden] { display:none; }
-  input[type=email] { width:100%; font:inherit; padding:10px; border:1px solid #c5cfd8; border-radius:8px; box-sizing:border-box; }
-  button { font:inherit; padding:10px 16px; border-radius:8px; border:1px solid #c5cfd8; background:#fff; cursor:pointer; margin:6px 6px 0 0; }
-  button.primary { background:#0d6efd; color:#fff; border-color:#0d6efd; }
-  .muted { color:#5b6b7a; font-size:13px; }
+  main { max-width:520px; margin:0 auto; padding:16px 14px 40px; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:4px; }
   #msg { min-height:1.5em; }
+  #msg:not(:empty) { color:var(--gold-soft); }
   ul { padding-left:20px; }
+  li::marker { color:var(--gold); }
+  #status-text b { color:var(--gold-2); }
 </style>
 </head>
 <body>
 <main>
-  <p><a href="../">&larr; b4u.fish</a></p>
+  <header class="pbar"><a class="brand" href="../"><img src="../icon-b4u-192.png" alt="" width="30" height="30"><span>b4u<b>.fish</b></span></a> <span class="kicker">Web pass</span></header>
   <h1>b4u.fish web pass</h1>
   <div id="msg" role="status" aria-live="polite"></div>
 

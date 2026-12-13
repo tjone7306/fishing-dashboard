@@ -4,7 +4,8 @@
 // gating is on screen only (docs/PAID-TIER.md "Honest gating"), so the page fetches it only
 // for pass/trial holders (or in local demo mode) and shows placeholder boxes otherwise.
 
-export const TIER_COLORS = { peak: '#0a7d32', good: '#2f9e44', fair: '#c08a00', tough: '#d9480f', skip: '#a61e1e' };
+// Same tier colours as the b4u.fish home dial (index.html); score text on them is navy #0a1420.
+export const TIER_COLORS = { peak: '#36c98d', good: '#4fc27a', fair: '#f5b44c', tough: '#f0913f', skip: '#e2655f' };
 
 /** 'demo' (no Worker configured), 'entitled' (trial/paid token), else 'locked'. */
 export function accessMode(cfg, pass) {
@@ -80,4 +81,4 @@ export function sharedBestWindow(rows) {
 }
 
 /** One short line for the page when sharedBestWindow() is not null. */
-export const SHARED_BEST_NOTE = 'Same best time at every lake? Best times follow the moon and sunset, which are within minutes of each other at all 7 lakes; wind and cloud only shift them on windy or cloudy days.';
+export const SHARED_BEST_NOTE = 'Same best time at every lake: it follows the moon and sunset, which differ by only minutes across the 7 lakes.';
