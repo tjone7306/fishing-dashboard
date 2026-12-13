@@ -6,6 +6,10 @@ import CONFIG from '../../premium.config.json';
 // Seller and support contact (premium.config.json support_email; the same address as the site's privacy page).
 export const SELLER_NAME = 'Before You Fish';
 export const SUPPORT_EMAIL = CONFIG.support_email;
+// Visible sender and reply-to names are the product, never a person (Dec 13, 2026). The reply-to address is unchanged,
+// so replies still reach the support inbox.
+export const EMAIL_FROM_DEFAULT = `${SELLER_NAME} <pass@b4u.fish>`;
+export const SUPPORT_REPLY_TO = `${SELLER_NAME} <${SUPPORT_EMAIL}>`;
 
 const DISPOSABLE = new Set([
   'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'sharklasers.com', '10minutemail.com',
@@ -39,7 +43,7 @@ export async function sendEmail(env, { to, subject, html, text }, fetchImpl = fe
   const r = await fetchImpl(apiBase(env, 'RESEND_API_BASE', 'https://api.resend.com') + '/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env.EMAIL_FROM || 'b4u.fish <pass@b4u.fish>', to: [to], reply_to: SUPPORT_EMAIL, subject, html, text }),
+    body: JSON.stringify({ from: env.EMAIL_FROM || EMAIL_FROM_DEFAULT, to: [to], reply_to: SUPPORT_REPLY_TO, subject, html, text }),
   });
   if (!r.ok) throw new Error('resend ' + r.status);
   return r.json().catch(() => ({}));

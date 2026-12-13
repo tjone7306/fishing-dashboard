@@ -11,6 +11,6 @@ export const E2E_TEST_ENV = {
   SITE_ORIGIN: 'https://b4u.fish',
   ALLOWED_ORIGINS: 'https://b4u.fish',
   WORKER_ORIGIN: 'http://127.0.0.1',
-  EMAIL_FROM: 'b4u.fish <pass@b4u.fish>',
+  EMAIL_FROM: 'Before You Fish <pass@b4u.fish>',
   E2E_TEST_CLOCK: 'true',
 };
