@@ -1,5 +1,5 @@
 // paid/pass.html: start trial, sign in (magic link), confirm, buy (Worker-created Checkout Session),
-// claim after Stripe, manage/cancel (Stripe customer portal), sign out, delete my data.
+// claim after Stripe, manage/cancel (Stripe customer portal), request a refund, sign out, delete my data.
 import { PAID_CONFIG } from './paid-config.js';
 import { getToken, setToken, passState, authedFetch, refreshPass, workerUrl } from './pass.js';
 import { track } from './analytics.js';
@@ -24,6 +24,8 @@ function render() {
   $('b4u-account-tools').hidden = !signedIn;
   $('buy').hidden = st.state === 'paid';
   $('manage').hidden = st.state !== 'paid';
+  // Paid now, or ended (which may be a past pass); the Worker answers "nothing to refund" for trial-only.
+  $('refund').hidden = !(st.state === 'paid' || (st.state === 'expired' && st.kind !== 'trial'));
   if (st.state === 'trial') $('status-text').textContent = `Free trial: ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'} left (ends ${new Date(st.exp * 1000).toLocaleString()}).`;
   else if (st.state === 'paid') $('status-text').textContent = 'Your web pass is active.';
   else if (st.state === 'expired') $('status-text').textContent = 'Your trial or pass has ended.';
@@ -78,6 +80,24 @@ async function manage() {
   else msg('Could not open the billing portal; try again.');
 }
 
+const REFUND_MSG = {
+  signin: 'Sign in with your email first.',
+  nothing_to_refund: 'There is nothing to refund: the free trial is never charged.',
+  rate_limited: 'You already made a refund request today. Try again tomorrow.',
+  stripe_unavailable: 'Could not reach the payment system; nothing was changed. Try again in a few minutes.',
+};
+async function requestRefund() {
+  if (!window.confirm('Request a refund? Within 7 days of purchase you get a full refund and your web pass ends right away.')) return;
+  $('refund').disabled = true;
+  let r;
+  try { r = await post('/refund', {}, true); } catch (e) { r = { ok: false, status: 0, j: {} }; }
+  $('refund').disabled = false;
+  if (r.j.token) setToken(r.j.token);
+  else if (r.status === 401) setToken(null);
+  msg(r.j.message || REFUND_MSG[r.j.error] || (r.ok ? 'Done.' : 'Could not send the refund request; try again, or email ' + PAID_CONFIG.SUPPORT_EMAIL + '.'));
+  render();
+}
+
 async function del() {
   if (!window.confirm('Delete your b4u.fish web pass record? Stripe keeps its own billing records.')) return;
   const r = await post('/account/delete', {}, true);
@@ -105,6 +125,7 @@ async function main() {
   $('email-form').addEventListener('submit', startEmail);
   $('buy').addEventListener('click', buy);
   $('manage').addEventListener('click', manage);
+  $('refund').addEventListener('click', requestRefund);
   $('signout').addEventListener('click', () => { setToken(null); render(); });
   $('delete').addEventListener('click', del);
   const hash = new URLSearchParams(location.hash.slice(1));

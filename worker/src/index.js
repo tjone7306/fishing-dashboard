@@ -12,6 +12,7 @@
 //   POST /stripe/webhook  (Stripe-Signature)       -> updates the KV record
 //   GET  /topo/<lake>/<file>, /topo/manifest.json (token) -> R2, only with an active trial/pass
 //   POST /account/delete  (token)                  -> deletes the KV record (privacy: delete my data)
+//   POST /refund          (token)                  -> self-serve refund within 7 days (src/refund.js)
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
 //   scheduled (hourly cron)                        -> trial-ending reminders ~48 h before the end
 // Abuse protection: Cloudflare Turnstile + rate limits keyed on the (HMAC'd) email and the route.
@@ -30,6 +31,7 @@ import {
   verifyStripeSignature, createCheckoutSession, getCheckoutSession, createPortalSession, applyEvent,
   accountIdFromObject, subscriptionIdFromObject, stripeApi,
 } from './stripe.js';
+import { requestRefund } from './refund.js';
 
 export { CONFIG };
 const MAGIC_TTL_SEC = 15 * 60;
@@ -188,6 +190,14 @@ async function portal(env, req) {
   return json(env, req, 200, { url: s.url });
 }
 
+async function refund(env, req) {
+  const acct = await authAccount(env, req);
+  if (!acct) return json(env, req, 401, { error: 'signin' });
+  if (await rateLimited(env, 'refund', acct.id, 10, 3600)) return json(env, req, 429, { error: 'rate_limited' });
+  const r = await requestRefund(env, acct, nowMs(env), fx(env));
+  return json(env, req, r.status, r.status < 300 ? { ...r.body, ...(await tokenFor(env, acct)) } : r.body);
+}
+
 export async function webhook(env, req) {
   const raw = await req.text(); // raw body: the signature is over the exact bytes
   const sigNow = env.__e2eClock ? Date.now() : nowMs(env); // Stripe signs with real time
@@ -342,6 +352,7 @@ export default {
         if (p === '/portal') return await portal(env, req);
         if (p === '/stripe/webhook') return await webhook(env, req);
         if (p === '/account/delete') return await deleteMe(env, req);
+        if (p === '/refund') return await refund(env, req);
       }
       if (req.method === 'GET') {
         if (p.startsWith('/topo/')) return await topo(env, req, p);
