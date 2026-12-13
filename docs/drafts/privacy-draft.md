@@ -1,8 +1,10 @@
 # DRAFT: privacy policy update for the b4u.fish web pass
 
-Status: DRAFT for Tim's approval. The live page (`privacy/index.html`) is NOT edited. Once
-approved, these sections get merged into it, with a new effective date, in the same push that
-turns the web pass on. Bracketed items are Tim's to fill in.
+Status: DRAFT for Tim's approval. Dec 13, 2026: the core web pass section ("The b4u.fish web
+pass": what is stored, Stripe, Resend, Cloudflare, who sees the names, how to delete) is now on the
+live page (`privacy/index.html`, effective December 13, 2026) and matches this draft. Still draft
+only, not on the live page yet: the website pageview counter, the web pass analytics, the
+"how long" retention numbers and the California line. Bracketed items are Tim's to fill in.
 
 ---
 
@@ -22,10 +24,12 @@ purchases go through Apple.
 ## The web pass (only if you start a trial or buy one)
 The web pass is sold in the United States only (see the Terms of Sale).
 
-**What we store:** your email address; when your free trial started and ends; whether you have
+**What we store:** your email address (kept in your record so we can email you; the record is
+looked up by a keyed hash of the address); when your free trial started and ends; whether you have
 a paid pass and until when; your Stripe customer and subscription ids; whether you turned off
 trial reminders; and random ids for the (at most 2) browsers signed in to your pass, so a pass
-works on two devices at a time. If you pick a screen name we store it, along with whether you turned
+works on two devices at a time (the id is made up by your browser and says nothing about your
+device). If you pick a screen name we store it, along with whether you turned
 "Friendly messages" off; if you buy a pass we also keep the name you typed at checkout. These names
 are shown only to you, on b4u.fish pages while you are signed in. That's kept by our Cloudflare
 Worker in Cloudflare KV.
@@ -40,7 +44,7 @@ random device id (made up by your browser, not derived from your device) so the 
 to two devices; it's sent with web pass requests and clearing site data removes it.
 
 **Who handles it for us:**
-- **Stripe** processes payments. We never see or store your card number. Stripe keeps its own
+- **Stripe** processes payments. Your card details go to Stripe and never reach us. Stripe keeps its own
   payment records under its privacy policy (stripe.com/privacy) and the law.
 - **Cloudflare** runs the Worker, stores the pass record (KV) and the 3D files (R2), and runs
   Turnstile, a bot check on the email form. Cloudflare processes your IP address to deliver
@@ -60,8 +64,9 @@ sent.
 after it ends, then deleted (so the one-trial-per-email rule keeps working for a while).
 Sign-in links expire after 15 minutes. Analytics events are kept for [13] months.
 
-**Your choices:** delete your web pass record any time with "Delete my data" on the pass page
-(cancel an active subscription first), or email us. California residents: we don't sell or
+**Your choices:** delete your web pass record (email, device ids, screen name, Checkout name and
+settings) any time with "Delete my data" on the pass page (cancel an active subscription first), or
+email us. Stripe keeps its own payment records as the law requires. California residents: we don't sell or
 share personal information for cross-context advertising.
 
 **Not used for:** ads, selling data, or anything in the B4UFish app. The app doesn't read any
