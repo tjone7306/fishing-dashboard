@@ -1,0 +1,64 @@
+{
+ "approx_bed_min_ft": 1719.0,
+ "attribution": [
+  "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/",
+  "SRP Daily Water Report, Apache Lake",
+  "SRP Watershed Connection API, Apache Lake Official Elevation",
+  "Reclamation Technical Report ENV-2024-021",
+  "NOAA NCAT NGVD29->NAVD88 at Horse Mesa Dam",
+  "USDA Farm Service Agency, National Agriculture Imagery Program"
+ ],
+ "bbox": [
+  -111.34874,
+  33.569735,
+  -111.158258,
+  33.674298
+ ],
+ "cell_m": 35,
+ "crs": "EPSG:26912",
+ "datum": "SRP reporting datum (taken as NGVD29, as SRP uses at Roosevelt Dam) = NAVD88 - offset",
+ "full_pool_ft": 1914.0,
+ "grid_datum": "reporting",
+ "height": 330,
+ "height_encoding": {
+  "file": "height.u16.gz",
+  "format": "uint16le",
+  "formula": "ft = min_ft + value * scale_ft",
+  "gzip": true,
+  "max_ft": 7500.439,
+  "min_ft": 1655.4803,
+  "scale_ft": 0.08918835153984989
+ },
+ "lake": "apache",
+ "level_datum_note": "Grid heights and lakes.json elevation_ft are both in the lake's reporting datum; water plane = elevation_ft. NAVD88 = value + offset.",
+ "level_key": "apache",
+ "lidar_plane_ft_srp": [
+  1904.07,
+  1905.91
+ ],
+ "mask_encoding": {
+  "decode": "createImageBitmap(blob,{colorSpaceConversion:'none'}) -> canvas -> R channel",
+  "file": "mask.png",
+  "format": "png-gray8"
+ },
+ "mask_values": {
+  "0": "APPROXIMATE bed (the whole lake bottom below the lidar water surface; volume fitted to SRP storage, shape modelled)",
+  "1": "real lidar ground (area-mean of non-flattened 1 m cells; 3DEP 2018, 2023 flights combined)",
+  "2": "satellite-derived (none for Apache)"
+ },
+ "name": "Apache Lake",
+ "navd88_minus_srp_offset_ft": 2.0,
+ "origin_utm": [
+  467672.0,
+  3726055.0
+ ],
+ "srp_level_as_of": "2026-12-09",
+ "srp_level_ft": 1909.48,
+ "texture": {
+  "file": "aerial.webp",
+  "height": 1320,
+  "width": 2016
+ },
+ "units": "ft",
+ "width": 504
+}

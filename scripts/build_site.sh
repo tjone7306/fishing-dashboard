@@ -32,6 +32,15 @@ rsync -a \
   --exclude='.gen-dump' \
   --exclude='__pycache__' \
   --exclude='_site' \
+  --exclude='node_modules' \
+  --exclude='package.json' \
+  --exclude='package-lock.json' \
+  --exclude='worker' \
+  --exclude='tools' \
+  --exclude='ops' \
+  --exclude='paid/test' \
+  --exclude='paid/topo' \
+  --exclude='premium.config.json' \
   ./ _site/
 
 # Sale bar -> app banner sync (Tim's standing rule, Dec 12 2026): the published
