@@ -5,6 +5,7 @@
 import { hmacHex, safeEqual } from './crypto.js';
 import { apiBase } from './guard.js';
 import { SELLER_NAME } from './email.js';
+import { noteCheckoutName } from './profile.js';
 
 export const SIG_TOLERANCE_SEC = 300;
 
@@ -144,8 +145,10 @@ export function invoicePeriodEndMs(inv) {
 
 /**
  * Apply one Stripe event to an account record (pure, no I/O). Returns {changed, note}.
- * checkout.session.completed   trial -> paid; save customer + subscription ids
- * invoice.paid                 paid_until = period end + grace
+ * checkout.session.completed   trial -> paid; save customer + subscription ids and the name typed at
+ *                              Checkout (customer_details.name, cleaned: src/profile.js)
+ * invoice.paid                 paid_until = period end + grace; fills in a missing Checkout name from
+ *                              customer_name (how accounts from before the name was kept catch up)
  * invoice.payment_failed       no change (Smart Retries run; deleted is the real signal)
  * customer.subscription.updated  remember cancel_at_period_end (access continues to period end)
  * customer.subscription.deleted  drop to free
@@ -173,6 +176,7 @@ export function applyEvent(acct, event, nowMs, graceDays = 7) {
       acct.paid_until = Math.max(acct.paid_until || 0, until);
       if (acct.trial_end && acct.trial_end > nowMs) acct.trial_end = nowMs; // trial converted: used up
       acct.revoked = false;
+      noteCheckoutName(acct, o.customer_details && o.customer_details.name);
       return { changed: true, note: 'paid' };
     }
     case 'invoice.paid': {
@@ -182,6 +186,7 @@ export function applyEvent(acct, event, nowMs, graceDays = 7) {
       acct.subscription_id = subscriptionIdFromObject(o) || acct.subscription_id;
       if (typeof o.customer === 'string') acct.customer_id = o.customer;
       acct.revoked = false;
+      noteCheckoutName(acct, o.customer_name, { onlyIfMissing: true });
       return { changed: true, note: 'extended' };
     }
     case 'invoice.payment_failed':

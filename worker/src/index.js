@@ -13,6 +13,8 @@
 //   POST /stripe/webhook  (Stripe-Signature)       -> updates the KV record
 //   GET  /topo/<lake>/<file>, /topo/manifest.json (token) -> R2, only with an active trial/pass
 //   POST /account/delete  (token)                  -> deletes the KV record (privacy: delete my data)
+//   POST /account/profile (token) {screen_name?, friendly?} -> save or clear the screen name and the
+//                                                     "Friendly messages" switch (src/profile.js)
 //   POST /devices/signout {link}                   -> "Not you? Sign out other devices" (signed, single-use,
 //                                                     24 h link from the magic-link email; POST only)
 //   POST /refund          (token)                  -> self-serve refund within 7 days (src/refund.js)
@@ -20,6 +22,8 @@
 //   scheduled (hourly cron)                        -> trial-ending reminders ~48 h before the end
 // Every token-authenticated route also checks the X-B4U-Device header against the record's device
 // list (newest 2 sign-ins); a removed device gets 401 {error:'device_removed'}.
+// Every answer that carries a token also carries `profile` {screen_name, display_name, name_source,
+// friendly}: display_name is the screen name, else the Checkout name, else a masked email.
 // Abuse protection: Cloudflare Turnstile + rate limits keyed on the (HMAC'd) email and the route.
 // No IP hashing and no fingerprinting anywhere (per-IP limits, if wanted, are a Cloudflare dashboard
 // WAF rate-limiting rule, which needs no code and stores nothing here).
@@ -38,6 +42,7 @@ import {
   accountIdFromObject, subscriptionIdFromObject, stripeApi,
 } from './stripe.js';
 import { requestRefund } from './refund.js';
+import { cleanScreenName, profileOf } from './profile.js';
 
 export { CONFIG };
 const MAGIC_TTL_SEC = 15 * 60;
@@ -110,7 +115,7 @@ async function tokenFor(env, acct) {
   const ent = entitlement(acct, now);
   const exp = Math.floor(Math.min(ent.until || now + 86400e3, now + MAX_TOKEN_SECONDS * 1000) / 1000);
   const st = ent.state === 'paid' ? 'paid' : ent.state === 'trial' ? 'trial' : 'free';
-  return { token: await signToken(env.HMAC_SECRET, { sub: acct.id, st, exp, iat: Math.floor(now / 1000) }), state: st, until: ent.until };
+  return { token: await signToken(env.HMAC_SECRET, { sub: acct.id, st, exp, iat: Math.floor(now / 1000) }), state: st, until: ent.until, profile: profileOf(acct) };
 }
 /** Token + KV record + device check. Returns {acct} or {res} (a 401 to send back). */
 async function authAccount(env, req) {
@@ -275,6 +280,38 @@ async function deleteMe(env, req) {
 }
 
 /**
+ * Save or clear the screen name and the "Friendly messages" switch. Body: {screen_name, friendly},
+ * each optional; screen_name null or "" clears it. The name is cleaned and checked in src/profile.js
+ * (length, links / emails / phone numbers, basic profanity); a refused name changes nothing and the
+ * answer says why in plain words. Nothing is written when nothing changed (KV writes are limited).
+ */
+async function saveProfile(env, req) {
+  const { acct, res } = await authAccount(env, req); // token + KV re-check + device check
+  if (res) return res;
+  if (await rateLimited(env, 'profile', acct.id, 20, 3600)) return json(env, req, 429, { error: 'rate_limited' });
+  const b = await body(req);
+  let changed = false;
+  if ('screen_name' in b) {
+    if (b.screen_name === null || b.screen_name === '') {
+      if (acct.screen_name) { delete acct.screen_name; changed = true; }
+    } else {
+      const c = cleanScreenName(b.screen_name);
+      if (!c.name) return json(env, req, 400, { error: 'bad_screen_name', reason: c.reason, message: c.message });
+      if (c.name !== acct.screen_name) { acct.screen_name = c.name; changed = true; }
+    }
+  }
+  if ('friendly' in b) {
+    if (typeof b.friendly !== 'boolean') return json(env, req, 400, { error: 'bad_friendly' });
+    if (!!acct.friendly_off !== !b.friendly) {
+      if (b.friendly) delete acct.friendly_off; else acct.friendly_off = true;
+      changed = true;
+    }
+  }
+  if (changed) await putAccount(env, acct, nowMs(env));
+  return json(env, req, 200, { ok: true, profile: profileOf(acct) });
+}
+
+/**
  * "Not you? Sign out other devices". The link opens paid/pass.html, which POSTs it here only after a
  * tap on Confirm. Order: signature + expiry (no KV), rate limit, then the single-use nonce is deleted
  * BEFORE the device list changes. The confirming browser keeps its slot only if it is on the list AND
@@ -398,6 +435,7 @@ export default {
         if (p === '/portal') return await portal(env, req);
         if (p === '/stripe/webhook') return await webhook(env, req);
         if (p === '/account/delete') return await deleteMe(env, req);
+        if (p === '/account/profile') return await saveProfile(env, req);
         if (p === '/devices/signout') return await devicesSignout(env, req);
         if (p === '/refund') return await refund(env, req);
       }
