@@ -1,0 +1,9 @@
+{
+  "name": "b4ufish-paid-tests",
+  "private": true,
+  "description": "Dev-only dependencies for paid/test (excluded from the site build). Run: npm install, then from the repo root: node --test paid/test/*.test.mjs",
+  "type": "module",
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

@@ -10,6 +10,9 @@ export const PAID_CONFIG = {
   // bite.html fetches it only for pass/trial holders or in local demo mode.
   BITE_JSON: '../lake/az/bite-statewide.json',
   TURNSTILE_SITE_KEY: '',     // public Turnstile site key (placeholder until Tim creates it)
+  // Master switch for the hook on FREE pages (index.html loads paid/js/gate.js on the branch only).
+  // false = gate.js changes nothing on free pages (no previews, no pass bar, nothing hidden).
+  PAID_UI_ON_FREE_PAGES: false,
   // Keep today's free site features (bite gauge, ramps, wind, flows, ...) visible to free users
   // until Tim decides what free users lose. true = replace them with locked placeholder boxes.
   PAYWALL_HIDES_FREE_FEATURES: false,

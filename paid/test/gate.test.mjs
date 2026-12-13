@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.__B4U_GATE_NO_AUTORUN = true;
-const { applyGate, ctaTarget } = await import('../js/gate.js');
+const { applyGate, ctaTarget, passBar } = await import('../js/gate.js');
 const { passState, readPayload } = await import('../js/pass.js');
 
 // Tiny fake DOM: enough for applyGate.
@@ -26,10 +26,25 @@ test('device-aware CTA (iPad reporting as Mac goes to the app)', () => {
   assert.equal(ctaTarget({ userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 0 }), 'web-pass');
 });
 
-test('free user gets placeholder previews, free features untouched by default', () => {
+test('defaults are inert: nothing added, nothing replaced', async () => {
+  const { PAID_CONFIG } = await import('../js/paid-config.js');
+  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, false);
+  assert.equal(PAID_CONFIG.PAYWALL_HIDES_FREE_FEATURES, false);
   const gauge = el('div');
   const d = fakeDoc([gauge]);
-  const r = applyGate(d, android, { PAYWALL_HIDES_FREE_FEATURES: false, TRIAL_DAYS: 7, PRICE_TEXT: '$2/year' }, null);
+  for (const t of [null, tok({ sub: 'a', st: 'trial', exp: Math.floor(Date.now() / 1000) + 3600 })]) {
+    const r = applyGate(d, android, PAID_CONFIG, t);
+    assert.equal(r.inert, true);
+    assert.equal(r.added, 0);
+  }
+  assert.equal(d.body.children.length, 0);
+  assert.equal(gauge.replaced, null);
+});
+
+test('UI on: free user gets placeholder previews, free features untouched while the paywall flag is false', () => {
+  const gauge = el('div');
+  const d = fakeDoc([gauge]);
+  const r = applyGate(d, android, { PAID_UI_ON_FREE_PAGES: true, PAYWALL_HIDES_FREE_FEATURES: false, TRIAL_DAYS: 7, PRICE_TEXT: '$2/year' }, null);
   assert.equal(r.entitled, false);
   assert.equal(r.added, 3);
   assert.equal(gauge.replaced, null);
@@ -39,15 +54,30 @@ test('free user gets placeholder previews, free features untouched by default', 
 
 test('flag on: free features replaced (not blurred) for free users only', () => {
   const gauge = el('div');
-  const r = applyGate(fakeDoc([gauge]), android, { PAYWALL_HIDES_FREE_FEATURES: true, TRIAL_DAYS: 7, PRICE_TEXT: '$2/year' }, null);
+  const r = applyGate(fakeDoc([gauge]), android, { PAID_UI_ON_FREE_PAGES: true, PAYWALL_HIDES_FREE_FEATURES: true, TRIAL_DAYS: 7, PRICE_TEXT: '$2/year' }, null);
   assert.equal(r.added, 4);
   assert.ok(gauge.replaced);
   const g2 = el('div');
   const t = tok({ sub: 'a', st: 'trial', exp: Math.floor(Date.now() / 1000) + 3600 });
-  const r2 = applyGate(fakeDoc([g2]), android, { PAYWALL_HIDES_FREE_FEATURES: true }, t);
+  const d2 = fakeDoc([g2]);
+  const r2 = applyGate(d2, android, { PAID_UI_ON_FREE_PAGES: true, PAYWALL_HIDES_FREE_FEATURES: true }, t);
   assert.equal(r2.entitled, true);
-  assert.equal(r2.added, 0);
+  assert.equal(r2.added, 1); // only the success bar
+  assert.equal(d2.body.children[0].className, 'b4u-pass-bar');
   assert.equal(g2.replaced, null);
+});
+
+test('success / restore bar', () => {
+  const now = Math.floor(Date.now() / 1000);
+  const bar = (p) => passBar({ createElement: el }, passState(p ? tok(p) : null));
+  assert.equal(bar(null), null);
+  const trial = bar({ st: 'trial', exp: now + 2 * 86400 - 60 });
+  assert.match(trial.children[0].textContent, /trial: 2 days left/);
+  assert.deepEqual(trial.children.slice(1).map((a) => a.href), ['/paid/bite.html', '/paid/3d.html']);
+  assert.match(bar({ st: 'paid', exp: now + 86400 }).children[0].textContent, /Web pass active/);
+  const ended = bar({ st: 'trial', exp: now - 10 });
+  assert.match(ended.children[0].textContent, /trial has ended/);
+  assert.equal(ended.children[1].href, '/paid/pass.html');
 });
 
 test('passState reads trial countdown from the token payload', () => {
