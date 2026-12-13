@@ -112,10 +112,25 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
   function stripeErr(res, status, message, type = 'invalid_request_error', param) {
     send(res, status, { error: { type, message, ...(param ? { param } : {}) } });
   }
-  function api(method, path, q, b, res) {
+  function api(method, path, q, b, res, version = '') {
     let m;
     if (method === 'POST' && path === '/v1/checkout/sessions') {
       if (b.mode !== 'subscription') return stripeErr(res, 400, 'mode must be subscription for this mock', undefined, 'mode');
+      // branding_settings exists from API version 2025-09-30.clover (date-prefixed versions sort as strings)
+      if (b.branding_settings && !(String(version).slice(0, 10) >= '2025-09-30'))
+        return stripeErr(res, 400, 'Received unknown parameter: branding_settings', undefined, 'branding_settings');
+      if (b.branding_settings) {
+        const bs = b.branding_settings;
+        if (bs.display_name !== undefined && (typeof bs.display_name !== 'string' || !bs.display_name)) return stripeErr(res, 400, 'Invalid display_name', undefined, 'branding_settings[display_name]');
+        for (const k of ['icon', 'logo']) {
+          const im = bs[k]; if (!im) continue;
+          if (!['url', 'file'].includes(im.type)) return stripeErr(res, 400, `Invalid ${k}.type`, undefined, `branding_settings[${k}][type]`);
+          if (im.type === 'url' && !/^https:\/\//.test(im.url || '')) return stripeErr(res, 400, `${k}.url required`, undefined, `branding_settings[${k}][url]`);
+        }
+      }
+      const reuse = b.consent_collection && b.consent_collection.payment_method_reuse_agreement;
+      if (reuse && !['auto', 'hidden'].includes(reuse.position)) return stripeErr(res, 400, 'Invalid position', undefined, 'consent_collection[payment_method_reuse_agreement][position]');
+      if (b.custom_text) for (const [k, v] of Object.entries(b.custom_text)) if (v && v.message && v.message.length > 1200) return stripeErr(res, 400, 'Text can be up to 1200 characters', undefined, `custom_text[${k}][message]`);
       const li = (b.line_items || [])[0] || {};
       if (li.price !== priceId) return stripeErr(res, 400, `No such price: '${li.price}'`, undefined, 'line_items[0][price]');
       if (b.customer && b.customer_email) return stripeErr(res, 400, 'You may only specify one of these parameters: customer, customer_email.');
@@ -129,6 +144,7 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
         customer_details: b.customer_email ? { email: b.customer_email } : null, subscription: null,
         success_url: b.success_url.replace('{CHECKOUT_SESSION_ID}', id), cancel_url: b.cancel_url,
         _subscription_metadata: (b.subscription_data && b.subscription_data.metadata) || {}, _line_items: b.line_items,
+        branding_settings: b.branding_settings || null,
         expires_at: sec() + 86400, created: sec() };
       S.sessions[id] = cs;
       return send(res, 200, publicSession(cs, false));
@@ -272,7 +288,7 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
           key_prefix: key.slice(0, 8) });
         if (/^(sk|rk)_live_/.test(key)) return stripeErr(res, 401, 'This mock only accepts TEST-mode keys.', 'invalid_request_error');
         if (!/^(sk|rk)_test_/.test(key)) return stripeErr(res, 401, 'Invalid API Key provided.', 'invalid_request_error');
-        return api(req.method, path, u.searchParams, form, res);
+        return api(req.method, path, u.searchParams, form, res, req.headers['stripe-version'] || '');
       }
       if (path === '/emails' && req.method === 'POST') { // Resend
         if (!/^Bearer re_/.test(req.headers.authorization || '')) return send(res, 401, { name: 'missing_api_key' });
