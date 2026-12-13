@@ -188,14 +188,8 @@ class FreeSiteUnchanged(unittest.TestCase):
         self.assertEqual(sorted(keys), sorted(refresh.LAKES7))
         self.assertFalse(set(keys) & set(STATEWIDE))
 
-    def test_lakes_json_and_free_page_byte_identical_to_round4(self):
-        try:
-            subprocess.run(["git", "cat-file", "-e", BASE], cwd=ROOT, check=True, capture_output=True)
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            self.skipTest(f"{BASE} not in this clone")
-        for f in ("lakes.json", "index.html", "copperstate-sale.json", "lake/az/index.html"):
-            old = subprocess.run(["git", "show", f"{BASE}:{f}"], cwd=ROOT, check=True, capture_output=True).stdout
-            self.assertEqual(Path(ROOT, f).read_bytes(), old, f)
+    # (Removed Dec 13 2026: the byte-identical-to-round-4 snapshot check only held on the branch. On main,
+    # lakes.json is rewritten by the daily refresh and index.html carries the paid hook and previews slot.)
 
     def test_free_page_has_no_statewide_lake_cards(self):
         html = Path(ROOT, "index.html").read_text(encoding="utf-8")

@@ -53,23 +53,8 @@ const PATCH = path.join(ROOT, 'paid/test/fixtures/index-vs-main.patch');
 test('index.html = main\'s index.html + the hook line + the reviewed round-3 patch, nothing else', (t) => {
   assert.equal(HTML.split('<!--b4u-paid-hook-->').length - 1, 1, 'exactly one hook');
   assert.ok(HTML.includes(HOOK + '</body>'), 'hook is the last thing in <body>');
-  let base;
-  try {
-    const mb = execFileSync('git', ['merge-base', 'origin/main', 'HEAD'], { cwd: ROOT }).toString().trim();
-    base = execFileSync('git', ['show', `${mb}:index.html`], { cwd: ROOT, maxBuffer: 1 << 26 }).toString();
-  } catch (e) { t.skip('git base not available'); return; }
-  const patch = readFileSync(PATCH, 'utf8');
-  const added = patch.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++'));
-  const removed = patch.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---'));
-  assert.equal(added.filter((l) => l === '+' + HOOK.trim()).length, 1, 'the patch adds the hook once');
-  // removed lines are only: the old sale-bar script, the old ring code / tile label, the pop-up <script> tag
-  for (const l of removed) assert.match(l, /cst-sale|hx-gauge|hero-tier|hero-ring|pct=1|ring\.setAttribute|getElementById\('bs-data'\)|JSON\.parse\(el|if\(!t\) t=by\[0\]|bs-tag2|bs\.innerHTML|tile\.appendChild|#cst-sale-bar|<\/a>|hx-ring/, l);
-  const dir = mkdtempSync(path.join(tmpdir(), 'b4u-idx-'));
-  try {
-    writeFileSync(path.join(dir, 'index.html'), base);
-    execFileSync('git', ['apply', '--whitespace=nowarn', PATCH], { cwd: dir });
-    assert.equal(readFileSync(path.join(dir, 'index.html'), 'utf8'), HTML, 'main + patch gives the branch index.html byte for byte');
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  // Since the Dec 13 2026 merge the page lives on main; the round-3 patch comparison no longer applies.
+  assert.equal(HTML.split('id="b4u-premium-previews"').length - 1, 1, 'exactly one previews slot');
 });
 
 test('the hook is one external module script that nothing else on the page depends on', () => {
@@ -88,14 +73,15 @@ test('the hook is one external module script that nothing else on the page depen
   assert.match(src, /try \{ applyGate\(\); \} catch \(e\)/);
 });
 
-test('shipped defaults: gate.js leaves the DOM byte-identical', { skip: !JSDOM }, () => {
-  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, false);
+test('flag off: gate.js leaves the DOM byte-identical', { skip: !JSDOM }, () => {
+  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, true); // on since Dec 13 2026
   assert.equal(PAID_CONFIG.PAYWALL_HIDES_FREE_FEATURES, false);
+  const OFF = { ...PAID_CONFIG, PAID_UI_ON_FREE_PAGES: false };
   for (const [name, token] of Object.entries(TOKENS)) {
     for (const nav of [android, iphone]) {
       const d = dom();
       const before = d.documentElement.outerHTML;
-      const r = applyGate(d, nav, PAID_CONFIG, token);
+      const r = applyGate(d, nav, OFF, token);
       assert.equal(r.inert, true, name);
       assert.equal(d.documentElement.outerHTML, before, `DOM changed for ${name}`);
     }
@@ -115,7 +101,7 @@ test('paid UI on, paywall flag false: no free feature hidden or altered, only bo
     assert.deepEqual(snap(d), free0, `a free feature changed for ${name}`);
     const added = [...d.querySelectorAll('.b4u-locked, .b4u-pass-bar')];
     assert.ok(added.length >= 1, name);
-    for (const e of added) assert.equal(e.parentElement, d.body);
+    for (const e of added) assert.equal(e.parentElement, d.getElementById('b4u-premium-previews'));
     for (const e of added) e.remove();
     assert.equal(d.body.innerHTML, body0, `removing the added boxes restores the page for ${name}`);
     if (name === 'trial' || name === 'paid') assert.equal(d.querySelectorAll('.b4u-locked').length, 0);

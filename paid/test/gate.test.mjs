@@ -26,14 +26,15 @@ test('device-aware CTA (iPad reporting as Mac goes to the app)', () => {
   assert.equal(ctaTarget({ userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 0 }), 'web-pass');
 });
 
-test('defaults are inert: nothing added, nothing replaced', async () => {
+test('flag off is inert: nothing added, nothing replaced (shipped on since Dec 13 2026)', async () => {
   const { PAID_CONFIG } = await import('../js/paid-config.js');
-  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, false);
+  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, true);
   assert.equal(PAID_CONFIG.PAYWALL_HIDES_FREE_FEATURES, false);
+  const OFF = { ...PAID_CONFIG, PAID_UI_ON_FREE_PAGES: false };
   const gauge = el('div');
   const d = fakeDoc([gauge]);
   for (const t of [null, tok({ sub: 'a', st: 'trial', exp: Math.floor(Date.now() / 1000) + 3600 })]) {
-    const r = applyGate(d, android, PAID_CONFIG, t);
+    const r = applyGate(d, android, OFF, t);
     assert.equal(r.inert, true);
     assert.equal(r.added, 0);
   }

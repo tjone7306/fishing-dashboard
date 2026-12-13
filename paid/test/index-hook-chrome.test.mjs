@@ -32,7 +32,9 @@ function serve(mode) {
     const f = path.join(ROOT, path.normalize(p));
     if (!f.startsWith(ROOT) || !existsSync(f)) { res.writeHead(404); res.end(); return; }
     try {
-      const body = readFileSync(f);
+      let body = readFileSync(f);
+      // The shipped flag is now on (Dec 13 2026); this test is about the inert path, so serve it off.
+      if (p === '/paid/js/paid-config.js') body = Buffer.from(body.toString('utf8').replace('PAID_UI_ON_FREE_PAGES: true,', 'PAID_UI_ON_FREE_PAGES: false,'));
       res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
       res.end(body);
     } catch (e) { res.writeHead(404); res.end(); }

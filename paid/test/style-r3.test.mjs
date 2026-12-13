@@ -38,15 +38,12 @@ test('all four paid pages load paid.css and Oswald, with no white page or blue b
   assert.doesNotMatch(R('paid/js/bite-model.js') + R('paid/js/viewer.js'), /#0d6efd|0xbfd8ea/);
 });
 
-test('readable contrast: text, muted, buttons, DRAFT banner, score badges', async () => {
+test('readable contrast: text, muted, buttons, score badges', async () => {
   assert.ok(contrast('#eaf1f8', '#0a1420') >= 7);
   assert.ok(contrast('#8ea6be', '#13202e') >= 4.5);
   assert.ok(contrast('#0a1420', '#f5b44c') >= 7, 'navy text on gold buttons');
   assert.ok(contrast('#ffc56b', '#13202e') >= 4.5, 'gold links on cards');
   const t = R('paid/terms.html');
-  assert.match(t, /\.draft \{ background:#f5b44c;[^}]*color:#1a1000/);
-  assert.ok(contrast('#1a1000', '#f5b44c') >= 7, 'DRAFT banner');
-  assert.ok(t.includes("DRAFT - pending Tim's approval"));
   const { TIER_COLORS } = await import('../js/bite-model.js');
   for (const c of Object.values(TIER_COLORS)) assert.ok(contrast('#0a1420', c) >= 4.5, 'badge ' + c);
 });

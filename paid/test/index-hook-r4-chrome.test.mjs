@@ -28,10 +28,10 @@ function serve(uiOn) {
     const f = path.join(ROOT, path.normalize(p));
     if (!f.startsWith(ROOT) || !existsSync(f)) { res.writeHead(404); res.end(); log.push([p, 404]); return; }
     let body = readFileSync(f);
-    if (uiOn && p === '/paid/js/paid-config.js') {
+    if (p === '/paid/js/paid-config.js') {
       const s = body.toString('utf8');
-      assert.match(s, /PAID_UI_ON_FREE_PAGES: false,/);
-      body = Buffer.from(s.replace('PAID_UI_ON_FREE_PAGES: false,', 'PAID_UI_ON_FREE_PAGES: true,'));
+      assert.match(s, /PAID_UI_ON_FREE_PAGES: true,/); // shipped on since Dec 13 2026
+      if (!uiOn) body = Buffer.from(s.replace('PAID_UI_ON_FREE_PAGES: true,', 'PAID_UI_ON_FREE_PAGES: false,')); // serve the flag off for the inert comparison
     }
     res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
     res.end(body);
@@ -61,20 +61,20 @@ const skip = !existsSync(CHROME) && 'Chrome not installed';
 const MODULES = ['/paid/js/gate.js', '/paid/js/paid-config.js', '/paid/js/pass.js', '/paid/js/placeholders.js'];
 const lakeCards = (dom) => (dom.match(/data-lake="[a-z]+"/g) || []).length;
 
-test('shipped flags: Chrome loads gate.js and all its imports, and nothing paid is shown', { skip, timeout: 120000 }, async () => {
+test('flag served off: Chrome loads gate.js and all its imports, and nothing paid is shown', { skip, timeout: 120000 }, async () => {
   const { dom, log } = await load(false);
   for (const m of MODULES) assert.ok(log.some(([p, s]) => p === m && s === 200), `${m} served 200`);
   assert.ok(dom.includes('data-lake="pleasant"'));
   assert.ok(!dom.includes('b4u-locked') && !dom.includes('b4u-pass-bar'));
 });
 
-test('flip PAID_UI_ON_FREE_PAGES only (served copy): gate.js runs, adds the locked previews, free lake cards untouched', { skip, timeout: 120000 }, async () => {
+test('shipped PAID_UI_ON_FREE_PAGES true vs served off: gate.js runs, adds the locked previews, free lake cards untouched', { skip, timeout: 120000 }, async () => {
   const off = await load(false), on = await load(true);
   const boxes = (on.dom.match(/class="b4u-locked/g) || []).length;
   assert.equal(boxes, 3, 'three locked previews (3D, statewide bite, hourly best)');
   assert.equal(lakeCards(on.dom), lakeCards(off.dom));
   assert.ok(lakeCards(off.dom) >= 7);
   assert.ok(!on.dom.includes('b4u-pass-bar'), 'no pass bar for a visitor with no token');
-  // No #b4u-premium-previews slot exists in index.html, so the previews land at the end of <body>.
-  assert.ok(!on.dom.includes('id="b4u-premium-previews"'));
+  // index.html has the #b4u-premium-previews slot (above the data-sources footer), so the previews land there.
+  assert.ok(on.dom.includes('id="b4u-premium-previews"'));
 });

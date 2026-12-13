@@ -20,7 +20,7 @@ test('config files carry the support email', () => {
 test('terms and pass page: seller is Before You Fish, contact is the support email', () => {
   const terms = R('paid/terms.html');
   assert.match(terms, /Seller: <b>Before You Fish<\/b>, Arizona, USA\. Contact: <a href="mailto:timjones\+b4ufish@mail\.grokbot\.com">/);
-  assert.ok(terms.includes("DRAFT - pending Tim's approval"), 'still marked DRAFT');
+  assert.ok(!/DRAFT/.test(terms), 'terms approved by Tim Dec 13 2026: no DRAFT marking');
   const pass = R('paid/pass.html');
   assert.ok(pass.includes('Before You Fish') && pass.includes(`mailto:${EM}`));
   // the privacy page already uses the same address

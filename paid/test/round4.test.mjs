@@ -33,9 +33,9 @@ test('no $2 price is left in any tracked file', () => {
   assert.equal(hits, '', hits);
 });
 
-test('free features stay: paywall flag off, UI flag off, 7-day no-card trial, no demo lake', () => {
+test('free features stay: paywall flag off, UI flag on (Dec 13 2026), 7-day no-card trial, no demo lake', () => {
   assert.equal(PAID_CONFIG.PAYWALL_HIDES_FREE_FEATURES, false);
-  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, false);
+  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, true);
   assert.equal(PAID_CONFIG.TRIAL_DAYS, 7);
   assert.equal(JSON.parse(read('premium.config.json')).trial_days, 7);
   assert.match(PASS, /No card needed for the trial/);
@@ -49,12 +49,12 @@ test('US only on the terms and pass pages (and the privacy draft)', () => {
   assert.match(read('docs/drafts/privacy-draft.md'), /sold in the United States only/);
 });
 
-test('refunds on request through the Stripe customer portal or by hand; proposal gone; DRAFT banner kept', () => {
+test('refunds on request through the Stripe customer portal or by hand; proposal gone; terms approved, no DRAFT banner', () => {
   assert.match(T, /id="refunds">Refunds are available on request\./);
   assert.match(T, /Stripe customer portal[\s\S]{0,80}or by\s+hand/);
   assert.ok(!/Proposed|14 days/.test(T));
   assert.ok(!/Proposed|within 14 days/.test(DRAFT));
-  assert.ok(T.includes("DRAFT - pending Tim's approval, not yet in force"));
+  assert.ok(!/DRAFT/.test(T));
   assert.match(PASS, /Refunds on request/);
 });
 

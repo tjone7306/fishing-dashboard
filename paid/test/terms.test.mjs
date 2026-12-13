@@ -19,10 +19,11 @@ function htmlFiles(dir, out = []) {
   return out;
 }
 
-test('visible DRAFT banner and noindex', () => {
-  assert.ok(T.includes("DRAFT - pending Tim's approval, not yet in force"));
+test('approved: no DRAFT banner or title (Dec 13 2026), still noindex', () => {
+  assert.ok(!/DRAFT/.test(T));
+  assert.ok(!T.includes('draft-banner'));
   assert.match(T, /<meta name="robots" content="noindex[^"]*">/);
-  assert.match(T, /<title>DRAFT /);
+  assert.match(T, /<title>Terms of Sale /);
 });
 
 test('carries every section of the draft, including renewal and refund terms', () => {
