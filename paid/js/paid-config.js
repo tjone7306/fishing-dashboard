@@ -10,7 +10,7 @@ export const PAID_CONFIG = {
   // Per-lake bite scores + hour-by-hour best times (scripts/bite_statewide.py via refresh.py). Public file;
   // bite.html fetches it only for pass/trial holders or in local demo mode.
   BITE_JSON: '../lake/az/bite-statewide.json',
-  TURNSTILE_SITE_KEY: '',     // public Turnstile site key (placeholder until Tim creates it)
+  TURNSTILE_SITE_KEY: '0x4AAAAAAGt6ruU7rwRtWlMN',  // public site key, widget b4u.fish paid site (b4u.fish + www.b4u.fish); the secret is a Worker secret only
   // Master switch for the hook on FREE pages (index.html loads paid/js/gate.js on the branch only).
   // false = gate.js changes nothing on free pages (no previews, no pass bar, nothing hidden).
   PAID_UI_ON_FREE_PAGES: false,
