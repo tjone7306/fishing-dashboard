@@ -23,6 +23,7 @@
 //   POST /plans/cancel {date}   (token)             -> cancel that day's plan
 //   GET  /plans/mine            (token)             -> your plans for today .. today+6
 //   GET  /plans/counts?date=    (token)             -> banded per-lake counts ("a few" below 3)
+//   GET  /plans/public          (none, cached 5 min) -> anonymous counts, 3+ only (docs/SOCIAL-COUNTS.md)
 //   scheduled (hourly cron)                        -> trial-ending reminders ~48 h before the end
 //                                                     (+ plan-count reconcile when SOCIAL_PLANS=on)
 // Every token-authenticated route also checks the X-B4U-Device header against the record's device
@@ -49,7 +50,7 @@ import {
 import { requestRefund } from './refund.js';
 import {
   plansEnabled, planBlock, validDate, validLake, setPlan, cancelPlan, myPlans, bandedCounts, purgePlans,
-  reconcilePlans, phxDate,
+  reconcilePlans, phxDate, publicCounts, PUBLIC_MAX_AGE,
 } from './plans.js';
 import { cleanScreenName, profileOf, greetingName } from './profile.js';
 
@@ -410,6 +411,7 @@ export async function runReminders(env) {
 /** "Who's going" (src/plans.js). Same answer as an unknown route while SOCIAL_PLANS is not "on". */
 async function plansRoute(env, req, p, url) {
   if (!plansEnabled(env)) return json(env, req, 404, { error: 'not_found' });
+  if (p === '/plans/public' && req.method === 'GET') return publicPlansRoute(env, req);
   const write = req.method === 'POST' && (p === '/plans/set' || p === '/plans/cancel');
   const read = req.method === 'GET' && (p === '/plans/mine' || p === '/plans/counts');
   if (!write && !read) return json(env, req, 404, { error: 'not_found' });
@@ -432,6 +434,23 @@ async function plansRoute(env, req, p, url) {
   if (p === '/plans/cancel') return json(env, req, 200, await cancelPlan(env, acct, b.date));
   if (!validLake(b.lake)) return json(env, req, 400, { error: 'bad_lake' });
   return json(env, req, 200, await setPlan(env, acct, b.lake, b.date));
+}
+
+/** GET /plans/public: no auth, no cookies, cache-friendly (one edge-cached copy per colo for 5 minutes,
+ *  so a busy lake page costs at most 7 KV reads per colo per 5 minutes). Any Origin may read it. */
+async function publicPlansRoute(env, req) {
+  const edge = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  const key = new Request(new URL('/plans/public', req.url).toString(), { method: 'GET' });
+  const hit = edge && await edge.match(key).catch(() => null);
+  const res = hit || new Response(JSON.stringify(await publicCounts(env, nowMs(env))), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${PUBLIC_MAX_AGE}` },
+  });
+  if (edge && !hit) await edge.put(key, res.clone()).catch(() => {});
+  const out = new Response(res.body, res);
+  out.headers.set('Access-Control-Allow-Origin', '*');
+  out.headers.delete('Vary');
+  return out;
 }
 
 /** /__e2e/* (local end-to-end harness only; 404 unless e2eEnabled: E2E_TEST_CLOCK=true + a TEST key). */

@@ -26,9 +26,10 @@ FIREBASE_WEB_API_KEY = ""
 POSTHOG_HOST = "https://us.i.posthog.com"
 POSTHOG_PROJECT_KEY = ""
 # "Who's going" plan counts (src/plans.js, SOCIAL.md). OFF: every /plans/* route is a 404 and the cron
-# skips it. "on" enables it; keep paid/js/paid-config.js SOCIAL_PLANS in step.
+# skips it. GET /plans/public (anonymous 3+ counts for lake pages and the app) is a 404 too.
+# "on" enables it; keep paid/js/paid-config.js SOCIAL_PLANS in step.
 SOCIAL_PLANS = "off"
-SOCIAL_PLANS_TRIAL = "false"     # "true" = trial accounts may mark plans too (paid only by default)
+SOCIAL_PLANS_TRIAL = "true"      # trials count (Tim, Dec 13 2026); "false" = trials can only view
 SOCIAL_PLANS_MIN_SHOW = "3"      # cold start: a lake shows nothing until this many members plan it
 
 [[kv_namespaces]]

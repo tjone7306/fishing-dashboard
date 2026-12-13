@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import worker from '../src/index.js';
 import {
-  band, phxDate, planDates, expiryFor, validDate, reconcilePlans, PLAN_LAKES, minShow,
+  band, phxDate, planDates, expiryFor, validDate, reconcilePlans, PLAN_LAKES, minShow, trialsCount, publicCounts,
 } from '../src/plans.js';
 import { accountId, getAccount, putAccount } from '../src/store.js';
 import { DEVICE_HEADER } from '../src/devices.js';
@@ -69,7 +69,8 @@ describe('flag off (the default)', () => {
     const m = await member(t, 'a@example.com');
     const before = [...t.env.ACCOUNTS.m.keys()].sort();
     for (const r of [await going(t, m, 'saguaro'), await post(t, m, '/plans/cancel', { date: TOMORROW }),
-      await get(t, m, '/plans/mine'), await get(t, m, '/plans/counts')]) {
+      await get(t, m, '/plans/mine'), await get(t, m, '/plans/counts'),
+      await call(t.env, req('GET', '/plans/public'))]) {
       expect(r.status).toBe(404);
       expect(await r.json()).toEqual({ error: 'not_found' });
     }
@@ -84,7 +85,7 @@ describe('flag off (the default)', () => {
     const { readFileSync } = await import('node:fs');
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
     expect(toml).toMatch(/^SOCIAL_PLANS = "off"/m);
-    expect(toml).toMatch(/^SOCIAL_PLANS_TRIAL = "false"/m);
+    expect(toml).toMatch(/^SOCIAL_PLANS_TRIAL = "true"/m); // trials count (Tim, Dec 13)
   });
   it('the cron skips plan reconcile', async () => {
     const t = makeEnv();
@@ -162,14 +163,17 @@ describe('flag on', () => {
     expect((await get(t, m, '/plans/set')).status).toBe(404); // wrong method
   });
 
-  it('who counts: paid yes; trial only with SOCIAL_PLANS_TRIAL; free/flagged no; trial can read counts', async () => {
-    const t = makeEnv(ON);
+  it('who counts: paid yes; trials yes by default (view-only with SOCIAL_PLANS_TRIAL=false); free/flagged no', async () => {
+    expect(trialsCount({})).toBe(true);
+    expect(trialsCount({ SOCIAL_PLANS_TRIAL: 'true' })).toBe(true);
+    expect(trialsCount({ SOCIAL_PLANS_TRIAL: 'false' })).toBe(false);
+    const t = makeEnv({ ...ON, SOCIAL_PLANS_TRIAL: 'false' });
     const trial = await member(t, 'trial@example.com', { paid: false });
     let r = await going(t, trial, 'saguaro');
     expect(r.status).toBe(403);
     expect(await r.json()).toEqual({ error: 'paid_only' });
     expect((await get(t, trial, '/plans/counts')).status).toBe(200);
-    t.env.SOCIAL_PLANS_TRIAL = 'true';
+    delete t.env.SOCIAL_PLANS_TRIAL; // unset = the default = trials count
     expect((await going(t, trial, 'saguaro')).status).toBe(200);
 
     const f = await member(t, 'flag@example.com', { dev: 'devPLANSFFFFFFFFFFFFFFFF' });
@@ -248,5 +252,78 @@ describe('flag on', () => {
     await worker.scheduled({}, t.env, { waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
     expect(waits).toHaveLength(2); // reminders + reconcile
+  });
+});
+
+describe('public counts: GET /plans/public (docs/SOCIAL-COUNTS.md)', () => {
+  const pub = (t, headers = {}) => call(t.env, req('GET', '/plans/public', { headers }));
+  async function crowd(t, n, lake, date = TOMORROW, tag = lake) {
+    for (let i = 0; i < n; i++) {
+      const m = await member(t, `${tag}${i}@example.com`, { dev: `devPUB${tag.slice(0, 4).padEnd(4, 'X')}${String(i).padStart(2, '0')}AAAAAAAAAAAA` });
+      expect((await going(t, m, lake, date)).status).toBe(200);
+    }
+  }
+
+  it('no account needed; exact counts only at 3+; every window date present; cache-friendly headers', async () => {
+    const t = makeEnv(ON);
+    await crowd(t, 2, 'bartlett');
+    await crowd(t, 5, 'saguaro');
+    await crowd(t, 3, 'canyon', '2026-12-19', 'cany');
+    const r = await pub(t, { Origin: 'https://example.org' });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('Cache-Control')).toBe('public, max-age=300');
+    expect(r.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(r.headers.get('Set-Cookie')).toBeNull();
+    const j = await r.json();
+    expect(j.v).toBe(1);
+    expect(j.today).toBe(TODAY);
+    expect(Object.keys(j.days)).toEqual(planDates(t.now));
+    expect(j.days[TOMORROW]).toEqual({ saguaro: 5 }); // bartlett (2) is never shown, not even as "a few"
+    expect(j.days['2026-12-19']).toEqual({ canyon: 3 });
+    expect(j.days[TODAY]).toEqual({});
+    expect(JSON.stringify(j)).not.toMatch(/few|@|acct|ramp/);
+  });
+
+  it('never below 3 even if MIN_SHOW is lower; a higher MIN_SHOW raises the bar; bogus aggregates are dropped', async () => {
+    const t = makeEnv({ ...ON, SOCIAL_PLANS_MIN_SHOW: '1' });
+    await t.env.ACCOUNTS.put('pagg:' + TOMORROW, JSON.stringify({ saguaro: 2, canyon: 3, nowhere: 50, pleasant: 'x' }));
+    expect((await publicCounts(t.env, t.now)).days[TOMORROW]).toEqual({ canyon: 3 });
+    t.env.SOCIAL_PLANS_MIN_SHOW = '4';
+    expect((await publicCounts(t.env, t.now)).days[TOMORROW]).toEqual({});
+  });
+
+  it('trial members count toward the public line by default', async () => {
+    const t = makeEnv(ON);
+    for (let i = 0; i < 3; i++) {
+      const m = await member(t, `tr${i}@example.com`, { paid: false, dev: `devTRIAL${i}AAAAAAAAAAAAAAA` });
+      expect((await going(t, m, 'pleasant')).status).toBe(200);
+    }
+    expect((await (await pub(t)).json()).days[TOMORROW]).toEqual({ pleasant: 3 });
+  });
+
+  it('uses the edge cache when there is one (one KV pass per 5 minutes per colo)', async () => {
+    const t = makeEnv(ON);
+    const store = new Map();
+    const fake = { match: async (k) => store.get(k.url)?.clone(), put: async (k, v) => { store.set(k.url, v); } };
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+    globalThis.caches = { default: fake };
+    try {
+      let reads = 0;
+      const get0 = t.env.ACCOUNTS.get.bind(t.env.ACCOUNTS);
+      t.env.ACCOUNTS.get = async (...a) => { reads++; return get0(...a); };
+      expect((await pub(t)).status).toBe(200);
+      expect(reads).toBe(7);
+      const again = await call(t.env, req('GET', '/plans/public?x=1'));
+      expect(again.status).toBe(200);
+      expect(again.headers.get('Access-Control-Allow-Origin')).toBe('*');
+      expect(reads).toBe(7); // served from the edge copy
+    } finally {
+      if (had) Object.defineProperty(globalThis, 'caches', had); else delete globalThis.caches;
+    }
+  });
+
+  it('POST /plans/public is not a route', async () => {
+    const t = makeEnv(ON);
+    expect((await call(t.env, req('POST', '/plans/public', { body: {} }))).status).toBe(404);
   });
 });
