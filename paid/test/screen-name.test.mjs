@@ -1,6 +1,6 @@
 // Screen name + signed-in name + friendly lines (worker/src/profile.js, paid/js/friendly.js).
 //  - pass.js: the cached profile (shown with a cached token; gone on sign out / delete / device_removed)
-//  - friendly.js: kind of day from tier + wind, one line per lake per day, the wording rules
+//  - friendly.js: kind of day from tier + cold + wind (both named together), one line per lake per day, the wording rules
 //  - bite.html + bite-page.js in jsdom: every tier, switch off, no screen name, signed out, bumped device
 //  - pass.html + pass-page.js in jsdom: "Signed in as", save / refuse / clear, the Friendly messages switch
 //  - index.html + gate.js in jsdom: name in the pass bar, friendly line under the bite headline
@@ -100,24 +100,36 @@ test('refreshPass stores the profile from the Worker; offline keeps the cached n
 });
 
 // ---------- friendly.js ----------
-test('kind of day: every tier has a kind; windy beats cold beats the tier', () => {
+test('kind of day: every tier has a kind; cold or windy is named together with the bite', () => {
   const day = (tier, wind, high = 70, hours) => ({ tier, score: 50, inputs: { wind_mph: wind, high_f: high }, hours: hours || [] });
   for (const tier of ['peak', 'good', 'fair', 'tough', 'skip']) assert.equal(F.classifyDay(day(tier, 4)), tier);
   // wind: day average 15+ or any hour 20+
-  assert.equal(F.classifyDay(day('fair', 15)), 'windy');
-  assert.equal(F.classifyDay(day('peak', 18)), 'windy');
+  assert.equal(F.classifyDay(day('fair', 15)), 'fair_windy');
+  assert.equal(F.classifyDay(day('peak', 18)), 'peak_windy', 'a strong bite is not lost to the wind');
   assert.equal(F.classifyDay(day('fair', 14)), 'fair');
-  assert.equal(F.classifyDay(day('fair', 8, 70, [{ h: 14, wind_mph: 21 }])), 'windy', 'one gusty hour');
+  assert.equal(F.classifyDay(day('fair', 8, 70, [{ h: 14, wind_mph: 21 }])), 'fair_windy', 'one gusty hour');
   assert.equal(F.classifyDay(day('fair', 8, 70, [{ h: 14, wind_mph: 19 }])), 'fair');
   // cold: forecast high at or below 55 F (refresh.py's own "cold" cut-off)
   assert.equal(F.COLD_HIGH_F, 55);
-  assert.equal(F.classifyDay(day('peak', 4, 55)), 'cold');
-  assert.equal(F.classifyDay(day('skip', 4, 39)), 'cold');
+  assert.equal(F.classifyDay(day('peak', 4, 55)), 'peak_cold', 'a strong bite is not lost to the cold');
+  assert.equal(F.classifyDay(day('skip', 4, 39)), 'skip_cold');
   assert.equal(F.classifyDay(day('peak', 4, 56)), 'peak');
-  assert.equal(F.classifyDay(day('good', 16, 40)), 'windy', 'cold and windy: wind wins');
+  for (const t of ['peak', 'good', 'fair', 'tough', 'skip']) {
+    assert.equal(F.classifyDay(day(t, 4, 50)), t + '_cold');
+    assert.equal(F.classifyDay(day(t, 16)), t + '_windy');
+  }
+  // cold AND windy: a strong bite keeps its own bank; fair, tough and skip share cold_windy
+  assert.equal(F.classifyDay(day('good', 16, 40)), 'strong_cold_windy');
+  assert.equal(F.classifyDay(day('peak', 4, 40, [{ h: 12, wind_mph: 25 }])), 'strong_cold_windy');
+  for (const t of ['fair', 'tough', 'skip']) assert.equal(F.classifyDay(day(t, 16, 40)), 'cold_windy');
+  // weather but no tier and no score: the plain weather banks
+  assert.equal(F.classifyDay({ high_f: 40 }), 'cold');
+  assert.equal(F.classifyDay({ wind_mph: 22 }), 'windy');
+  assert.equal(F.classifyDay({ high_f: 40, wind_mph: 22 }), 'cold_windy');
+  assert.equal(F.classifyDay({ score: 90, high_f: 40 }), 'peak_cold', 'no tier: the score decides the bite half');
   // home page #bs-data shape: {tier, wind_mph, high_f}
-  assert.equal(F.classifyDay({ tier: 'tough', wind_mph: 16, high_f: 70 }), 'windy');
-  assert.equal(F.classifyDay({ tier: 'good', wind_mph: 5, high_f: 50 }), 'cold');
+  assert.equal(F.classifyDay({ tier: 'tough', wind_mph: 16, high_f: 70 }), 'tough_windy');
+  assert.equal(F.classifyDay({ tier: 'good', wind_mph: 5, high_f: 50 }), 'good_cold');
   assert.equal(F.classifyDay({ tier: 'good', wind_mph: 5, high_f: 63 }), 'good');
   assert.equal(F.classifyDay({ tier: 'good', wind_mph: 5 }), 'good', 'no temperature: the tier');
   // no tier: the score with refresh.py's cut-offs (85 / 70 / 55 / 35)
@@ -143,8 +155,11 @@ test('one line per lake per day: stable within a day, rotates across days and la
 });
 
 test('the lines: every kind, name used once, gender-neutral, clean, short, no "today"; Tim\'s samples are there', () => {
-  assert.deepEqual(Object.keys(F.LINES).sort(), ['cold', 'fair', 'good', 'peak', 'skip', 'tough', 'windy']);
+  const W = ['cold', 'windy'], T = ['peak', 'good', 'fair', 'tough', 'skip'];
+  assert.deepEqual(Object.keys(F.LINES).sort(), [...T, ...W, ...T.flatMap((t) => W.map((w) => `${t}_${w}`)), 'cold_windy', 'strong_cold_windy'].sort());
   assert.ok(F.LINES.cold.includes('Hey {name}, it’s going to be cold out there.'));
+  assert.ok(F.LINES.peak_cold.includes('{name}, bite’s strong but it’s cold out there.'));
+  assert.ok(F.LINES.peak_windy.includes('{name}, the bite’s strong, but it’s windy out there. Pick your cove.'));
   assert.ok(F.LINES.tough.includes('{name}, bite’s gonna be tough, but that decision’s yours.'));
   for (const [kind, list] of Object.entries(F.LINES)) {
     assert.ok(list.length >= 4, kind);
@@ -161,6 +176,32 @@ test('the lines: every kind, name used once, gender-neutral, clean, short, no "t
   }
 });
 
+test('combined lines: every one names both the bite and the weather; strong bites sound strong', () => {
+  const BITE = /\b(bite|biting|fish)\b/i, COLD = /\b(cold|chilly)\b/i, WIND = /\b(wind|windy|gusty)\b|wind’s/i;
+  const STRONG = /\b(strong|great|top|best|good|decent|solid|are on|are biting|should bite)\b/i;
+  const combined = Object.keys(F.LINES).filter((k) => k.includes('_'));
+  assert.equal(combined.length, 12);
+  for (const kind of combined) {
+    assert.ok(F.LINES[kind].length >= 4, kind);
+    for (const l of F.LINES[kind]) {
+      assert.match(l, BITE, `${kind} names the bite: ${l}`);
+      if (kind.includes('cold')) assert.match(l, COLD, `${kind} names the cold: ${l}`);
+      if (kind.includes('windy')) assert.match(l, WIND, `${kind} names the wind: ${l}`);
+      if (/^(peak|good|strong)_/.test(kind)) assert.match(l, STRONG, `${kind} keeps the good news: ${l}`);
+      assert.equal(l.split('{name}').length, 2, l);
+      assert.ok(l.length <= 80, l);
+      assert.doesNotMatch(l, /\btoday\b/i, l);
+      assert.equal(l.replace('{name}', NAME).split(NAME).length, 2, l);
+    }
+  }
+  // every weather kind (and only those) is in WEATHER_KINDS, which the CSS colours blue by suffix
+  assert.deepEqual([...F.WEATHER_KINDS].sort(), Object.keys(F.LINES).filter((k) => /(cold|windy)$/.test(k)).sort());
+  assert.equal(F.WEATHER_KINDS.length, 14);
+  const css = read('paid/css/paid.css');
+  assert.match(css, /\.friendly\[data-kind\$=cold\]/);
+  assert.match(css, /\.friendly\[data-kind\$=windy\]/);
+});
+
 test('friendlyFor: only signed in WITH a screen name and the switch on', () => {
   const great = { tier: 'peak', inputs: { wind_mph: 3, high_f: 70 } };
   const f = F.friendlyFor(P.getProfile(new Mem({ [TOKEN]: live(), [PROFILE]: cached() })), great, '2026-12-13', 'pleasant');
@@ -168,7 +209,9 @@ test('friendlyFor: only signed in WITH a screen name and the switch on', () => {
   // every kind of day returns a line with the name in it
   const sp = { display_name: NAME, screen_name: NAME, friendly: true };
   for (const [d, kind] of [[{ tier: 'peak' }, 'peak'], [{ tier: 'good' }, 'good'], [{ tier: 'fair' }, 'fair'], [{ tier: 'tough' }, 'tough'], [{ tier: 'skip' }, 'skip'],
-    [{ tier: 'peak', high_f: 48 }, 'cold'], [{ tier: 'fair', wind_mph: 20 }, 'windy'], [{ tier: 'skip', high_f: 40, wind_mph: 22 }, 'windy']]) {
+    [{ tier: 'peak', high_f: 48 }, 'peak_cold'], [{ tier: 'good', wind_mph: 20 }, 'good_windy'], [{ tier: 'fair', wind_mph: 20 }, 'fair_windy'],
+    [{ tier: 'tough', high_f: 50 }, 'tough_cold'], [{ tier: 'peak', high_f: 40, wind_mph: 22 }, 'strong_cold_windy'],
+    [{ tier: 'skip', high_f: 40, wind_mph: 22 }, 'cold_windy'], [{ high_f: 40 }, 'cold'], [{ wind_mph: 22 }, 'windy']]) {
     const x = F.friendlyFor(sp, d, '2026-12-13', 'pleasant');
     assert.equal(x.kind, kind);
     assert.ok(x.template.replace('{name}', x.name).includes(NAME), kind);
@@ -178,6 +221,8 @@ test('friendlyFor: only signed in WITH a screen name and the switch on', () => {
   assert.equal(F.friendlyFor({ display_name: MASKED, screen_name: null, friendly: true }, great, '2026-12-13', 'pleasant'), null, 'masked email is not used');
   assert.equal(F.friendlyFor({ display_name: NAME, screen_name: NAME, friendly: false }, great, '2026-12-13', 'pleasant'), null, 'switch off');
   assert.equal(F.friendlyFor({ display_name: NAME, screen_name: NAME, friendly: false }, { tier: 'fair', high_f: 40 }, '2026-12-13', 'pleasant'), null, 'switch off, cold day');
+  assert.equal(F.friendlyFor({ display_name: NAME, screen_name: NAME, friendly: false }, { tier: 'peak', high_f: 40, wind_mph: 22 }, '2026-12-13', 'pleasant'), null, 'switch off, strong bite, cold and windy');
+  assert.equal(F.friendlyFor({ display_name: NAME, screen_name: null, friendly: true }, { tier: 'peak', high_f: 40 }, '2026-12-13', 'pleasant'), null, 'no screen name, peak + cold');
   assert.equal(F.friendlyFor(sp, {}, '2026-12-13', 'pleasant'), null, 'no data at all: nothing to say');
 });
 
@@ -196,6 +241,7 @@ const BITE = {
     { key: 'windy', name: 'Windy Lake', days: [D(TODAY, 'good', 72, 18)] },
     { key: 'gusty', name: 'Gusty Lake', days: [D(TODAY, 'fair', 58, 8, [{ h: 14, index: 30, wind_mph: 22 }])] },
     { key: 'coldwind', name: 'Cold Windy Lake', days: [D(TODAY, 'skip', 20, 19, [], 40)] },
+    { key: 'coldwindgood', name: 'Cold Windy Good Lake', days: [D(TODAY, 'peak', 87, 19, [], 40)] },
   ],
 };
 let n = 0;
@@ -219,7 +265,7 @@ async function bitePage({ storage = {}, refresh }) {
 }
 const expected = (kind, lake, name = NAME, date = TODAY) => F.pickLine(kind, date, lake).replace('{name}', name);
 
-test('bite card: a named line on every kind of day (peak, good, fair, tough, skip, cold, windy) and every date', { skip: !JSDOM }, async () => {
+test('bite card: a named line on every kind of day (every tier, and cold or windy with the bite) and every date', { skip: !JSDOM }, async () => {
   const t = live();
   const { d, pick } = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'paid', profile: prof() }] });
   let el = d.getElementById('friendly'); // the top lake (great) is selected on load
@@ -227,8 +273,8 @@ test('bite card: a named line on every kind of day (peak, good, fair, tough, ski
   assert.equal(el.textContent, expected('peak', 'great'));
   assert.equal(el.dataset.kind, 'peak');
   assert.equal(el.querySelector('b.b4u-name').textContent, NAME);
-  for (const [lake, kind] of [['good', 'good'], ['average', 'fair'], ['rough', 'tough'], ['skip', 'skip'], ['cold', 'cold'],
-    ['windy', 'windy'], ['gusty', 'windy'], ['coldwind', 'windy']]) {
+  for (const [lake, kind] of [['good', 'good'], ['average', 'fair'], ['rough', 'tough'], ['skip', 'skip'], ['cold', 'peak_cold'],
+    ['windy', 'good_windy'], ['gusty', 'fair_windy'], ['coldwind', 'cold_windy'], ['coldwindgood', 'strong_cold_windy']]) {
     el = pick(lake);
     assert.equal(el.hidden, false, lake);
     assert.equal(el.textContent, expected(kind, lake), lake);
@@ -580,7 +626,7 @@ test('home page: signed in shows "Signed in as <name>" in the pass bar; signed o
 test('home page bite dial: a named line on every kind of day; off switch and no screen name show nothing', { skip: !JSDOM }, () => {
   const date = JSON.parse(home().getElementById('bs-data').textContent).by_day.find((x) => x.is_today).date;
   for (const [tier, wind, high, kind] of [['peak', 4, 68, 'peak'], ['good', 5, 68, 'good'], ['fair', 6, 68, 'fair'], ['tough', 3, 68, 'tough'], ['skip', 2, 68, 'skip'],
-    ['peak', 4, 50, 'cold'], ['good', 17, 68, 'windy'], ['skip', 18, 41, 'windy']]) {
+    ['peak', 4, 50, 'peak_cold'], ['good', 17, 68, 'good_windy'], ['skip', 18, 41, 'cold_windy'], ['good', 18, 41, 'strong_cold_windy'], ['tough', 16, 68, 'tough_windy']]) {
     const d = home(tier, wind, high);
     const before = d.querySelector('.hx-hl').outerHTML, gauge = d.querySelector('.hx-gauge').outerHTML;
     G.applyGate(d, android, UI, live('paid'), P_SCREEN);

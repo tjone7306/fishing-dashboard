@@ -65,9 +65,14 @@ Code: `worker/src/profile.js`, `paid/js/pass.js` (cache), `paid/js/friendly.js`,
   and the pass bar on the home page. No new top-bar element (see REPORT, layout decision).
 - **Friendly lines:** only for a signed-in person with a screen name and "Friendly messages" on (switch
   on the pass page, default on, stored on the account as `friendly_off` so it follows both devices).
-  A named line on every kind of day. `classifyDay` priority: windy (day wind of 15 mph or more, or any
-  hour of 20 or more), then cold (forecast high of 55 °F or less, refresh.py's own "cold" cut-off), then
-  the bite tier (peak, good, fair, tough, skip). One line per lake per day (hash of date + lake + kind).
+  A named line on every kind of day. `classifyDay` names the bite tier (peak, good, fair, tough, skip)
+  and, when one applies, the weather warning **together**, so neither hides the other: windy is a day
+  wind of 15 mph or more or any hour of 20 or more; cold is a forecast high of 55 °F or less
+  (refresh.py's own "cold" cut-off). Kinds: the five tiers; `<tier>_cold` and `<tier>_windy` for each
+  tier (e.g. "bite's strong but it's cold out there"); `strong_cold_windy` (peak or good, cold and
+  windy) and `cold_windy` (fair, tough or skip, cold and windy); plain `cold` / `windy` only when a day
+  has weather but no tier or score. Weather kinds get the blue heads-up border (`paid.css` matches
+  `data-kind` ending in `cold` or `windy`). One line per lake per day (hash of date + lake + kind).
   No line says "today", so `bite.html` shows one for whichever day is picked; the home page shows one
   under the bite headline on `index.html` (added by `gate.js`; the page's own markup is unchanged).
 - **Name elsewhere:** see "Name in copy" below.
