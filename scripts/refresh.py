@@ -1418,19 +1418,27 @@ def public_pages_clean():
 # ---------------------------------------------------------------- main
 def write_bite_statewide(doc, bs):
     """Paid web tier: per-lake bite scores + hour-by-hour best times -> lake/az/bite-statewide.json
-    (scripts/bite_statewide.py). score_day() here, fed with each lake's own weather.json block and
-    this run's USNO sun/moon rows. Best effort: never aborts the refresh; on any failure the previous
+    (scripts/bite_statewide.py). score_day() here, fed with each lake's own weather.json block and sun/moon
+    times computed for that lake's own lat/lon (scripts/sunmoon.py; this run's USNO Phoenix rows are only
+    a cross-check). 15 lakes: the 7 in lakes.json plus bite_statewide.STATEWIDE_LAKES (weather.json has
+    all 15; lakes.json is not changed). Best effort: never aborts the refresh; on any failure the previous
     file is kept. Lives under lake/az/ because the daily-refresh workflow already commits that path."""
     try:
         import bite_statewide  # noqa: E402  (stdlib only, no network)
         if WEATHER_DOC is None:
             raise RuntimeError("weather.json unavailable this run")
         sdoc = bite_statewide.build(WEATHER_DOC, bite_statewide.astro_from_by_day(bs["by_day"]), NOW, score_day,
-                                    [(lk["key"], lk.get("name") or lk["key"]) for lk in doc["lakes"]],
+                                    bite_statewide.all_lakes(doc),
                                     (doc.get("fishing_today") or {}).get("score"))
         bite_statewide.validate(sdoc)
         (ROOT / bite_statewide.OUT_REL).write_text(bite_statewide.dumps(sdoc), encoding="utf-8")
         log("bite-statewide.json updated: " + ", ".join(f"{r['key']} {r['score']}" for r in sdoc["ranking_today"]))
+        for lk in sdoc["lakes"]:
+            if lk["unavailable"]:
+                log(f"WARN bite-statewide {lk['key']}: {lk['unavailable']}")
+        ac = sdoc.get("astro_check") or {}
+        if ac.get("max_diff_min", 0) > 3 or ac.get("missing"):
+            log(f"WARN bite-statewide sun/moon vs USNO: {ac}")
     except Exception as e:  # noqa: BLE001
         log(f"WARN bite-statewide.json not written: {e}")
 

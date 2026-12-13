@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Statewide bite scores and hour-by-hour best times (paid web tier, branch web/paid-tier).
 
-Writes `lake/az/bite-statewide.json`: for every lake in lakes.json (7 lakes: pleasant, roosevelt,
-apache, canyon, saguaro, bartlett, alamo; the Jojoba 6 m patch is a 3D detail patch on Bartlett,
-not a lake) and each of the next 7 days:
+Writes `lake/az/bite-statewide.json`: for 15 lakes (round 5) and each of the next 7 days. The 7
+Phoenix-area lakes come from lakes.json (pleasant, roosevelt, apache, canyon, saguaro, bartlett,
+alamo; the Jojoba 6 m patch is a 3D detail patch on Bartlett, not a lake). The 8 statewide lakes
+(STATEWIDE_LAKES below: horseshoe, mead, powell, mohave, lyman, sancarlos, havasu, cragin) are NOT
+in lakes.json (that file stays exactly as app build 43 reads it); their weather is already in
+weather.json, which carries all 15 lakes with lat / lon. For each lake and day:
   * the bite score from refresh.py `score_day()` (the Python original; the app's Swift
     `BiteScore.scoreDay` is a copy, recorded against it in the app's bite-score-fixture.json),
     fed with THAT LAKE's own weather instead of the Phoenix-wide inputs behind
@@ -18,10 +21,13 @@ same recipe as refresh.py `build_bs`, applied per lake):
   * wind: mean speed of local hours 06-18, direction = speed-weighted mean of those hours on a
     16-point compass (falls back to the daily dominant direction when calm);
   * cloud: mean sky cover of hours 06-18; high / low: the day's forecast high / low;
-  * sun and moon: refresh.py's USNO times for Phoenix (the app computes them on the phone for the
-    lake's own lat/lon; the lakes are 0.2-1.5 deg of longitude from Phoenix, so times differ by
-    1-6 minutes, which can only change a score when a window edge sits within those minutes of
-    the 90-minute dawn/dusk test).
+  * sun and moon (round 5): computed for THE LAKE'S OWN lat / lon from weather.json, in Arizona
+    time (UTC-7, no DST), by scripts/sunmoon.py, a port of the app's SunMoon.swift (the app does
+    the same on the phone, so the 7 Phoenix lakes now match the app's per-lake behaviour too).
+    The moon's upper transit borrows the previous day's + 50 min when it falls outside the day
+    and underfoot = overhead + 745 min, as refresh.py and the app's BiteEngine do. refresh.py's
+    USNO Phoenix rows are used only as a cross-check (`astro_check` in the output). A lake with
+    no coordinates gets no score ("Score unavailable: ..."), never Phoenix's times.
 
 This module is stdlib only and never does network I/O. refresh.py calls `build()` with the
 weather.json document it already fetched and its own `score_day`; the CLI below builds the same
@@ -42,12 +48,33 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sunmoon  # noqa: E402  (stdlib only, no network)
+
 MST = timezone(timedelta(hours=-7))  # Phoenix, no DST
 DIR16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
 SCHEMA_VERSION = 1
 DAYS = 7
 HOUR_FIRST, HOUR_LAST = 5, 21  # hour-by-hour span (score_day's fishable() is 05:00-22:00)
 OUT_REL = "lake/az/bite-statewide.json"
+STALE_MAX_HOURS = 48  # a weather block older than this gives "Score unavailable", not a score
+PHOENIX_LATLON = (33.45, -112.07)  # refresh.py usno() point, used only for astro_check
+
+# The 8 statewide lakes (keys as in weather.json and the app's StatewideLakes.swift), with the
+# display names used on bite.html: the app's full names, Cragin shortened from
+# "C.C. Cragin (Blue Ridge)" so it fits a phone row, and "San Carlos" (the app's display name).
+STATEWIDE_LAKES = [("horseshoe", "Horseshoe Lake"), ("mead", "Lake Mead"), ("powell", "Lake Powell"),
+                   ("mohave", "Lake Mohave"), ("lyman", "Lyman Lake"), ("sancarlos", "San Carlos"),
+                   ("havasu", "Lake Havasu"), ("cragin", "C.C. Cragin")]
+
+
+def all_lakes(lakes_doc):
+    """[(key, name, group)]: the lakes.json lakes (group "phoenix") then STATEWIDE_LAKES ("statewide"),
+    without duplicates."""
+    out = [(lk["key"], lk.get("name") or lk["key"], "phoenix") for lk in (lakes_doc or {}).get("lakes") or []]
+    seen = {k for k, _, _ in out}
+    out += [(k, n, "statewide") for k, n in STATEWIDE_LAKES if k not in seen]
+    return out
 
 
 # ------------------------------------------------------------------ small helpers
@@ -179,6 +206,67 @@ def astro_from_fishing_today(ft):
     return {ds: dict(sunrise=hm(sr), sunset=hm(ss), moon_upper=centre("major", "overhead"),
                      moon_lower=centre("major", "underfoot"), moonrise=centre("minor", "moonrise"),
                      moonset=centre("minor", "moonset"), moon_phase=(ft.get("moon") or {}).get("phase"))}
+
+
+def lake_astro(lat, lon, today, days=DAYS):
+    """{date: astro} for `days` days from `today` (a date) at the lake's own lat / lon, Arizona time.
+    Same keys as astro_from_by_day() plus moon_illum. Upper transit missing that day -> previous
+    day's + 50 min (refresh.py / app BiteEngine); underfoot = overhead + 745 min."""
+    out = {}
+    prev = sunmoon.day((today - timedelta(days=1)).isoformat(), lat, lon)
+    for k in range(days):
+        ds = (today + timedelta(days=k)).isoformat()
+        d = sunmoon.day(ds, lat, lon)
+        up = tmin(d["upper"])
+        if up is None and prev.get("upper"):
+            up = tmin(prev["upper"]) + 50
+        out[ds] = {"sunrise": d["sunrise"], "sunset": d["sunset"],
+                   "moon_upper": mfmt(up) if up is not None else None,
+                   "moon_lower": mfmt(up + 745) if up is not None else None,
+                   "moonrise": d["moonrise"], "moonset": d["moonset"],
+                   "moon_phase": d["phase"], "moon_illum": d["illum"]}
+        prev = d
+    return out
+
+
+def astro_check(reference, today, days=DAYS):
+    """Compare sunmoon.py at refresh.py's USNO point with USNO rows ({date: astro}); returns
+    {vs, days, max_diff_min, missing} (missing: events one side has and the other not)."""
+    mine = lake_astro(*PHOENIX_LATLON, today, days)
+    worst, n, missing = 0, 0, []
+    for ds, ref in sorted((reference or {}).items()):
+        if ds not in mine:
+            continue
+        n += 1
+        for k in ("sunrise", "sunset", "moonrise", "moonset", "moon_upper"):
+            a, b = tmin(mine[ds].get(k)), tmin(ref.get(k))
+            if (a is None) != (b is None):
+                missing.append(f"{ds} {k}")
+            elif a is not None:
+                diff = abs(a - b)
+                worst = max(worst, min(diff, 1440 - diff))
+    return {"vs": "USNO Phoenix (33.45, -112.07)", "days": n, "max_diff_min": worst, "missing": missing}
+
+
+def _age_hours(updated_at, now):
+    t = parse_t(updated_at)
+    return None if t is None else (now - t).total_seconds() / 3600
+
+
+def unavailable_reason(w, now):
+    """Why a lake gets no score at all, or None. Honest gaps, never a made-up number."""
+    if not w:
+        return "Score unavailable: no weather data for this lake"
+    if not isinstance(w.get("lat"), (int, float)) or not isinstance(w.get("lon"), (int, float)):
+        return "Score unavailable: no coordinates for this lake (sun and moon times need them)"
+    if not w.get("hourly"):
+        return "Score unavailable: no hourly forecast for this lake"
+    age = _age_hours(w.get("updated_at"), now)
+    if age is None:
+        return "Score unavailable: weather update time unknown"
+    if age > STALE_MAX_HOURS:
+        return f"Score unavailable: weather is stale (last updated {int(age)} hours ago)"
+    return None
 
 
 # ------------------------------------------------------------------ per-lake score_day input
@@ -387,6 +475,8 @@ def lake_days(wlake, astro_by_date, now, score_day, days=DAYS):
         r = score_day(dict(inp))
         rows = hour_rows(ds, snap, astro, now)
         out.append({"date": ds, "score": r["score"], "tier": r["tier"], "verdict": r["verdict"],
+                    "astro": {k2: astro.get(k2) for k2 in ("sunrise", "sunset", "moonrise", "moonset", "moon_upper",
+                                                           "moon_lower", "moon_phase", "moon_illum")},
                     "best_window": r["best_window"], "reason": r["reason"],
                     "inputs": {k2: inp[k2] for k2 in ("_t6", "_t24", "wind_mph", "wind_dir", "cloud_pct_avg",
                                                        "high_f", "low_f", "front_phase")},
@@ -394,23 +484,38 @@ def lake_days(wlake, astro_by_date, now, score_day, days=DAYS):
     return out
 
 
-def build(weather_doc, astro_by_date, now, score_day, lakes, phoenix_today=None):
-    """lakes: [(key, name)] in lakes.json order. phoenix_today: lakes.json fishing_today score (shown
-    for comparison). Lakes missing from weather.json get ok=false and no days (never invented)."""
+def build(weather_doc, usno_by_date, now, score_day, lakes, phoenix_today=None):
+    """lakes: [(key, name)] or [(key, name, group)] in display order (see all_lakes()).
+    usno_by_date: refresh.py's USNO Phoenix rows ({date: astro}), used only for `astro_check`; each
+    lake's sun / moon times are computed from its own weather.json lat / lon. phoenix_today: lakes.json
+    fishing_today score (shown for comparison). A lake that lacks data gets ok=false, no days and an
+    `unavailable` reason (never an invented score)."""
     wx = {lk.get("key"): lk for lk in (weather_doc or {}).get("lakes") or [] if isinstance(lk, dict)}
-    today = now.astimezone(MST).date().isoformat()
+    today_d = now.astimezone(MST).date()
+    today = today_d.isoformat()
     out_lakes = []
-    for key, name in lakes:
+    for item in lakes:
+        key, name = item[0], item[1]
+        group = item[2] if len(item) > 2 else "phoenix"
         w = wx.get(key)
-        entry = {"key": key, "name": name, "ok": False, "weather_as_of": None, "weather_stale": None, "days": []}
+        entry = {"key": key, "name": name, "group": group, "ok": False, "lat": None, "lon": None,
+                 "weather_as_of": None, "weather_stale": None, "unavailable": None, "days": []}
         if w:
             entry["weather_as_of"] = w.get("updated_at")
             entry["weather_stale"] = bool(w.get("stale"))
+        why = unavailable_reason(w, now)
+        if why is None:
+            entry["lat"], entry["lon"] = w["lat"], w["lon"]
             try:
-                entry["days"] = lake_days(w, astro_by_date, now, score_day)
+                astro = lake_astro(w["lat"], w["lon"], today_d)
+                entry["days"] = lake_days(w, astro, now, score_day)
                 entry["ok"] = bool(entry["days"])
+                if not entry["ok"]:
+                    why = "Score unavailable: the forecast has no usable days"
             except Exception as e:  # noqa: BLE001  (one bad lake never sinks the others)
                 entry["error"] = f"{type(e).__name__}: {e}"[:200]
+                why = "Score unavailable: this lake's data could not be read"
+        entry["unavailable"] = why
         out_lakes.append(entry)
     ranking = sorted(({"key": l["key"], "name": l["name"], "score": l["days"][0]["score"],
                        "verdict": l["days"][0]["verdict"]}
@@ -420,7 +525,9 @@ def build(weather_doc, astro_by_date, now, score_day, lakes, phoenix_today=None)
             "today": today, "scope": "per-lake", "lake_count": len(lakes),
             "phoenix_wide_score_today": phoenix_today,
             "source": "score_day() from scripts/refresh.py fed with each lake's NWS weather (weather.json); "
-                      "sun/moon: USNO Phoenix",
+                      "sun/moon: computed for each lake's own lat/lon, Arizona time (scripts/sunmoon.py, "
+                      "the app's SunMoon method)",
+            "astro_check": astro_check(usno_by_date, today_d) if usno_by_date else None,
             "ranking_today": ranking, "lakes": out_lakes}
 
 
@@ -465,14 +572,18 @@ def main(argv=None):
     wdoc = json.loads(Path(a.weather).expanduser().read_text(encoding="utf-8"))
     ldoc = json.loads(Path(a.lakes).read_text(encoding="utf-8"))
     now = parse_t(a.now) if a.now else (parse_t(wdoc.get("generated_at")) or datetime.now(MST))
-    astro = astro_from_fishing_today(ldoc.get("fishing_today"))
-    lakes = [(lk["key"], lk.get("name") or lk["key"]) for lk in ldoc["lakes"]]
+    astro = astro_from_fishing_today(ldoc.get("fishing_today"))  # USNO Phoenix today: cross-check only
+    lakes = all_lakes(ldoc)
     doc = build(wdoc, astro, now, _load_score_day(), lakes, (ldoc.get("fishing_today") or {}).get("score"))
     validate(doc)
     raw = dumps(doc)
     if a.out:
         Path(a.out).write_text(raw, encoding="utf-8")
-    print(f"{len(lakes)} lakes; today ranking: " + ", ".join(f"{r['key']} {r['score']}" for r in doc["ranking_today"]))
+    print(f"{len(lakes)} lakes; days per lake: " + ", ".join(f"{l['key']} {len(l['days'])}" for l in doc["lakes"]))
+    print("today ranking: " + ", ".join(f"{r['key']} {r['score']}" for r in doc["ranking_today"]))
+    gaps = [f"{l['key']}: {l['unavailable']}" for l in doc["lakes"] if l["unavailable"]]
+    print("gaps: " + ("; ".join(gaps) if gaps else "none"))
+    print(f"astro_check: {doc['astro_check']}")
     return 0
 
 

@@ -51,9 +51,13 @@ class RefreshWritesBiteStatewide(unittest.TestCase):
         self.assertTrue(out.exists(), "refresh.write_bite_statewide wrote nothing")
         s = json.loads(out.read_text(encoding="utf-8"))
         bsw.validate(s)
-        self.assertEqual(s["lake_count"], 7)
+        # round 5: the writer now lists 15 lakes; this synthetic weather.json only has the 7, so the 8
+        # statewide lakes must say why they have no score (test_round5_statewide covers all 15)
+        self.assertEqual(s["lake_count"], 15)
         self.assertEqual(len(s["ranking_today"]), 7)
-        for lake in s["lakes"]:
+        for lake in s["lakes"][7:]:
+            self.assertEqual((lake["ok"], lake["unavailable"]), (False, "Score unavailable: no weather data for this lake"))
+        for lake in s["lakes"][:7]:
             self.assertTrue(lake["ok"], lake["key"])
             self.assertEqual(len(lake["days"]), 7, lake["key"])
             for d in lake["days"]:
@@ -72,7 +76,7 @@ class RefreshWritesBiteStatewide(unittest.TestCase):
         with open(os.path.join(ROOT, bsw.OUT_REL), encoding="utf-8") as f:
             s = json.load(f)
         bsw.validate(s)
-        self.assertEqual(len(s["lakes"]), 7)
+        self.assertEqual(len(s["lakes"]), 15)  # round 5
         for lake in s["lakes"]:
             self.assertTrue(lake["days"] and lake["days"][0]["hours"] and lake["days"][0]["best_hours"], lake["key"])
 

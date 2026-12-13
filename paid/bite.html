@@ -22,7 +22,10 @@
   .rank { color:var(--muted); font-size:13px; }
   .score { color:#0a1420; font-weight:700; text-align:center; border-radius:8px; padding:4px 0; font-variant-numeric:tabular-nums; }
   .verdict { font-size:13px; }
-  .row > span { min-width:0; overflow-wrap:anywhere; }
+  .row > span { min-width:0; overflow-wrap:break-word; }
+  .row .name { font-weight:500; }
+  .row.na .score { opacity:.55; }
+  .astro { font-size:13px; margin:2px 0 6px; }
   #hours { display:flex; align-items:flex-end; gap:3px; height:150px; padding-top:6px; }
   .bar { flex:1; display:flex; flex-direction:column; justify-content:flex-end; height:100%; min-width:0; }
   .fill { background:#3d556d; border-radius:4px 4px 0 0; }
@@ -42,14 +45,16 @@
   <div id="content">
     <div id="days" aria-label="Day"></div>
     <div class="card">
-      <h2>All 7 lakes compared</h2>
+      <h2>All 15 lakes compared</h2>
       <div id="table"></div>
       <p class="muted" id="samebest" hidden></p>
       <p class="muted">Each lake's score uses its own National Weather Service forecast (wind, sky, temperature) and
-        its nearest station's pressure trend. Sun and moon times are Phoenix's. Tap a lake for its hours.</p>
+        its nearest station's pressure trend. Sun and moon times are worked out for each lake's own location, in Arizona
+        time. Tap a lake for its hours.</p>
     </div>
     <div class="card">
       <h2>Best time to fish: <span id="lakename"></span></h2>
+      <p class="muted astro" id="astro"></p>
       <div id="best"></div>
       <div id="hours" aria-label="Hour by hour bite index"></div>
       <p class="muted">Hour-by-hour index (0&ndash;100): solunar windows, sunrise and sunset, wind and cloud from the hourly

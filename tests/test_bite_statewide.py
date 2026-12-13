@@ -121,8 +121,9 @@ class EngineRecipeParity(unittest.TestCase):
         self.assertIsNone(bsw.day_input("2026-12-04", s, PHX_ASTRO["2026-12-04"], FEED_NOW))
 
 
-def wx_block(key, now, wind=8, deg=225, sky=40, temp=70, p_hist=29.95):
-    """A weather.json lake block: 24 h observed_history before now, hourly forecast for 7 days."""
+def wx_block(key, now, wind=8, deg=225, sky=40, temp=70, p_hist=29.95, lat=33.45, lon=-112.07):
+    """A weather.json lake block: 24 h observed_history before now, hourly forecast for 7 days.
+    lat / lon default to refresh.py's USNO Phoenix point (round 5: sun/moon come from them)."""
     first = now.replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
     hist = [{"time": (now - dt.timedelta(hours=k)).isoformat(), "pressure_inhg": p_hist, "wind_mph": 3,
              "wind_dir_deg": 200} for k in range(24, 0, -1)]
@@ -131,7 +132,8 @@ def wx_block(key, now, wind=8, deg=225, sky=40, temp=70, p_hist=29.95):
     today = now.astimezone(MST).date()
     daily = [{"date": (today + dt.timedelta(days=k)).isoformat(), "hi_f": temp + 5, "lo_f": temp - 15,
               "wind_dir": "SW"} for k in range(7)]
-    return {"key": key, "updated_at": now.isoformat(), "stale": False, "observed": {"pressure_inhg": p_hist},
+    return {"key": key, "lat": lat, "lon": lon, "updated_at": now.isoformat(), "stale": False,
+            "observed": {"pressure_inhg": p_hist},
             "observed_history": hist, "hourly": hourly, "daily": daily}
 
 
@@ -206,7 +208,9 @@ class Build(unittest.TestCase):
         self.assertTrue(by["pleasant"]["ok"])
         self.assertFalse(by["alamo"]["ok"])  # missing from weather.json: nothing invented
         self.assertEqual(by["alamo"]["days"], [])
-        self.assertEqual(len(by["pleasant"]["days"]), 1)  # astro only for today here
+        self.assertEqual(by["alamo"]["unavailable"], "Score unavailable: no weather data for this lake")
+        self.assertEqual(len(by["pleasant"]["days"]), 7)  # round 5: sun/moon computed for all 7 days
+        self.assertEqual(doc["astro_check"]["max_diff_min"], 0)  # sunmoon.py at Phoenix == these USNO rows
         self.assertEqual([r["key"] for r in doc["ranking_today"]][0], "pleasant")
         self.assertGreater(by["pleasant"]["days"][0]["score"], by["roosevelt"]["days"][0]["score"])
         self.assertEqual(doc["phoenix_wide_score_today"], 34)
@@ -243,48 +247,46 @@ class Build(unittest.TestCase):
         if os.path.exists(p):
             doc = load(p)
             bsw.validate(doc)
-            self.assertEqual(doc["lake_count"], 7)
+            self.assertEqual(doc["lake_count"], 15)
 
 class SameBestWindowFinding(unittest.TestCase):
-    """Round 3: every lake showed "Best 3:00 PM - 5:00 PM" on Dec 13 2026. Real limit, not a bug."""
+    """Round 3: every lake showed "Best 3:00 PM - 5:00 PM" on Dec 13 2026 (a real limit, not a bug: the
+    hour index is mostly solunar + sunrise/sunset, windows are whole hours). Round 5: 15 lakes, each with
+    its own sun/moon times; they now spread ~25 min across the state and the top window can differ."""
 
     def setUp(self):
         with open(os.path.join(ROOT, "lake", "az", "bite-statewide.json")) as f:
             self.doc = json.load(f)
-        with open(os.path.join(ROOT, "lakes.json")) as f:
-            L = json.load(f)
-        self.astro = bsw.astro_from_fishing_today(L["fishing_today"])[self.doc["today"]]
-        self.lon = {l["key"]: l["lon"] for l in L["lakes"]}
 
     def _best(self, rows, astro):
         rr = [dict(r, index=bsw.hour_index(r["h"], astro, {"wind": r["wind_mph"], "cloud": r["sky_pct"],
                                                            "temp": r["temp_f"]})[0]) for r in rows]
         return bsw.best_hours(self.doc["today"], rr)
 
-    def _shift(self, minutes):
-        a = dict(self.astro)
+    def _shift(self, astro, minutes):
+        a = dict(astro)
         for k in ("sunrise", "sunset", "moon_upper", "moon_lower", "moonrise", "moonset"):
             if a.get(k):
                 a[k] = bsw.mfmt(round(bsw.tmin(a[k]) + minutes))
         return a
 
-    def test_lakes_have_different_weather_but_the_same_top_window(self):
+    def test_lakes_have_different_weather(self):
         winds = {tuple(r["wind_mph"] for r in l["days"][0]["hours"]) for l in self.doc["lakes"]}
         self.assertGreater(len(winds), 3, "per-lake weather really differs")
         seconds = {l["days"][0]["best_hours"][1]["text"] for l in self.doc["lakes"]}
         self.assertGreater(len(seconds), 1, "second-best windows differ, so lakes are not sharing one data set")
-        self.assertEqual({l["days"][0]["best_hours"][0]["text"] for l in self.doc["lakes"]}, {"3:00 PM – 5:00 PM"})
 
-    def test_per_lake_sun_and_moon_times_would_not_change_it(self):
-        # Moon transit / sunset shift ~4 min per degree of longitude from Phoenix (-112.07).
-        for l in self.doc["lakes"]:
-            shift = (-112.07 - self.lon[l["key"]]) * 4
-            self.assertLess(abs(shift), 7)
-            self.assertEqual(self._best(l["days"][0]["hours"], self._shift(shift))[0]["text"], "3:00 PM – 5:00 PM")
+    def test_statewide_sun_and_moon_spread_is_not_just_minutes(self):
+        today = [l["days"][0]["astro"] for l in self.doc["lakes"]]
+        rise = [bsw.tmin(a["sunrise"]) for a in today]
+        self.assertGreaterEqual(max(rise) - min(rise), 20)  # Lyman ~07:15 to Lake Mead ~07:40
+        tops = {l["days"][0]["best_hours"][0]["text"] for l in self.doc["lakes"]}
+        self.assertGreater(len(tops), 1, "Dec 13 sample: Lake Mohave's best window differs from the rest")
 
     def test_best_hours_does_follow_the_inputs(self):
-        rows = self.doc["lakes"][0]["days"][0]["hours"]
-        self.assertEqual(self._best(rows, self._shift(-240))[0]["text"] != "3:00 PM – 5:00 PM", True)
+        d = self.doc["lakes"][0]["days"][0]
+        self.assertNotEqual(self._best(d["hours"], self._shift(d["astro"], -240))[0]["text"],
+                            self._best(d["hours"], d["astro"])[0]["text"])
 
 
 if __name__ == "__main__":

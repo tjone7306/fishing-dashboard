@@ -5,7 +5,7 @@ import { PAID_CONFIG } from './paid-config.js';
 
 export const PREMIUM_PREVIEWS = [
   { id: '3d', title: '3D lake cross-sections', text: 'Lake bed in 3D at today\'s level; draw a line for a depth profile.' },
-  { id: 'statewide', title: 'Bite scores for all 7 lakes', text: 'Each lake scored with its own forecast, side by side.' },
+  { id: 'statewide', title: 'Bite scores for all 15 lakes', text: 'Each lake scored with its own forecast, side by side.' },
   { id: 'besttime', title: 'Best time to fish, hour by hour', text: 'Hourly bite windows for the next 7 days.' },
 ];
 

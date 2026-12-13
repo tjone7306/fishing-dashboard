@@ -13,17 +13,26 @@ export function accessMode(cfg, pass) {
   return pass && (pass.state === 'paid' || pass.state === 'trial') ? 'entitled' : 'locked';
 }
 
-/** Statewide comparison for one date: [{key, name, score, verdict, tier, best_window, best_hours}],
- * best first; lakes without data for that date come last with score null. */
+/** Why a lake has no score on `dateStr` (always starts "Score unavailable: "). Uses the writer's own
+ * reason when the whole lake is out (no weather, no coordinates, no hourly forecast, stale). */
+export function unavailableText(lake, dateStr, doc) {
+  if (lake && lake.unavailable) return lake.unavailable;
+  if (doc && dateStr === doc.today) return 'Score unavailable: no forecast left for today';
+  return 'Score unavailable: no forecast for this day';
+}
+
+/** Statewide comparison for one date: [{key, name, score, verdict, tier, best_window, best_hours, unavailable}],
+ * best first; lakes without data for that date come last with score null and an honest reason. */
 export function statewideRows(doc, dateStr) {
   const rows = [];
   for (const l of (doc && doc.lakes) || []) {
     const d = (l.days || []).find((x) => x.date === dateStr);
     rows.push(d
       ? { key: l.key, name: l.name, score: d.score, verdict: d.verdict, tier: d.tier, best_window: d.best_window,
-          best_hours: d.best_hours || [], reason: d.reason, stale: !!l.weather_stale }
-      : { key: l.key, name: l.name, score: null, verdict: 'No data', tier: null, best_window: null, best_hours: [],
-          reason: null, stale: !!l.weather_stale });
+          best_hours: d.best_hours || [], reason: d.reason, stale: !!l.weather_stale, astro: d.astro || null,
+          unavailable: null }
+      : { key: l.key, name: l.name, score: null, verdict: '', tier: null, best_window: null, best_hours: [],
+          reason: null, stale: !!l.weather_stale, astro: null, unavailable: unavailableText(l, dateStr, doc) });
   }
   rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.key.localeCompare(b.key));
   return rows;
@@ -72,13 +81,51 @@ export function dayLabel(dateStr, todayStr) {
 
 /** The best-window text when every lake with data shares the same top window, else null. bite.html
  * then explains why (round 3: Tim saw "Best 3:00 PM - 5:00 PM" on all 7 lakes). It is a real limit, not a
- * bug: the hour index gives solunar (35) + sunrise/sunset (25) 60 of its 90 points, those times differ by at
- * most ~6 minutes across the 7 lakes, and windows are whole hours; per-lake wind and cloud (30) rarely
- * outweigh them. */
+ * bug: the hour index gives solunar (35) + sunrise/sunset (25) 60 of its 90 points, and windows are whole
+ * hours. Round 5: with 15 lakes across the state and each lake's own sun/moon times, those times now spread
+ * by up to ~25 minutes (Lyman to Lake Mead), so the top window does differ on some days (Dec 13: Lake
+ * Mohave 4-6 PM, the rest 3-5 PM); the note is shown only when every lake really shares it. */
 export function sharedBestWindow(rows) {
   const tops = (rows || []).filter((r) => r.best_hours && r.best_hours[0]).map((r) => r.best_hours[0].text);
   return tops.length > 1 && tops.every((t) => t === tops[0]) ? tops[0] : null;
 }
 
-/** One short line for the page when sharedBestWindow() is not null. */
-export const SHARED_BEST_NOTE = 'Same best time at every lake: it follows the moon and sunset, which differ by only minutes across the 7 lakes.';
+const ASTRO_KEYS = ['sunrise', 'sunset', 'moonrise', 'moonset', 'moon_upper'];
+const toMin = (s) => (s ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)) : null);
+
+/** Largest spread (minutes) of any one sun/moon event across the rows that have it; null when the rows
+ * carry no per-lake times (older files). */
+export function astroSpreadMinutes(rows) {
+  let worst = null;
+  for (const k of ASTRO_KEYS) {
+    const v = (rows || []).map((r) => toMin(r.astro && r.astro[k])).filter((x) => x != null);
+    if (v.length > 1) worst = Math.max(worst ?? 0, Math.max(...v) - Math.min(...v));
+  }
+  return worst;
+}
+
+/** One short line for the page when sharedBestWindow() is not null, with the real spread of the lakes'
+ * sun and moon times that day. */
+export function sharedBestNote(rows) {
+  const n = (rows || []).filter((r) => r.best_hours && r.best_hours[0]).length;
+  const spread = astroSpreadMinutes(rows);
+  const by = spread == null ? 'only minutes' : spread <= 1 ? 'about a minute' : `at most ${spread} minutes`;
+  return `Same best time at all ${n} lakes today: it follows the moon and sunset, which differ by ${by} across them, and best times are whole hours.`;
+}
+
+/** "7:24 AM" from "07:24" (null-safe). */
+export function hm12(s) {
+  const m = toMin(s);
+  if (m == null) return null;
+  const h = Math.floor(m / 60) % 24, mm = String(m % 60).padStart(2, '0');
+  return `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** The lake's own sun and moon times for the day, one line (round 5: computed for its lat/lon). */
+export function astroLine(astro) {
+  if (!astro) return '';
+  const parts = [['Sunrise', astro.sunrise], ['Sunset', astro.sunset], ['Moon overhead', astro.moon_upper],
+    ['Moonrise', astro.moonrise], ['Moonset', astro.moonset]]
+    .filter(([, v]) => v).map(([k, v]) => `${k} ${hm12(v)}`);
+  return parts.join(' · ');
+}

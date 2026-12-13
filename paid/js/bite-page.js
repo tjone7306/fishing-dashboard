@@ -2,7 +2,7 @@
 import { PAID_CONFIG } from './paid-config.js';
 import { refreshPass } from './pass.js';
 import { placeholderBox, ctaTarget, PREMIUM_PREVIEWS } from './placeholders.js';
-import { accessMode, statewideRows, availableDates, hourBars, lakeDay, dayLabel, TIER_COLORS, sharedBestWindow, SHARED_BEST_NOTE } from './bite-model.js';
+import { accessMode, statewideRows, availableDates, hourBars, lakeDay, dayLabel, TIER_COLORS, sharedBestWindow, sharedBestNote, astroLine } from './bite-model.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -12,23 +12,30 @@ let DOC = null, DATE = null, LAKE = null;
 function renderTable() {
   const rows = statewideRows(DOC, DATE);
   $('table').innerHTML = rows.map((r, i) => `
-    <button class="row${r.key === LAKE ? ' sel' : ''}" data-key="${esc(r.key)}" type="button">
+    <button class="row${r.key === LAKE ? ' sel' : ''}${r.score == null ? ' na' : ''}" data-key="${esc(r.key)}" type="button">
       <span class="rank">${r.score == null ? '' : i + 1}</span>
       <span class="name">${esc(r.name)}${r.stale ? ' <span class="muted">(weather delayed)</span>' : ''}</span>
       <span class="score" style="background:${TIER_COLORS[r.tier] || '#8a96a3'}">${r.score ?? '–'}</span>
-      <span class="verdict">${esc(r.verdict)}${r.best_hours[0] ? `<br><span class="muted">Best ${esc(r.best_hours[0].text)}</span>` : ''}</span>
+      <span class="verdict">${r.score == null ? `<span class="muted">${esc(r.unavailable)}</span>`
+        : `${esc(r.verdict)}${r.best_hours[0] ? `<br><span class="muted">Best ${esc(r.best_hours[0].text)}</span>` : ''}`}</span>
     </button>`).join('');
   for (const b of $('table').querySelectorAll('button.row')) b.onclick = () => { LAKE = b.dataset.key; render(); };
   const same = sharedBestWindow(rows);
   $('samebest').hidden = !same;
-  $('samebest').textContent = same ? SHARED_BEST_NOTE : '';
+  $('samebest').textContent = same ? sharedBestNote(rows) : '';
 }
 
 function renderHours() {
   const day = lakeDay(DOC, LAKE, DATE);
   const lake = DOC.lakes.find((l) => l.key === LAKE);
   $('lakename').textContent = lake ? lake.name : '';
-  if (!day) { $('hours').innerHTML = '<p class="muted">No forecast for this lake and day.</p>'; $('best').textContent = ''; return; }
+  $('astro').textContent = day ? astroLine(day.astro) : '';
+  if (!day) {
+    const row = statewideRows(DOC, DATE).find((r) => r.key === LAKE);
+    $('hours').innerHTML = `<p class="muted">${esc(row ? row.unavailable : 'Score unavailable: no forecast for this lake and day')}</p>`;
+    $('best').textContent = '';
+    return;
+  }
   $('best').innerHTML = (day.best_hours || []).map((w, i) =>
     `<div class="best"><b>${i === 0 ? 'Best' : 'Next best'}: ${esc(w.text)}</b> <span class="muted">${esc(w.why.join(', '))}</span></div>`).join('')
     + `<div class="muted">Bite score ${day.score}/100, ${esc(day.verdict)}. ${esc(day.reason)}</div>`;
