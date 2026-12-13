@@ -136,7 +136,7 @@ async function mountControl(doc, host, lake, pub, opts) {
     const sel = doc.createElement('select');
     sel.className = 'b4u-going-day';
     sel.setAttribute('aria-label', "I'm going: pick a day");
-    sel.style.cssText = BTN_CSS;
+    sel.style.cssText = BTN_CSS + ';background:var(--surface,#13202e);color-scheme:dark';
     sel.add(new (doc.defaultView.Option)("I'm going…", ''));
     for (let i = 0; i < 7; i++) { const d = addDays(today, i); sel.add(new (doc.defaultView.Option)(dayLabel(d, today), d)); }
     sel.onchange = async () => {
