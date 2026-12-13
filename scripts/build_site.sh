@@ -30,6 +30,7 @@ rsync -a \
   --exclude='*.py' \
   --exclude='.DS_Store' \
   --exclude='.env*' \
+  --exclude='paid/vendor/three-LICENSE.txt' \
   --exclude='.gen-dump' \
   --exclude='__pycache__' \
   --exclude='_site' \
