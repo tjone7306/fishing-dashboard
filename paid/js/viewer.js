@@ -13,6 +13,7 @@ import {
 } from './topo-core.js';
 import { PAID_CONFIG } from './paid-config.js';
 import { getToken, refreshPass, passState, workerUrl } from './pass.js';
+import { track } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
 const EXAG = 2.5;
@@ -180,6 +181,7 @@ async function show(id) {
     buildTerrain(L);
     buildWater(L);
     frameCamera(L.meta);
+    track('lake_open', { lake: id });
     const ws = waterStats(L.heights, waterFt);
     const asOf = lv.asOf ? new Date(lv.asOf).toLocaleString('en-US', { timeZone: 'America/Phoenix', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : (L.meta.srp_level_as_of || '?');
     $('info').innerHTML =
@@ -204,7 +206,7 @@ async function show(id) {
       }
     }
   } catch (e) {
-    if (e.locked) return showLock();
+    if (e.locked) { track('paywall_view', { from: '3d' }); return showLock(); }
     status('Could not load ' + id + ': ' + e.message);
     window.__b4u3d = { ok: false, error: String(e) };
     document.body.dataset.ready = JSON.stringify(window.__b4u3d);
@@ -330,7 +332,7 @@ let levels = {};
 async function main() {
   if (!DEMO) {
     const st = await refreshPass();
-    if (st.state === 'none' || st.state === 'expired') return showLock();
+    if (st.state === 'none' || st.state === 'expired') { track('paywall_view', { from: '3d' }); return showLock(); }
     $('passnote').textContent = st.state === 'trial' ? `Free trial: ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'} left` : 'Web pass active';
   } else {
     $('passnote').textContent = 'Local demo mode (no pass check)';

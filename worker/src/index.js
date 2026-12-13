@@ -19,6 +19,7 @@
 // WAF rate-limiting rule, which needs no code and stores nothing here).
 import CONFIG from '../../premium.config.json';
 import { randomId, hmacHex, safeEqual } from './crypto.js';
+import { sendPaidEvent } from './analytics.js';
 import { signToken, verifyToken, bearer, MAX_TOKEN_SECONDS } from './token.js';
 import { normalizeEmail, isDisposable, sendEmail, magicLinkEmail, trialReminderEmail } from './email.js';
 import {
@@ -199,6 +200,7 @@ export async function webhook(env, req) {
     const r = applyEvent(acct, event, now, CONFIG.grace_days);
     note = r.note;
     if (r.changed) await putAccount(env, acct, now);
+    if (event.type === 'checkout.session.completed' && r.note === 'paid') await sendPaidEvent(env, event, now, fx(env));
   }
   await env.ACCOUNTS.put('evt:' + event.id, '1', { expirationTtl: 30 * 86400 });
   return new Response(JSON.stringify({ received: true, note }), { status: 200, headers: { 'Content-Type': 'application/json' } });

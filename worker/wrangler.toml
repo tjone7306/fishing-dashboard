@@ -16,6 +16,11 @@ WORKER_ORIGIN = "https://pass.b4u.fish"
 EMAIL_FROM = "b4u.fish <pass@b4u.fish>"
 STRIPE_PRICE_ID = "price_PLACEHOLDER"
 STRIPE_API_VERSION = "2025-03-31.basil"
+# server-side "paid" analytics event (public identifiers, not secrets); empty = off
+FIREBASE_PROJECT_ID = ""
+FIREBASE_WEB_API_KEY = ""
+POSTHOG_HOST = "https://us.i.posthog.com"
+POSTHOG_PROJECT_KEY = ""
 
 [[kv_namespaces]]
 binding = "ACCOUNTS"
