@@ -1,0 +1,44 @@
+# b4u.fish web pass Worker. NOT DEPLOYED. Placeholders only: Tim replaces the ids after creating
+# the Cloudflare resources (see docs/PAID-TIER-SETUP.md). Secrets are NOT set here; use
+#   wrangler secret put STRIPE_SECRET_KEY | STRIPE_WEBHOOK_SECRET | HMAC_SECRET | RESEND_API_KEY | TURNSTILE_SECRET_KEY
+name = "b4ufish-pass"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true          # https://b4ufish-pass.<account>.workers.dev works with no DNS change
+
+# Route (only after b4u.fish DNS is on Cloudflare, see docs/DNS-RECOMMENDATION.md):
+# routes = [{ pattern = "pass.b4u.fish", custom_domain = true }]
+
+[vars]
+SITE_ORIGIN = "https://b4u.fish"
+ALLOWED_ORIGINS = "https://b4u.fish,https://www.b4u.fish"
+WORKER_ORIGIN = "https://pass.b4u.fish"
+EMAIL_FROM = "b4u.fish <pass@b4u.fish>"
+STRIPE_PRICE_ID = "price_PLACEHOLDER"
+STRIPE_API_VERSION = "2025-03-31.basil"
+
+[[kv_namespaces]]
+binding = "ACCOUNTS"
+id = "KV_NAMESPACE_ID_PLACEHOLDER"
+
+[[r2_buckets]]
+binding = "TOPO"
+bucket_name = "b4ufish-topo"      # private bucket; upload paid/topo/* (see docs)
+
+# Workers Rate Limiting bindings, keyed on route + account id (never IP)
+[[ratelimits]]
+name = "RL_AUTH"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+[[ratelimits]]
+name = "RL_CHECKOUT"
+namespace_id = "1002"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[triggers]
+crons = ["17 * * * *"]   # hourly: trial-ending reminders (~48 h before the end)

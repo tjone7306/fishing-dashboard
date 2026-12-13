@@ -36,7 +36,7 @@ export function passState(token, nowMs = Date.now()) {
   const p = token && readPayload(token);
   if (!p || !p.exp) return { state: 'none' };
   const msLeft = p.exp * 1000 - nowMs;
-  if (msLeft <= 0) return { state: 'expired', kind: p.st };
+  if (msLeft <= 0 || p.st === 'free') return { state: 'expired', kind: p.st };
   return { state: p.st === 'paid' ? 'paid' : 'trial', msLeft, daysLeft: Math.ceil(msLeft / 864e5), exp: p.exp };
 }
 

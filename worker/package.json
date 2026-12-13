@@ -1,0 +1,14 @@
+{
+  "name": "b4ufish-pass-worker",
+  "private": true,
+  "type": "module",
+  "description": "b4u.fish web pass Worker (trial, magic link, Stripe, gated 3D files). NOT deployed.",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "wrangler dev",
+    "create-stripe-product": "node scripts/create-stripe-product.mjs"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.0"
+  }
+}
