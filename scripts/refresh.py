@@ -244,13 +244,18 @@ def daily_from_weather(wlake):
     return out
 
 
+WEATHER_DOC = None  # the weather.json document lake_dailies() fetched (reused by write_bite_statewide)
+
+
 def lake_dailies(doc, prev_doc):
     """{key: daily|None} for every lake. Never raises: on failure reuse the previous lakes.json block
     if it is well-formed and its last date is today or later (Phoenix), else None."""
+    global WEATHER_DOC
     prev = {lk.get("key"): lk.get("daily") for lk in (prev_doc or {}).get("lakes", []) if isinstance(lk, dict)}
     wx, wx_err = {}, None
     try:
-        wx = {lk.get("key"): lk for lk in fetch_weather_json()["lakes"] if isinstance(lk, dict)}
+        WEATHER_DOC = fetch_weather_json()
+        wx = {lk.get("key"): lk for lk in WEATHER_DOC["lakes"] if isinstance(lk, dict)}
     except Exception as e:  # noqa: BLE001
         wx_err = e
     out = {}
@@ -1409,6 +1414,25 @@ def public_pages_clean():
 
 
 # ---------------------------------------------------------------- main
+def write_bite_statewide(doc, bs):
+    """Paid web tier: per-lake bite scores + hour-by-hour best times -> lake/az/bite-statewide.json
+    (scripts/bite_statewide.py). score_day() here, fed with each lake's own weather.json block and
+    this run's USNO sun/moon rows. Best effort: never aborts the refresh; on any failure the previous
+    file is kept. Lives under lake/az/ because the daily-refresh workflow already commits that path."""
+    try:
+        import bite_statewide  # noqa: E402  (stdlib only, no network)
+        if WEATHER_DOC is None:
+            raise RuntimeError("weather.json unavailable this run")
+        sdoc = bite_statewide.build(WEATHER_DOC, bite_statewide.astro_from_by_day(bs["by_day"]), NOW, score_day,
+                                    [(lk["key"], lk.get("name") or lk["key"]) for lk in doc["lakes"]],
+                                    (doc.get("fishing_today") or {}).get("score"))
+        bite_statewide.validate(sdoc)
+        (ROOT / bite_statewide.OUT_REL).write_text(bite_statewide.dumps(sdoc), encoding="utf-8")
+        log("bite-statewide.json updated: " + ", ".join(f"{r['key']} {r['score']}" for r in sdoc["ranking_today"]))
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN bite-statewide.json not written: {e}")
+
+
 def main():
     idx = ROOT / "index.html"
     orig = idx.read_text(encoding="utf-8")
@@ -1679,6 +1703,7 @@ def main():
     update_seo_freshness()
     ensure_search_console_verification()
     (ROOT / "lakes.json").write_bytes(raw)
+    write_bite_statewide(doc, bs)
     # guides.json: static guide copy for the app (docs/guides-json.md). Best-effort: a failure only
     # warns and leaves the previous guides.json; it never aborts the refresh. Writes only on change.
     try:
