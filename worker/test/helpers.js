@@ -13,6 +13,7 @@ export class FakeKV {
 export class FakeR2 {
   constructor(files) { this.files = files; }
   async get(k) { return k in this.files ? { body: this.files[k] } : null; }
+  async put(k, v) { this.files[k] = v; }
 }
 export function makeEnv(over = {}) {
   let now = Date.UTC(2026, 11, 13, 16, 0, 0);

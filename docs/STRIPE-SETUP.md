@@ -64,6 +64,73 @@ against Stripe. All values in the repo are placeholders (`sk_test_...`, `price_.
 11. Go live: repeat 3–8 in live mode, `wrangler secret put` the live values, one real $2
     purchase, then refund it.
 
+## Local end-to-end tests (no accounts, no keys) — already passing
+
+Everything runs on this Mac against a local Stripe mock (`worker/e2e/stripe-mock.mjs`). That mock
+implements the endpoints the Worker calls: Checkout Sessions create and retrieve (with
+`expand[]=subscription`), subscriptions, customers, billing portal sessions and charges. It sends
+webhooks signed exactly like Stripe's (`Stripe-Signature: t=…,v1=HMAC-SHA256(whsec, "t.body")`,
+with real-time timestamps). Resend and Turnstile are mocked in the same server.
+
+    cd worker && npm install
+    npx vitest run            # unit tests + the in-process end-to-end run (test/e2e.test.js)
+    npm run e2e:wrangler      # the same scenario against local `wrangler dev` (workerd, local KV/R2/rate limits)
+    npm run e2e               # both
+
+The scenario (`worker/e2e/scenario.mjs`, 24 steps plus a cron check under wrangler):
+- **Trial and sign-in:** trial via magic link; one trial per email; token refresh.
+- **Gating:** `/topo` allowed on a trial; denied with no token, a forged token, an expired token, or no pass.
+- **Purchase:**
+  - the Worker-created Checkout Session (subscription mode, email prefill, metadata);
+  - `/claim` while the webhook lags (trial-to-paid conversion);
+  - signed `checkout.session.completed` and `invoice.paid` delivered;
+  - replay is idempotent;
+  - bad signature, tampered body, stale timestamp and missing header all get 400.
+- **Billing changes:**
+  - portal;
+  - full refund revokes at once, partial refund doesn't;
+  - dispute revokes and flags;
+  - renewal after a year on the fake clock;
+  - failed renewal changes nothing;
+  - cancel at period end keeps access;
+  - `customer.subscription.deleted` revokes.
+- **Trial reminder:** the 48-hour reminder is not sent early, is sent once, the opt-out link works, and payers never get one.
+- **Lifecycle:** trial expiry, restore on another device, delete my data.
+
+The fake clock is the stand-in for Stripe test clocks. It needs `E2E_TEST_CLOCK=true` and a test key, and it moves the Worker's own clock through `/__e2e/clock`. Those `/__e2e/*` routes answer 404 in any other setup, and `wrangler.toml` never sets them. The mock and the Worker settings for these runs are in `worker/e2e/` (`env.mjs` holds made-up local values, not secrets).
+
+### What the mock proves, and what only real Stripe test mode can prove
+| Proven locally (mock) | Needs real Stripe test mode (`npm run e2e:stripe-test`) |
+|---|---|
+| The Worker's own logic end to end over HTTP: trial, tokens, KV record, gating, every webhook branch, idempotency, signature checking (same algorithm as Stripe), claim fallback, reminder timing, delete. | That Stripe accepts the exact Checkout Session parameters (API version `2025-03-31.basil`), that the hosted Checkout page and the customer portal work, and that `success_url` comes back with the real session id. |
+| The request shapes the Worker sends (form encoding, `Stripe-Version`, test-key-only). | The real event payloads and their order and timing: whether `checkout.session.completed` or `invoice.paid` arrives first, retries, and `parent.subscription_details.metadata` on real invoices. |
+| It runs in the real Workers runtime (workerd via `wrangler dev`), with local KV, R2 and the rate-limit bindings. | Real test-clock renewals (Smart Retries, renewal emails), refunds and disputes created in Stripe, Radar rules, the restricted key's permissions, and production KV consistency (KV is eventually consistent across locations; the local KV isn't). |
+| | Resend delivery (SPF/DKIM) and real Turnstile. These stay mocked even in the real run, so no email is sent. |
+
+### Real test-mode run (Tim, later: one command, not run yet)
+Needs a Stripe account in **test mode**, the Stripe CLI (`brew install stripe/stripe-cli/stripe`,
+then `stripe login`), and the test price from step 3 above.
+
+    # terminal 1: forward test webhooks to the local Worker and copy the whsec_... it prints
+    stripe listen --forward-to http://127.0.0.1:8787/stripe/webhook \
+      --events checkout.session.completed,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted,charge.refunded,charge.dispute.created
+    # terminal 2
+    cd worker
+    STRIPE_SECRET_KEY=sk_test_... STRIPE_WEBHOOK_SECRET=whsec_... STRIPE_PRICE_ID=price_... npm run e2e:stripe-test
+    # add -- --interactive to also pay the real hosted Checkout page with 4242 4242 4242 4242
+
+The runner reads the keys from the environment and never prints them. It refuses `sk_live_` and `rk_live_` keys, and anything that isn't a test key, before it makes any network call. It:
+- checks that the price exists and is a yearly test-mode price;
+- runs the Worker in local `wrangler dev` against the real Stripe test API (Resend and Turnstile stay mocked);
+- starts a trial and creates a real Checkout Session, then checks it through the API;
+- makes a **Stripe test clock** with two customers and subscriptions, which should make `invoice.paid` arrive through `stripe listen`;
+- advances the clock a year to see the renewal extend the pass;
+- refunds one customer (revoked) and cancels the other (`customer.subscription.deleted` → free);
+- checks that a forged webhook gets 400;
+- deletes the test clock at the end (`--keep` keeps it).
+
+Use the full **test** secret key `sk_test_...` for this run. A restricted `rk_test_` key would also need write access to test clocks, customers, payment methods, subscriptions and refunds. The Worker's production restricted key (step 6) doesn't need those.
+
 ## Fees (from memory; confirm on stripe.com/pricing)
 
 2.9% + 30¢ per US card charge plus 0.7% Stripe Billing ≈ **$1.63 net** on $2.00. A dispute costs

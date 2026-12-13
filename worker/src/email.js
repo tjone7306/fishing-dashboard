@@ -1,5 +1,6 @@
 // Email: normalization (one trial per email), disposable-domain block, Resend sending and templates.
 // Resend is called with fetch; the API key comes from env.RESEND_API_KEY (Worker secret).
+import { apiBase } from './guard.js';
 
 const DISPOSABLE = new Set([
   'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'sharklasers.com', '10minutemail.com',
@@ -30,7 +31,7 @@ export function isDisposable(email) {
 
 export async function sendEmail(env, { to, subject, html, text }, fetchImpl = fetch) {
   if (!env.RESEND_API_KEY) throw new Error('RESEND_API_KEY not set');
-  const r = await fetchImpl('https://api.resend.com/emails', {
+  const r = await fetchImpl(apiBase(env, 'RESEND_API_BASE', 'https://api.resend.com') + '/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: env.EMAIL_FROM || 'b4u.fish <pass@b4u.fish>', to: [to], subject, html, text }),

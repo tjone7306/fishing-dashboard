@@ -20,6 +20,7 @@
 import CONFIG from '../../premium.config.json';
 import { randomId, hmacHex, safeEqual } from './crypto.js';
 import { sendPaidEvent } from './analytics.js';
+import { apiBase, e2eEnabled, withE2EClock, E2E_CLOCK_KEY } from './guard.js';
 import { signToken, verifyToken, bearer, MAX_TOKEN_SECONDS } from './token.js';
 import { normalizeEmail, isDisposable, sendEmail, magicLinkEmail, trialReminderEmail } from './email.js';
 import {
@@ -67,7 +68,7 @@ export async function verifyTurnstile(env, token) {
   const form = new FormData();
   form.append('secret', env.TURNSTILE_SECRET_KEY);
   form.append('response', String(token));
-  const r = await fx(env)('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
+  const r = await fx(env)(apiBase(env, 'TURNSTILE_API_BASE', 'https://challenges.cloudflare.com') + '/turnstile/v0/siteverify', { method: 'POST', body: form });
   const j = await r.json().catch(() => ({}));
   return !!j.success;
 }
@@ -181,7 +182,8 @@ async function portal(env, req) {
 
 export async function webhook(env, req) {
   const raw = await req.text(); // raw body: the signature is over the exact bytes
-  const v = await verifyStripeSignature(raw, req.headers.get('Stripe-Signature'), env.STRIPE_WEBHOOK_SECRET, Math.floor(nowMs(env) / 1000));
+  const sigNow = env.__e2eClock ? Date.now() : nowMs(env); // Stripe signs with real time
+  const v = await verifyStripeSignature(raw, req.headers.get('Stripe-Signature'), env.STRIPE_WEBHOOK_SECRET, Math.floor(sigNow / 1000));
   if (!v.ok) return new Response('bad signature', { status: 400 });
   const event = JSON.parse(raw);
   if (await env.ACCOUNTS.get('evt:' + event.id)) return new Response('duplicate', { status: 200 });
@@ -280,12 +282,37 @@ export async function runReminders(env) {
   return { sent, skipped };
 }
 
+/** /__e2e/* (local end-to-end harness only; 404 unless e2eEnabled: E2E_TEST_CLOCK=true + a TEST key). */
+async function e2eRoute(env, req, p) {
+  if (!e2eEnabled(env)) return json(env, req, 404, { error: 'not_found' });
+  if (p === '/__e2e/clock' && req.method === 'POST') {
+    const b = await body(req);
+    const off = Number(b.offset_ms);
+    if (!Number.isFinite(off) || Math.abs(off) > 3 * 365 * 864e5) return json(env, req, 400, { error: 'bad_offset' });
+    await env.ACCOUNTS.put(E2E_CLOCK_KEY, String(Math.round(off)));
+    return json(env, req, 200, { offset_ms: Math.round(off), now: Date.now() + Math.round(off) });
+  }
+  if (p === '/__e2e/clock' && req.method === 'GET') return json(env, req, 200, { now: nowMs(env) });
+  if (p === '/__e2e/reminders' && req.method === 'POST') return json(env, req, 200, await runReminders(env));
+  if (p === '/__e2e/topo-seed' && req.method === 'POST') { // local R2 starts empty under wrangler dev
+    await env.TOPO.put('bartlett/meta.json', JSON.stringify({ lake: 'bartlett', e2e: true }));
+    return json(env, req, 200, { ok: true });
+  }
+  if (p === '/__e2e/account' && req.method === 'POST') { // inspect the KV record by account id
+    const b = await body(req);
+    return json(env, req, 200, { account: await getAccount(env, b.id) });
+  }
+  return json(env, req, 404, { error: 'not_found' });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, req) });
     try {
+      env = await withE2EClock(env);
+      if (p.startsWith('/__e2e/')) return await e2eRoute(env, req, p);
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
         if (p === '/restore') return await authStart(env, req, 'signin');
@@ -308,6 +335,6 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runReminders(env));
+    ctx.waitUntil(withE2EClock(env).then(runReminders));
   },
 };

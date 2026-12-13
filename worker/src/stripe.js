@@ -3,6 +3,7 @@
 // switches keys. The secret key is env.STRIPE_SECRET_KEY (Worker secret), webhook secret
 // env.STRIPE_WEBHOOK_SECRET. No Payment Link is used (correction 2).
 import { hmacHex, safeEqual } from './crypto.js';
+import { apiBase } from './guard.js';
 
 export const SIG_TOLERANCE_SEC = 300;
 
@@ -55,7 +56,7 @@ export async function stripeApi(env, method, path, params, fetchImpl = fetch) {
     method,
     headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded', 'Stripe-Version': env.STRIPE_API_VERSION || '2025-03-31.basil' },
   };
-  let url = 'https://api.stripe.com/v1' + path;
+  let url = apiBase(env, 'STRIPE_API_BASE', 'https://api.stripe.com') + '/v1' + path;
   if (params && method === 'GET') url += '?' + formEncode(params);
   else if (params) init.body = formEncode(params);
   const r = await fetchImpl(url, init);
