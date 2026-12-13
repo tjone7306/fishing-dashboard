@@ -37,6 +37,7 @@ rsync -a \
   --exclude='package-lock.json' \
   --exclude='worker' \
   --exclude='tools' \
+  --exclude='tests' \
   --exclude='ops' \
   --exclude='paid/test' \
   --exclude='paid/topo' \
@@ -48,6 +49,9 @@ rsync -a \
 # Active while the bar is present and before its data-ends; active false once the bar is
 # removed or its end has passed (the next deploy after that, e.g. a daily refresh).
 python3 scripts/sync_copperstate_sale.py --site-dir _site
+
+# Web pass (paid tier, branch web/paid-tier): premium.json is SITE ONLY (the iOS app never reads it).
+python3 scripts/build_premium_json.py --site-dir _site
 
 if command -v sha256sum >/dev/null 2>&1; then
   sha() { sha256sum "$@"; }

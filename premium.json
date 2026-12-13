@@ -1,0 +1,22 @@
+{
+ "currency": "usd",
+ "interval": "year",
+ "paid_features": [
+  "3D lake cross-sections (7 lakes + Jojoba 6 m detail)",
+  "Statewide 8 bite scores",
+  "Best time to fish, hour by hour"
+ ],
+ "portal_login_url": "https://billing.stripe.com/p/login/test_PLACEHOLDER",
+ "price_cents": 200,
+ "price_text": "$2/year",
+ "product_name": "b4u.fish web pass",
+ "promo": {
+  "active": false,
+  "end": "",
+  "text": ""
+ },
+ "schema": 1,
+ "site_only": true,
+ "support_email": "support@b4u.fish",
+ "trial_days": 7
+}
