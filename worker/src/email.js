@@ -56,15 +56,19 @@ function wrap(bodyHtml) {
 }
 
 /** Magic link. The link opens a page with a Confirm button (POST), so email scanners that
- *  pre-open links can't use it up; the nonce is also reusable for its 15 minutes. */
-export function magicLinkEmail({ link, intent }) {
+ *  pre-open links can't use it up; the nonce is also reusable for its 15 minutes.
+ *  signoutLink (optional): "Not you? Sign out other devices" (signed, single use, 24 hours; it also
+ *  opens a page with a Confirm button, see worker/src/devices.js). */
+export function magicLinkEmail({ link, intent, signoutLink }) {
   const what = intent === 'trial' ? 'start your free 7-day b4u.fish trial' : 'sign in to your b4u.fish web pass';
+  const soHtml = signoutLink ? `<p style="font-size:13px">Not you? <a href="${esc(signoutLink)}">Sign out other devices</a> (works once, for 24 hours).</p>` : '';
+  const soText = signoutLink ? `\n\nNot you? Sign out other devices (works once, for 24 hours):\n${signoutLink}` : '';
   return {
     subject: intent === 'trial' ? 'Start your b4u.fish free trial' : 'Your b4u.fish sign-in link',
     html: wrap(`<p>Tap the button to ${what}. The link works for 15 minutes.</p>` +
       `<p><a href="${esc(link)}" style="display:inline-block;background:#0d6efd;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Continue</a></p>` +
-      `<p style="font-size:13px">If you didn't ask for this, ignore this email.</p>`),
-    text: `Open this link to ${what} (works for 15 minutes):\n${link}\n\nIf you didn't ask for this, ignore this email.${TEXT_FOOTER}`,
+      `<p style="font-size:13px">If you didn't ask for this, ignore this email.</p>` + soHtml),
+    text: `Open this link to ${what} (works for 15 minutes):\n${link}\n\nIf you didn't ask for this, ignore this email.${soText}${TEXT_FOOTER}`,
   };
 }
 

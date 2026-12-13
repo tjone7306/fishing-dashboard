@@ -15,7 +15,7 @@ import {
 } from './topo-core.js';
 import { PAID_CONFIG } from './paid-config.js';
 import { twoTouches, classifyTwo, tiltPolar, twoFingerTransform, buttonZoom } from './gestures.js';
-import { getToken, refreshPass, passState, workerUrl } from './pass.js';
+import { getToken, refreshPass, passState, workerUrl, deviceHeaders, noteAuthFailure, signedOutReason, DEVICE_REMOVED_MESSAGE } from './pass.js';
 import { track } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,10 +30,11 @@ function assetUrl(lake, file) {
   return DEMO ? `${PAID_CONFIG.LOCAL_TOPO_BASE}${lake}/${file}` : workerUrl(`/topo/${lake}/${file}`);
 }
 async function getAsset(lake, file) {
-  const headers = {};
+  const headers = DEMO ? {} : deviceHeaders();
   const t = getToken();
   if (!DEMO && t) headers.Authorization = 'Bearer ' + t;
   const r = await fetch(assetUrl(lake, file), { headers, cache: DEMO ? 'default' : 'no-store' });
+  if (r.status === 401 && !DEMO) noteAuthFailure(401, await r.clone().json().catch(() => ({}))); // device_removed -> notice
   if (r.status === 401 || r.status === 402 || r.status === 403) throw Object.assign(new Error('locked'), { locked: true });
   if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`);
   return r;
@@ -410,7 +411,10 @@ function tick() {
 function status(t) { $('status').textContent = t; }
 function showLock() {
   $('lock').hidden = false;
-  status('The 3D view is part of the b4u.fish web pass.');
+  const removed = signedOutReason() === 'device_removed';
+  $('lock-signedout').hidden = !removed;
+  $('lock-signedout-text').textContent = removed ? DEVICE_REMOVED_MESSAGE : '';
+  status(removed ? DEVICE_REMOVED_MESSAGE : 'The 3D view is part of the b4u.fish web pass.');
 }
 let levels = {};
 async function main() {

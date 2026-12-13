@@ -8,6 +8,9 @@
 //   cus:<customer id>      -> account id     (refund / dispute lookups)
 //   evt:<stripe event id>  -> "1"            (webhook idempotency, 30-day TTL)
 //   ml:<nonce>             magic link record (15-minute TTL)
+//   so:<nonce>             -> account id     ("sign out other devices" link, single use, 24-hour TTL)
+// Record field `devices`: [{id, at}] newest first, at most 2 (worker/src/devices.js). Absent on
+// records created before the two-device limit (those are not limited until the next sign-in).
 //   due:<ISO time>:<id>    trial reminder index (sorted by due time)
 //   rl:<bucket>:<key>      rate-limit counters (fallback when no Rate Limiting binding)
 // No IP addresses or fingerprints are stored anywhere.

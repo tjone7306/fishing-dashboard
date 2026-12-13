@@ -23,7 +23,7 @@
 //     in lakes.json and the page's #bs-data, which app build 43 reads, so this is on-screen gating
 //     only (see docs/PAID-TIER.md).
 import { PAID_CONFIG } from './paid-config.js';
-import { getToken, passState } from './pass.js';
+import { getToken, passState, signedOutReason, DEVICE_REMOVED_MESSAGE } from './pass.js';
 import { PREMIUM_PREVIEWS, ctaTarget, placeholderBox } from './placeholders.js';
 
 export { PREMIUM_PREVIEWS, ctaTarget, placeholderBox };
@@ -42,6 +42,9 @@ export function passBar(doc, st) {
   } else if (st.state === 'expired') {
     text = st.kind === 'paid' ? 'Your web pass has ended.' : 'Your web pass trial has ended.';
     links = [['/paid/pass.html', 'Renew or restore']];
+  } else if (st.signedOut === 'device_removed') { // two-device limit (pass.js)
+    text = DEVICE_REMOVED_MESSAGE;
+    links = [['/paid/pass.html', 'Sign in again']];
   } else {
     return null;
   }
@@ -61,6 +64,7 @@ export function passBar(doc, st) {
 
 export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, token = getToken()) {
   const st = passState(token);
+  if (st.state === 'none' && signedOutReason() === 'device_removed') st.signedOut = 'device_removed';
   const entitled = st.state === 'paid' || st.state === 'trial';
   const cta = ctaTarget(nav);
   if (!cfg || !cfg.PAID_UI_ON_FREE_PAGES) return { inert: true, entitled, cta, added: 0 };

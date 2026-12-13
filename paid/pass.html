@@ -26,6 +26,16 @@
   <h1>b4u.fish web pass</h1>
   <div id="msg" role="status" aria-live="polite"></div>
 
+  <div class="card" id="signedout-card" hidden>
+    <p id="signedout-text"></p>
+    <button class="primary" id="signin-again" type="button">Sign in again</button>
+  </div>
+
+  <div class="card" id="signout-card" hidden>
+    <p>Sign out every other device that uses your web pass? If this device isn't signed in to your pass, all devices are signed out and you sign in again by email.</p>
+    <button class="primary" id="signout-confirm" type="button">Sign out other devices</button>
+  </div>
+
   <div class="card" id="status-card" hidden>
     <div id="status-text"></div>
     <p><a href="./3d.html"><button class="primary" type="button">Open 3D cross-sections</button></a>
@@ -50,7 +60,8 @@
       <button class="primary" type="submit" id="send">Email me a link</button>
     </form>
     <p class="muted">No card needed for the trial, and nothing is charged when it ends. One free trial per email.
-      Already have a pass or a trial? Enter the same email to sign in on this device.</p>
+      Already have a pass or a trial? Enter the same email to sign in on this device. A pass works on up to
+      2 devices at a time; signing in on a third signs out the one used longest ago.</p>
   </div>
 
   <div class="card muted" id="terms">

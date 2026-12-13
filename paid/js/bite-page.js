@@ -1,6 +1,6 @@
 // b4u.fish paid tier: bite.html renderer (statewide comparison + hour-by-hour best times).
 import { PAID_CONFIG } from './paid-config.js';
-import { refreshPass } from './pass.js';
+import { refreshPass, DEVICE_REMOVED_MESSAGE } from './pass.js';
 import { placeholderBox, ctaTarget, PREMIUM_PREVIEWS } from './placeholders.js';
 import { accessMode, statewideRows, availableDates, hourBars, lakeDay, dayLabel, TIER_COLORS, sharedBestWindow, sharedBestNote, astroLine } from './bite-model.js';
 
@@ -65,6 +65,14 @@ async function main() {
     const host = $('locked');
     host.hidden = false;
     const cta = ctaTarget(navigator);
+    if (pass.signedOut === 'device_removed') {
+      const p = document.createElement('p');
+      p.className = 'signedout';
+      const b = document.createElement('b'); b.textContent = DEVICE_REMOVED_MESSAGE;
+      const a = document.createElement('a'); a.href = './pass.html'; a.textContent = 'Sign in again';
+      p.append(b, ' ', a);
+      host.appendChild(p);
+    }
     for (const f of PREMIUM_PREVIEWS.filter((p) => p.id !== '3d')) host.appendChild(placeholderBox(document, f, cta));
     return;
   }

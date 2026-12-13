@@ -24,14 +24,17 @@ The web pass is sold in the United States only (see the Terms of Sale).
 
 **What we store:** your email address; when your free trial started and ends; whether you have
 a paid pass and until when; your Stripe customer and subscription ids; whether you turned off
-trial reminders. That's kept by our Cloudflare Worker in Cloudflare KV.
+trial reminders; and random ids for the (at most 2) browsers signed in to your pass, so a pass
+works on two devices at a time. That's kept by our Cloudflare Worker in Cloudflare KV.
 
 **Why:** to send your sign-in link, to give each email one free trial, to know you have paid, to
 send one reminder about 48 hours before your trial ends (you can turn this off with the link in
 any email), and to answer support questions.
 
 **On your device:** a signed pass token in your browser's local storage (not a cookie). It's
-sent with requests for the 3D files so we can check your pass. "Sign out" removes it.
+sent with requests for the 3D files so we can check your pass. "Sign out" removes it. Also a
+random device id (made up by your browser, not derived from your device) so the pass can be limited
+to two devices; it's sent with web pass requests and clearing site data removes it.
 
 **Who handles it for us:**
 - **Stripe** processes payments. We never see or store your card number. Stripe keeps its own

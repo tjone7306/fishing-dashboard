@@ -2,7 +2,8 @@
 //
 // Routes (CORS locked to SITE_ORIGIN, token in "Authorization: Bearer"):
 //   POST /auth/start      {email, turnstile, intent:'trial'|'signin'}  -> emails a magic link (Resend)
-//   POST /auth/confirm    {nonce}                  -> starts the trial (once per email) / signs in; returns token
+//   POST /auth/confirm    {nonce}                  -> starts the trial (once per email) / signs in; returns token;
+//                                                     registers the X-B4U-Device id (two-device limit, devices.js)
 //   POST /restore         {email, turnstile}       -> same as /auth/start with intent 'signin'
 //   POST /pass/refresh    (token)                  -> fresh token from the KV record (alias: /refresh)
 //   POST /checkout        (token)                  -> creates a Stripe Checkout Session, returns {url}
@@ -12,8 +13,12 @@
 //   POST /stripe/webhook  (Stripe-Signature)       -> updates the KV record
 //   GET  /topo/<lake>/<file>, /topo/manifest.json (token) -> R2, only with an active trial/pass
 //   POST /account/delete  (token)                  -> deletes the KV record (privacy: delete my data)
+//   POST /devices/signout {link}                   -> "Not you? Sign out other devices" (signed, single-use,
+//                                                     24 h link from the magic-link email; POST only)
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
 //   scheduled (hourly cron)                        -> trial-ending reminders ~48 h before the end
+// Every token-authenticated route also checks the X-B4U-Device header against the record's device
+// list (newest 2 sign-ins); a removed device gets 401 {error:'device_removed'}.
 // Abuse protection: Cloudflare Turnstile + rate limits keyed on the (HMAC'd) email and the route.
 // No IP hashing and no fingerprinting anywhere (per-IP limits, if wanted, are a Cloudflare dashboard
 // WAF rate-limiting rule, which needs no code and stores nothing here).
@@ -22,6 +27,7 @@ import { randomId, hmacHex, safeEqual } from './crypto.js';
 import { sendPaidEvent } from './analytics.js';
 import { apiBase, e2eEnabled, withE2EClock, E2E_CLOCK_KEY } from './guard.js';
 import { signToken, verifyToken, tokenSecrets, bearer, MAX_TOKEN_SECONDS } from './token.js';
+import { DEVICE_HEADER, deviceIdFrom, registerDevice, deviceAllowed, signoutLink, checkSignoutToken } from './devices.js';
 import { normalizeEmail, isDisposable, sendEmail, magicLinkEmail, trialReminderEmail } from './email.js';
 import {
   accountId, newAccount, getAccount, putAccount, deleteAccount, entitlement, startTrial, dueKey, findBy,
@@ -52,7 +58,7 @@ function cors(env, req) {
   const allowed = (env.ALLOWED_ORIGINS || env.SITE_ORIGIN || CONFIG.site_origin).split(',').map((s) => s.trim());
   const h = {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': `Authorization, Content-Type, ${DEVICE_HEADER}`,
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -104,10 +110,13 @@ async function tokenFor(env, acct) {
   const st = ent.state === 'paid' ? 'paid' : ent.state === 'trial' ? 'trial' : 'free';
   return { token: await signToken(env.HMAC_SECRET, { sub: acct.id, st, exp, iat: Math.floor(now / 1000) }), state: st, until: ent.until };
 }
+/** Token + KV record + device check. Returns {acct} or {res} (a 401 to send back). */
 async function authAccount(env, req) {
   const p = await verifyToken(tokenSecrets(env), bearer(req), Math.floor(nowMs(env) / 1000));
-  if (!p) return null;
-  return getAccount(env, p.sub);
+  const acct = p ? await getAccount(env, p.sub) : null;
+  if (!acct) return { res: json(env, req, 401, { error: 'signin' }) };
+  if (!deviceAllowed(acct, deviceIdFrom(req))) return { res: json(env, req, 401, { error: 'device_removed' }) };
+  return { acct };
 }
 
 // ---------- handlers ----------
@@ -124,7 +133,9 @@ async function authStart(env, req, forcedIntent) {
   await env.ACCOUNTS.put('ml:' + nonce, JSON.stringify({ id, email: String(b.email).trim(), intent, created: nowMs(env) }), { expirationTtl: MAGIC_TTL_SEC });
   const site = env.SITE_ORIGIN || CONFIG.site_origin;
   const link = `${site}/paid/pass.html#confirm=${nonce}`;
-  await sendEmail(env, { to: String(b.email).trim(), ...magicLinkEmail({ link, intent }) }, fx(env));
+  // Sent whether or not the account exists (signing out devices of a missing record is a no-op).
+  const signout = await signoutLink(env, site, id, nowMs(env));
+  await sendEmail(env, { to: String(b.email).trim(), ...magicLinkEmail({ link, intent, signoutLink: signout }) }, fx(env));
   return json(env, req, 200, { ok: true }); // same answer whether or not the account exists
 }
 
@@ -142,20 +153,25 @@ async function authConfirm(env, req) {
     trialStarted = startTrial(acct, now, CONFIG.trial_days);
     if (trialStarted) await env.ACCOUNTS.put(dueKey(acct, CONFIG.trial_reminder_hours_before_end), '1');
   }
+  // Two-device limit: this device goes to the front of the list; a third device bumps the oldest.
+  // No header = a page script from before the limit shipped: the list is left alone (a listed record
+  // will then refuse that header-less client on its next request, and the fresh page signs in again).
+  const dev = deviceIdFrom(req);
+  if (dev) registerDevice(acct, dev, now);
   await putAccount(env, acct, now);
   const t = await tokenFor(env, acct);
   return json(env, req, 200, { ...t, trial_started: trialStarted, had_trial: !!acct.trial_start && !trialStarted });
 }
 
 async function refresh(env, req) {
-  const acct = await authAccount(env, req);
-  if (!acct) return json(env, req, 401, { error: 'signin' });
+  const { acct, res } = await authAccount(env, req);
+  if (res) return res;
   return json(env, req, 200, await tokenFor(env, acct));
 }
 
 async function checkout(env, req) {
-  const acct = await authAccount(env, req);
-  if (!acct) return json(env, req, 401, { error: 'signin' });
+  const { acct, res } = await authAccount(env, req);
+  if (res) return res;
   if (await rateLimited(env, 'checkout', acct.id, 10, 3600)) return json(env, req, 429, { error: 'rate_limited' });
   const ent = entitlement(acct, nowMs(env));
   if (ent.state === 'paid' && acct.subscription_id) return json(env, req, 409, { error: 'already_paid' });
@@ -164,8 +180,8 @@ async function checkout(env, req) {
 }
 
 async function claim(env, req) {
-  const acct = await authAccount(env, req);
-  if (!acct) return json(env, req, 401, { error: 'signin' });
+  const { acct, res } = await authAccount(env, req);
+  if (res) return res;
   const b = await body(req);
   const now = nowMs(env);
   if (entitlement(acct, now).state !== 'paid' && typeof b.session_id === 'string' && /^cs_[A-Za-z0-9_]{8,200}$/.test(b.session_id)) {
@@ -180,8 +196,8 @@ async function claim(env, req) {
 }
 
 async function portal(env, req) {
-  const acct = await authAccount(env, req);
-  if (!acct) return json(env, req, 401, { error: 'signin' });
+  const { acct, res } = await authAccount(env, req);
+  if (res) return res;
   if (!acct.customer_id) return json(env, req, 404, { error: 'no_subscription', login_url: CONFIG.portal_login_url });
   const site = env.SITE_ORIGIN || CONFIG.site_origin;
   const s = await createPortalSession(env, acct.customer_id, `${site}/paid/pass.html`, fx(env));
@@ -224,8 +240,8 @@ export async function webhook(env, req) {
 
 async function topo(env, req, path) {
   if (!TOPO_FILE.test(path)) return json(env, req, 404, { error: 'not_found' });
-  const acct = await authAccount(env, req); // token check + KV re-check (revocations apply at once)
-  if (!acct) return json(env, req, 401, { error: 'signin' });
+  const { acct, res } = await authAccount(env, req); // token + KV re-check (revocations apply at once) + device
+  if (res) return res;
   const ent = entitlement(acct, nowMs(env));
   if (ent.state === 'free') return json(env, req, 402, { error: 'pass_required' });
   const obj = await env.TOPO.get(path.slice('/topo/'.length));
@@ -237,8 +253,8 @@ async function topo(env, req, path) {
 }
 
 async function deleteMe(env, req) {
-  const acct = await authAccount(env, req);
-  if (!acct) return json(env, req, 401, { error: 'signin' });
+  const { acct, res } = await authAccount(env, req);
+  if (res) return res;
   // Stripe keeps its own billing records (legal requirement); an active subscription should be
   // cancelled in the portal first.
   if (acct.subscription_id && entitlement(acct, nowMs(env)).state === 'paid' && !acct.cancel_at_period_end) {
@@ -246,6 +262,36 @@ async function deleteMe(env, req) {
   }
   await deleteAccount(env, acct);
   return json(env, req, 200, { deleted: true });
+}
+
+/**
+ * "Not you? Sign out other devices". The link opens paid/pass.html, which POSTs it here only after a
+ * tap on Confirm. Order: signature + expiry (no KV), rate limit, then the single-use nonce is deleted
+ * BEFORE the device list changes. The confirming browser keeps its slot only if it is on the list AND
+ * presents a valid token for the same account; otherwise every device is signed out (a stranger who
+ * got hold of the link can't keep their own device signed in by pressing the button). Same answer
+ * whether or not the account record exists.
+ */
+async function devicesSignout(env, req) {
+  const b = await body(req);
+  const now = nowMs(env);
+  const v = await checkSignoutToken(tokenSecrets(env), b.link, Math.floor(now / 1000));
+  if (v.error) return json(env, req, v.error === 'link_expired' ? 410 : 400, { error: v.error });
+  if (await rateLimited(env, 'auth', 'signout:' + v.id, 5, 3600)) return json(env, req, 429, { error: 'rate_limited' });
+  const owner = await env.ACCOUNTS.get('so:' + v.nonce);
+  if (owner !== v.id) return json(env, req, 410, { error: 'link_used' });
+  await env.ACCOUNTS.delete('so:' + v.nonce); // consume first: a retry can't act twice
+  const acct = await getAccount(env, v.id);
+  let kept = false;
+  if (acct) {
+    const dev = deviceIdFrom(req);
+    const p = await verifyToken(tokenSecrets(env), bearer(req), Math.floor(now / 1000));
+    const listed = Array.isArray(acct.devices) && acct.devices.find((d) => d && d.id === dev);
+    kept = !!(dev && listed && p && p.sub === acct.id);
+    acct.devices = kept ? [listed] : [];
+    await putAccount(env, acct, now);
+  }
+  return json(env, req, 200, { ok: true, kept_this_device: kept });
 }
 
 export async function unsubscribeSig(env, id, secret = env.HMAC_SECRET) { return (await hmacHex(secret, 'unsub:' + id)).slice(0, 32); }
@@ -342,6 +388,7 @@ export default {
         if (p === '/portal') return await portal(env, req);
         if (p === '/stripe/webhook') return await webhook(env, req);
         if (p === '/account/delete') return await deleteMe(env, req);
+        if (p === '/devices/signout') return await devicesSignout(env, req);
       }
       if (req.method === 'GET') {
         if (p.startsWith('/topo/')) return await topo(env, req, p);

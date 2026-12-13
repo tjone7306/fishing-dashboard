@@ -1,7 +1,12 @@
 // paid/pass.html: start trial, sign in (magic link), confirm, buy (Worker-created Checkout Session),
-// claim after Stripe, manage/cancel (Stripe customer portal), sign out, delete my data.
+// claim after Stripe, manage/cancel (Stripe customer portal), sign out, delete my data,
+// two-device limit notice ("signed out because your pass was used on another device") and the
+// "Not you? Sign out other devices" confirm page (#signout=<link> from the magic-link email).
 import { PAID_CONFIG } from './paid-config.js';
-import { getToken, setToken, passState, authedFetch, refreshPass, workerUrl } from './pass.js';
+import {
+  getToken, setToken, passState, authedFetch, workerFetch, refreshPass, readPayload,
+  noteAuthFailure, signedOutReason, clearSignedOut, DEVICE_REMOVED_MESSAGE,
+} from './pass.js';
 import { track } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,16 +16,30 @@ let turnstileToken = '';
 
 async function post(path, body, auth = false) {
   const opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
-  const r = auth ? await authedFetch(path, opts) : await fetch(workerUrl(path), opts);
+  const r = auth ? await authedFetch(path, opts) : await workerFetch(path, opts);
   const j = await r.json().catch(() => ({}));
+  if (auth && r.status === 401 && noteAuthFailure(401, j) === 'device_removed') render();
   return { ok: r.ok, status: r.status, j };
 }
 
-function render() {
+/** "Sign in again" after a device_removed sign-out: clear the local token, show the sign-in form. */
+export function signInAgain() {
+  setToken(null);
+  clearSignedOut();
+  render();
+  msg('');
+  const e = $('email');
+  if (e) e.focus();
+}
+
+export function render() {
   const st = passState(getToken());
   const signedIn = st.state === 'trial' || st.state === 'paid' || st.state === 'expired';
+  const removed = !signedIn && signedOutReason() === 'device_removed';
+  $('signedout-card').hidden = !removed;
+  $('signedout-text').textContent = removed ? DEVICE_REMOVED_MESSAGE : '';
   $('status-card').hidden = !signedIn;
-  $('signin-card').hidden = st.state === 'trial' || st.state === 'paid';
+  $('signin-card').hidden = removed || st.state === 'trial' || st.state === 'paid';
   $('b4u-account-tools').hidden = !signedIn;
   $('buy').hidden = st.state === 'paid';
   $('manage').hidden = st.state !== 'paid';
@@ -51,6 +70,27 @@ async function confirm(nonce) {
   setToken(r.j.token);
   track('trial_verified', { trial_started: !!r.j.trial_started });
   msg(r.j.trial_started ? 'Your 7-day free trial has started.' : r.j.had_trial && r.j.state === 'free' ? 'This email has already had its free trial.' : 'Signed in.');
+  render();
+}
+
+const SIGNOUT_ERRORS = {
+  link_used: 'This sign-out link was already used. Each link works once.',
+  link_expired: 'This sign-out link has expired (links work for 24 hours). Request a new sign-in email to get a new one.',
+  bad_link: 'This sign-out link is not valid. Use the link from your most recent b4u.fish email.',
+  rate_limited: 'Too many tries; wait a few minutes.',
+};
+/** "Not you? Sign out other devices": runs only after a tap on Confirm (scanner-safe). */
+export async function signoutOthers(link) {
+  const r = await post('/devices/signout', { link }, true);
+  history.replaceState(null, '', location.pathname);
+  $('signout-card').hidden = true;
+  if (!r.ok) return msg(SIGNOUT_ERRORS[r.j.error] || 'Could not sign out other devices; try again.');
+  if (r.j.kept_this_device) msg('Done: your other devices were signed out. This device stays signed in.');
+  else {
+    const p = readPayload(getToken() || '');
+    if (p && p.sub === String(link).split('.')[0]) setToken(null); // this browser was signed out too
+    msg('Done: every device was signed out. Sign in again with your email on the devices you use.');
+  }
   render();
 }
 
@@ -107,12 +147,18 @@ async function main() {
   $('manage').addEventListener('click', manage);
   $('signout').addEventListener('click', () => { setToken(null); render(); });
   $('delete').addEventListener('click', del);
+  $('signin-again').addEventListener('click', signInAgain);
   const hash = new URLSearchParams(location.hash.slice(1));
   const q = new URLSearchParams(location.search);
   if (hash.get('confirm')) {
     // Scanner-safe: only a human tap POSTs the nonce.
     $('confirm-card').hidden = false;
     $('confirm').addEventListener('click', () => confirm(hash.get('confirm')), { once: true });
+  }
+  if (hash.get('signout')) {
+    // Same scanner-safe pattern: opening the link does nothing until Confirm is tapped (POST).
+    $('signout-card').hidden = false;
+    $('signout-confirm').addEventListener('click', () => signoutOthers(hash.get('signout')), { once: true });
   }
   if (DEMO) msg('Demo mode: the Worker is not deployed yet.');
   else if (q.get('claim')) await claim(q.get('claim'));
@@ -122,4 +168,4 @@ async function main() {
   if (location.hash === '#buy' && passState(getToken()).state !== 'paid') track('paywall_view', { from: 'email' });
   loadTurnstile();
 }
-main();
+export const ready = globalThis.__B4U_PASS_PAGE_NO_AUTORUN ? Promise.resolve() : main();

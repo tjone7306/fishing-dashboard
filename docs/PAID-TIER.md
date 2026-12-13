@@ -29,6 +29,22 @@ Bite scores, flows, wind, ramps and clarity are public in `lakes.json` (app buil
 and in `index.html` `#bs-data`. Hiding them on screen is honor-system only. Only the 3D files
 (private R2 behind the Worker) are truly gated.
 
+## Two-device limit (soft)
+A pass (or trial) works on up to 2 browsers at a time. Code: `worker/src/devices.js`, `paid/js/pass.js`.
+- Each browser makes a random id (`b4u_device_v1` in localStorage; random only, no fingerprinting) and
+  sends it as `X-B4U-Device` on every Worker request (CORS allows the header).
+- `/auth/confirm` puts the id at the front of the record's `devices` list (newest 2 sign-ins). The same
+  device signing in again only moves to the front; a third device bumps the oldest.
+- Refresh, checkout, claim, portal, delete and `/topo/*` refuse an unlisted id (or no header, once the
+  record has a list) with 401 `{error:'device_removed'}`. The pages then say "You were signed out
+  because your pass was used on another device" with "Sign in again".
+- Records from before the limit (no `devices` field) are not limited until their next sign-in.
+- Trial / paid status belongs to the email's account, so a new device gets the same status.
+- Every magic-link email has "Not you? Sign out other devices": a signed (HMAC), single-use (KV
+  `so:<nonce>`, deleted on use), 24-hour link to `paid/pass.html#signout=...`. Opening it only shows a
+  Confirm button; the POST `/devices/signout` keeps the confirming browser only if it is listed AND has
+  a valid token for that account, otherwise it signs out every device. Rate limited like `/auth/start`.
+
 ## Build pipeline (branch only)
 `scripts/build_site.sh` now also writes `_site/premium.json` and excludes `worker/`, `tools/`,
 `ops/`, `tests/`, `paid/test/`, `paid/topo/` (served from R2 in production), `node_modules`,
