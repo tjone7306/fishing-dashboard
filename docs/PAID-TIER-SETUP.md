@@ -36,3 +36,10 @@ Nothing here has been done; no accounts exist. Order matters.
 8. **Go live**: merge via a reviewed PR (check the Netlify app isn't still linked, or a deploy
    preview may build). The `gate.js` hook is already in index.html on the branch and stays inert
    until `PAID_UI_ON_FREE_PAGES` is set to `true` in `paid/js/paid-config.js`.
+
+## Production accounts (decided Dec 13 2026)
+
+- **Cloudflare:** production uses the Gmail account **Tjones7306@gmail.com's Account**, id `238a18590070767cee7671635f98a9e3` (the one wrangler is logged into), not the Yahoo-verified account. The Worker, KV, R2 and the Turnstile widget "b4u.fish paid site" (b4u.fish, www.b4u.fish; site key in `paid/js/paid-config.js`) all live there.
+- **Stripe:** the **Limit Lock live account** (`acct_1TQuWUKMvGuQXOHE`), live price `price_1UmITrKMvGuQXOHEvEo8HHJn` ($1.99/year). The customer portal login page is enabled; its URL is `portal_login_url` in `premium.config.json`.
+- Secrets (live Stripe restricted key, Turnstile secret, Resend key) are never committed; they go in with `wrangler secret put`.
+
