@@ -1,19 +1,8 @@
 {
-  "generated": "2026-12-12T22:54:50-07:00",
-  "today": "2026-12-12",
+  "generated": "2026-12-13T00:56:25-07:00",
+  "today": "2026-12-13",
   "schema_version": 1,
   "events": [
-    {
-      "lake": "roosevelt",
-      "date_start": "2026-12-12",
-      "date_end": "2026-12-12",
-      "name": "Weekend Warrior Bass Series Arizona Region — Roosevelt",
-      "series": "Weekend Warrior Bass Series",
-      "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)",
-      "launch_ramp": "Cholla Ramp, Windy Hill",
-      "source_url": "https://www.westernbass.com/forum/2027-tournament-schedule-swct-starts-end-2026-t156116.html",
-      "source_url_internal": null
-    },
     {
       "lake": "bartlett",
       "date_start": "2026-12-16",
