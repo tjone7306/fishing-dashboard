@@ -4,6 +4,7 @@
 // env.STRIPE_WEBHOOK_SECRET. No Payment Link is used (correction 2).
 import { hmacHex, safeEqual } from './crypto.js';
 import { apiBase } from './guard.js';
+import { SELLER_NAME } from './email.js';
 
 export const SIG_TOLERANCE_SEC = 300;
 
@@ -50,11 +51,11 @@ export function formEncode(obj, prefix = '', out = []) {
   return out.join('&');
 }
 
-export async function stripeApi(env, method, path, params, fetchImpl = fetch) {
+export async function stripeApi(env, method, path, params, fetchImpl = fetch, apiVersion) {
   if (!env.STRIPE_SECRET_KEY) throw new Error('STRIPE_SECRET_KEY not set');
   const init = {
     method,
-    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded', 'Stripe-Version': env.STRIPE_API_VERSION || '2025-03-31.basil' },
+    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded', 'Stripe-Version': apiVersion || env.STRIPE_API_VERSION || '2025-03-31.basil' },
   };
   let url = apiBase(env, 'STRIPE_API_BASE', 'https://api.stripe.com') + '/v1' + path;
   if (params && method === 'GET') url += '?' + formEncode(params);
@@ -65,6 +66,26 @@ export async function stripeApi(env, method, path, params, fetchImpl = fetch) {
   return j;
 }
 
+// Seller name on Checkout. The Stripe account's public business name belongs to another business
+// (shared account), so every session overrides it per session; nothing is changed at account level.
+// branding_settings needs API version 2025-09-30.clover or later, so ONLY the session-create call
+// sends this version (every other call keeps env.STRIPE_API_VERSION). 2025-09-30.clover also makes
+// `flexible` the default billing mode for new subscriptions, so classic is pinned explicitly below
+// to keep subscriptions/invoices exactly as they were under basil.
+export const CHECKOUT_API_VERSION = '2025-09-30.clover';
+export const CHECKOUT_DISPLAY_NAME = SELLER_NAME; // 'Before You Fish', same as paid/terms.html
+export const CHECKOUT_ICON_PATH = '/icon-b4u-512.png'; // public 512x512 PNG on the site
+// Checkout's default subscription "payment method reuse agreement" names the ACCOUNT business name
+// (branding display_name only changes the header). We hide it and show equivalent text naming the
+// seller. Stripe: when customizing this you own its compliance (card network rules); the
+// payment-method-specific text Stripe adds is unchanged. Set false to fall back to Stripe's text.
+export const CHECKOUT_CUSTOM_REUSE_AGREEMENT = true;
+export function reuseAgreementText(site) {
+  return `By subscribing, you authorize ${CHECKOUT_DISPLAY_NAME} (b4u.fish) to charge your payment method for this payment ` +
+    `and for each yearly renewal, according to the [web pass terms](${site}/paid/terms.html), until you cancel. ` +
+    'You can cancel any time from "Manage or cancel" on the pass page.';
+}
+
 /** Params for the Worker-created Checkout Session (subscription mode, no Stripe trial). */
 export function checkoutParams(acct, cfg, env) {
   const site = env.SITE_ORIGIN || cfg.site_origin;
@@ -73,11 +94,16 @@ export function checkoutParams(acct, cfg, env) {
     line_items: [{ price: env.STRIPE_PRICE_ID || cfg.stripe_price_id, quantity: 1 }],
     client_reference_id: acct.id,
     metadata: { account_id: acct.id },
-    subscription_data: { metadata: { account_id: acct.id } },
+    subscription_data: { metadata: { account_id: acct.id }, billing_mode: { type: 'classic' } },
     success_url: `${site}/paid/pass.html?claim={CHECKOUT_SESSION_ID}`,
     cancel_url: `${site}/paid/pass.html?checkout=cancelled`,
     billing_address_collection: 'auto',
+    branding_settings: { display_name: CHECKOUT_DISPLAY_NAME, icon: { type: 'url', url: site + CHECKOUT_ICON_PATH } },
   };
+  if (CHECKOUT_CUSTOM_REUSE_AGREEMENT) {
+    p.consent_collection = { payment_method_reuse_agreement: { position: 'hidden' } };
+    p.custom_text = { after_submit: { message: reuseAgreementText(site) } };
+  }
   if (acct.customer_id) p.customer = acct.customer_id; // reuse, don't create a second Customer
   else p.customer_email = acct.email; // prefilled and locked on the Checkout page
   if (cfg.promo && cfg.promo.active && cfg.promo.code) p.discounts = [{ promotion_code: cfg.promo.code }];
@@ -85,7 +111,8 @@ export function checkoutParams(acct, cfg, env) {
   return p;
 }
 
-export const createCheckoutSession = (env, acct, cfg, f) => stripeApi(env, 'POST', '/checkout/sessions', checkoutParams(acct, cfg, env), f);
+export const createCheckoutSession = (env, acct, cfg, f) =>
+  stripeApi(env, 'POST', '/checkout/sessions', checkoutParams(acct, cfg, env), f, env.STRIPE_CHECKOUT_API_VERSION || CHECKOUT_API_VERSION);
 export const getCheckoutSession = (env, id, f) => stripeApi(env, 'GET', `/checkout/sessions/${encodeURIComponent(id)}`, { 'expand[]': 'subscription' }, f);
 export const createPortalSession = (env, customer, returnUrl, f) => stripeApi(env, 'POST', '/billing_portal/sessions', { customer, return_url: returnUrl }, f);
 

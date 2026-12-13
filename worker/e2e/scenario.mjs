@@ -135,6 +135,9 @@ export async function runScenario({ worker, mock, hmacSecret, priceId = 'price_t
     eq(c.form.subscription_data.metadata.account_id, idA, 'subscription metadata'); eq(c.form.client_reference_id, idA, 'client_reference_id');
     expect(c.form.success_url.includes('{CHECKOUT_SESSION_ID}'), 'success_url template');
     expect(c.stripe_version, 'Stripe-Version header'); eq(c.key_prefix.slice(0, 8), 'sk_test_', 'test key only');
+    eq(c.stripe_version, '2025-09-30.clover', 'checkout create uses the branding-capable API version');
+    eq(c.form.branding_settings.display_name, 'Before You Fish', 'seller display name on Checkout');
+    eq(c.form.subscription_data.billing_mode.type, 'classic', 'classic billing mode pinned');
   });
 
   await step('pay while the webhook lags: /claim asks Stripe and converts trial -> paid', async () => {
