@@ -13,9 +13,10 @@ launches (web and app together, see the release gate in `docs/chat-api.md`). Not
 - **Automatic safety checks:** messages may be checked by OpenAI's moderation service before they are
   delivered. Only the message text is sent, never your name, email or handle. OpenAI says it does not use API data
   to train its models (confirm against OpenAI's current terms before publishing).
-- **Where it is stored:** Cloudflare (Workers, Durable Objects, D1) in the United States.
-- **How long:** messages stay until you or the other member delete your account. Reports are kept for 90
-  days.
+- **Where it is stored:** on Cloudflare (Workers, Durable Objects, D1). Confirm the D1 location hint chosen
+  at creation before naming a country.
+- **How long:** the messages you send stay until you delete your account (the other member's messages stay
+  until they delete theirs). Reports are kept for 90 days.
 - **Deleting:** deleting your account (on the web pass page, or in the app) removes your handle and settings
   and blanks every message you sent; the other member sees "Former member".
 
