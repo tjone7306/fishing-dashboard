@@ -76,7 +76,8 @@ client can walk a member through the age question and the handle before anything
 A handle is the member's screen name plus a 4-digit discriminator: `Tim#4821`. Shown identically on web
 and iOS. Unique, case-insensitive on the name part (`tim#4821` finds `Tim#4821`). The screen name rules
 are the existing ones (`worker/src/profile.js`: 2-24 characters, no links/emails/phone numbers, family
-friendly, reserved words refused). `#` is not allowed in screen names, so the split is unambiguous.
+friendly, reserved words refused). Any `#` in a screen name is dropped from the handle's name part, so the
+split at the last `#` is unambiguous.
 
 - `POST /chat/handle` (no body) claims a handle for the current screen name, or refreshes it after the
   screen name changed. The discriminator is kept when the new name + old number is free, otherwise a new
@@ -142,7 +143,7 @@ Only `GET` and `POST` are used (the existing CORS policy).
 
 | Method + path | Body / query | Answer |
 |---|---|---|
-| `GET /chat/me` | | `{"handle":…\|null,"screen_name":…\|null,"settings":{"who_can_message":"anyone","age_confirmed":true},"can_chat":true,"blocked_reason":null,"unread":3,"limits":{"max_length":1000}}` (`blocked_reason` is the error code from 2.1 when `can_chat` is false) |
+| `GET /chat/me` | | `{"handle":…\|null,"screen_name":…\|null,"settings":{"who_can_message":"anyone","age_confirmed":true},"can_chat":true,"blocked_reason":null,"unread":3,"paused":false,"limits":{"max_length":1000}}` (`blocked_reason` is the error code from 2.1 when `can_chat` is false) |
 | `POST /chat/settings` | `{"who_can_message"?: "anyone"\|"replied"\|"nobody", "age_confirmed"?: true}` | `{"settings":{…}}`. `age_confirmed` can only be set to `true` (to withdraw, delete the account). |
 | `POST /chat/handle` | | see 3 |
 | `GET /chat/handles/lookup` | `?handle=` | see 3 |
@@ -176,7 +177,8 @@ anything else is `404 {"error":"not_found"}` (no difference between "doesn't exi
    - `{"type":"message","message":Message}`: a new message (`mine` is set per socket), including your
      own messages sent from another device or over HTTP.
    - `{"type":"ack","client_id":"…","message":Message}`: your `send` was stored (`state` may be `held`).
-   - `{"type":"error","client_id":"…"?,"error":"rate_limited","retry_after":30}`: same codes as HTTP.
+   - `{"type":"error","client_id":"…"?,"error":"rate_limited","status":429,"retry_after":30,"message"?:"…"}`: same codes
+     and statuses as HTTP.
    - `{"type":"read","up_to":1042}`: the other person read up to that id.
    - `{"type":"thread","thread":Thread}`: block / ban / settings changed `can_send`.
    - `{"type":"pong"}`.
@@ -268,7 +270,17 @@ for the later marketplace, read marks per side), `chat_messages`, `chat_blocks`,
 The Durable Object stores nothing itself: it holds sockets (hibernation) and fans messages out; D1 is the
 single source of truth, so any Worker instance can serve history.
 
-## 12. Versioning
+## 12. Testing
+
+- `cd worker && npx vitest run test/chat.test.js`: every route, gate, limit, block/report/ban, moderation (faked
+  OpenAI), and the real `ChatThread` class with fake sockets. D1 runs on Node's built-in SQLite with the real
+  migration (`test/chat-fakes.js`).
+- `cd worker && npm run e2e:chat`: local `wrangler dev` with the real Durable Object (WebSocket hibernation)
+  and a real local D1 in a temp folder. Nothing remote.
+- `node --test paid/test/chat.test.mjs`: the web client (logic + UI in jsdom).
+- The iOS client should run its own contract tests against the JSON shapes above.
+
+## 13. Versioning
 
 Additive changes (new fields, new frame types) don't bump the version: clients ignore unknown fields
 and frame types. A breaking change would move to `/chat/v2/*`.
