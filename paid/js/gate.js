@@ -22,8 +22,8 @@
 //     masked email, from the cached profile in pass.js; never for a signed-out or bumped device).
 //     The page has no top bar, so the name lives in the bar that already carries the pass state.
 //  3c. Friendly line (friendly.js): a signed-in person WITH a screen name and "Friendly messages" on
-//     gets one short line under the bite headline at the top of the page on good, great, rough or
-//     windy days (nothing on average days, nothing for anyone else). It is one added <p>; the dial,
+//     gets one short named line under the bite headline at the top of the page on every kind of day
+//     (peak, good, fair, tough, skip, cold, windy; nothing for anyone else). It is one added <p>; the dial,
 //     the headline and every free feature stay as they are.
 //  4. Only when PAYWALL_HIDES_FREE_FEATURES is also true (Tim decides later) does it replace today's
 //     free sections with placeholder boxes for non-pass users. Honest note: those values are public

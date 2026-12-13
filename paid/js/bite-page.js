@@ -31,9 +31,9 @@ function renderHours() {
   const lake = DOC.lakes.find((l) => l.key === LAKE);
   $('lakename').textContent = lake ? lake.name : '';
   $('astro').textContent = day ? astroLine(day.astro) : '';
-  // Friendly line (friendly.js): today only (the lines say "today"), signed in with a screen name,
-  // "Friendly messages" on. One line per lake per day; nothing on an average day.
-  renderFriendly($('friendly'), day && DATE === DOC.today ? friendlyFor(getProfile(), day, DATE, LAKE) : null);
+  // Friendly line (friendly.js): signed in with a screen name and "Friendly messages" on. A named line
+  // on every kind of day and for whichever date is shown (no line says "today"); one per lake per day.
+  renderFriendly($('friendly'), day ? friendlyFor(getProfile(), day, DATE, LAKE) : null);
   if (!day) {
     const row = statewideRows(DOC, DATE).find((r) => r.key === LAKE);
     $('hours').innerHTML = `<p class="muted">${esc(row ? row.unavailable : 'Score unavailable: no forecast for this lake and day')}</p>`;

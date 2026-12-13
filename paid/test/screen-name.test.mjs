@@ -100,22 +100,30 @@ test('refreshPass stores the profile from the Worker; offline keeps the cached n
 });
 
 // ---------- friendly.js ----------
-test('kind of day: peak great, good good, fair nothing, tough / skip rough, wind wins', () => {
-  const day = (tier, wind, hours) => ({ tier, score: 50, inputs: { wind_mph: wind }, hours: hours || [] });
-  assert.equal(F.classifyDay(day('peak', 4)), 'great');
-  assert.equal(F.classifyDay(day('good', 4)), 'good');
-  assert.equal(F.classifyDay(day('fair', 4)), null);
-  assert.equal(F.classifyDay(day('tough', 4)), 'rough');
-  assert.equal(F.classifyDay(day('skip', 4)), 'rough');
+test('kind of day: every tier has a kind; windy beats cold beats the tier', () => {
+  const day = (tier, wind, high = 70, hours) => ({ tier, score: 50, inputs: { wind_mph: wind, high_f: high }, hours: hours || [] });
+  for (const tier of ['peak', 'good', 'fair', 'tough', 'skip']) assert.equal(F.classifyDay(day(tier, 4)), tier);
+  // wind: day average 15+ or any hour 20+
   assert.equal(F.classifyDay(day('fair', 15)), 'windy');
   assert.equal(F.classifyDay(day('peak', 18)), 'windy');
-  assert.equal(F.classifyDay(day('fair', 14)), null);
-  assert.equal(F.classifyDay(day('fair', 8, [{ h: 14, wind_mph: 21 }])), 'windy', 'one gusty hour');
-  assert.equal(F.classifyDay(day('fair', 8, [{ h: 14, wind_mph: 19 }])), null);
-  assert.equal(F.classifyDay({ tier: 'tough', wind_mph: 16 }), 'windy', 'home page #bs-data shape');
-  assert.equal(F.classifyDay({ tier: 'good', wind_mph: 5 }), 'good');
-  // no tier: the score with refresh.py's cut-offs
-  assert.deepEqual([90, 85, 84, 70, 69, 55, 54, 10].map((score) => F.classifyDay({ score })), ['great', 'great', 'good', 'good', null, null, 'rough', 'rough']);
+  assert.equal(F.classifyDay(day('fair', 14)), 'fair');
+  assert.equal(F.classifyDay(day('fair', 8, 70, [{ h: 14, wind_mph: 21 }])), 'windy', 'one gusty hour');
+  assert.equal(F.classifyDay(day('fair', 8, 70, [{ h: 14, wind_mph: 19 }])), 'fair');
+  // cold: forecast high at or below 55 F (refresh.py's own "cold" cut-off)
+  assert.equal(F.COLD_HIGH_F, 55);
+  assert.equal(F.classifyDay(day('peak', 4, 55)), 'cold');
+  assert.equal(F.classifyDay(day('skip', 4, 39)), 'cold');
+  assert.equal(F.classifyDay(day('peak', 4, 56)), 'peak');
+  assert.equal(F.classifyDay(day('good', 16, 40)), 'windy', 'cold and windy: wind wins');
+  // home page #bs-data shape: {tier, wind_mph, high_f}
+  assert.equal(F.classifyDay({ tier: 'tough', wind_mph: 16, high_f: 70 }), 'windy');
+  assert.equal(F.classifyDay({ tier: 'good', wind_mph: 5, high_f: 50 }), 'cold');
+  assert.equal(F.classifyDay({ tier: 'good', wind_mph: 5, high_f: 63 }), 'good');
+  assert.equal(F.classifyDay({ tier: 'good', wind_mph: 5 }), 'good', 'no temperature: the tier');
+  // no tier: the score with refresh.py's cut-offs (85 / 70 / 55 / 35)
+  assert.deepEqual([90, 85, 84, 70, 69, 55, 54, 35, 34, 10].map((score) => F.classifyDay({ score })),
+    ['peak', 'peak', 'good', 'good', 'fair', 'fair', 'tough', 'tough', 'skip', 'skip']);
+  assert.equal(F.classifyDay({ tier: 'nonsense', score: 72 }), 'good');
   assert.equal(F.classifyDay(null), null);
   assert.equal(F.classifyDay({}), null);
 });
@@ -134,11 +142,13 @@ test('one line per lake per day: stable within a day, rotates across days and la
   assert.equal(F.pickLine('average', '2026-12-13', 'pleasant'), null);
 });
 
-test('the lines: name used once, gender-neutral, clean, short; the samples asked for are there', () => {
-  assert.ok(F.LINES.great.includes('{name}, conditions are looking great today.'));
-  assert.ok(F.LINES.windy.includes('Breezy one today, {name}. The coves might be your friend.'));
+test('the lines: every kind, name used once, gender-neutral, clean, short, no "today"; Tim\'s samples are there', () => {
+  assert.deepEqual(Object.keys(F.LINES).sort(), ['cold', 'fair', 'good', 'peak', 'skip', 'tough', 'windy']);
+  assert.ok(F.LINES.cold.includes('Hey {name}, it’s going to be cold out there.'));
+  assert.ok(F.LINES.tough.includes('{name}, bite’s gonna be tough, but that decision’s yours.'));
   for (const [kind, list] of Object.entries(F.LINES)) {
     assert.ok(list.length >= 4, kind);
+    for (const l of list) assert.doesNotMatch(l, /\b(today|tonight|tomorrow)\b/i, 'works for any date shown: ' + l);
     assert.equal(new Set(list).size, list.length, 'no duplicates');
     for (const l of list) {
       assert.equal(l.split('{name}').length, 2, l);
@@ -152,29 +162,40 @@ test('the lines: name used once, gender-neutral, clean, short; the samples asked
 });
 
 test('friendlyFor: only signed in WITH a screen name and the switch on', () => {
-  const great = { tier: 'peak', inputs: { wind_mph: 3 } };
+  const great = { tier: 'peak', inputs: { wind_mph: 3, high_f: 70 } };
   const f = F.friendlyFor(P.getProfile(new Mem({ [TOKEN]: live(), [PROFILE]: cached() })), great, '2026-12-13', 'pleasant');
-  assert.equal(f.kind, 'great'); assert.equal(f.name, NAME);
+  assert.equal(f.kind, 'peak'); assert.equal(f.name, NAME);
+  // every kind of day returns a line with the name in it
+  const sp = { display_name: NAME, screen_name: NAME, friendly: true };
+  for (const [d, kind] of [[{ tier: 'peak' }, 'peak'], [{ tier: 'good' }, 'good'], [{ tier: 'fair' }, 'fair'], [{ tier: 'tough' }, 'tough'], [{ tier: 'skip' }, 'skip'],
+    [{ tier: 'peak', high_f: 48 }, 'cold'], [{ tier: 'fair', wind_mph: 20 }, 'windy'], [{ tier: 'skip', high_f: 40, wind_mph: 22 }, 'windy']]) {
+    const x = F.friendlyFor(sp, d, '2026-12-13', 'pleasant');
+    assert.equal(x.kind, kind);
+    assert.ok(x.template.replace('{name}', x.name).includes(NAME), kind);
+  }
   assert.equal(F.friendlyFor(null, great, '2026-12-13', 'pleasant'), null, 'signed out');
   assert.equal(F.friendlyFor({ display_name: 'Tim Jones', screen_name: null, friendly: true }, great, '2026-12-13', 'pleasant'), null, 'Checkout name is not used');
   assert.equal(F.friendlyFor({ display_name: MASKED, screen_name: null, friendly: true }, great, '2026-12-13', 'pleasant'), null, 'masked email is not used');
   assert.equal(F.friendlyFor({ display_name: NAME, screen_name: NAME, friendly: false }, great, '2026-12-13', 'pleasant'), null, 'switch off');
-  assert.equal(F.friendlyFor({ display_name: NAME, screen_name: NAME, friendly: true }, { tier: 'fair' }, '2026-12-13', 'pleasant'), null, 'average day');
+  assert.equal(F.friendlyFor({ display_name: NAME, screen_name: NAME, friendly: false }, { tier: 'fair', high_f: 40 }, '2026-12-13', 'pleasant'), null, 'switch off, cold day');
+  assert.equal(F.friendlyFor(sp, {}, '2026-12-13', 'pleasant'), null, 'no data at all: nothing to say');
 });
 
 // ---------- bite.html + bite-page.js (jsdom) ----------
 const TODAY = '2026-12-13', TOMORROW = '2026-12-14';
-const D = (date, tier, score, wind, hours = []) => ({ date, score, tier, verdict: tier, reason: 'r', astro: null, best_window: null, inputs: { wind_mph: wind }, hours, best_hours: [] });
+const D = (date, tier, score, wind, hours = [], high = 68) => ({ date, score, tier, verdict: tier, reason: 'r', astro: null, best_window: null, inputs: { wind_mph: wind, high_f: high }, hours, best_hours: [] });
 const BITE = {
   today: TODAY, generated_at: '2026-12-13T12:00:00-07:00', ranking_today: [{ key: 'great' }],
   lakes: [
-    { key: 'great', name: 'Great Lake', days: [D(TODAY, 'peak', 90, 4), D(TOMORROW, 'peak', 91, 4)] },
+    { key: 'great', name: 'Great Lake', days: [D(TODAY, 'peak', 90, 4), D(TOMORROW, 'tough', 41, 4)] },
     { key: 'good', name: 'Good Lake', days: [D(TODAY, 'good', 75, 5)] },
     { key: 'average', name: 'Average Lake', days: [D(TODAY, 'fair', 60, 6)] },
     { key: 'rough', name: 'Rough Lake', days: [D(TODAY, 'tough', 40, 3)] },
     { key: 'skip', name: 'Skip Lake', days: [D(TODAY, 'skip', 20, 2)] },
+    { key: 'cold', name: 'Cold Lake', days: [D(TODAY, 'peak', 88, 3, [], 45)] },
     { key: 'windy', name: 'Windy Lake', days: [D(TODAY, 'good', 72, 18)] },
     { key: 'gusty', name: 'Gusty Lake', days: [D(TODAY, 'fair', 58, 8, [{ h: 14, index: 30, wind_mph: 22 }])] },
+    { key: 'coldwind', name: 'Cold Windy Lake', days: [D(TODAY, 'skip', 20, 19, [], 40)] },
   ],
 };
 let n = 0;
@@ -198,30 +219,32 @@ async function bitePage({ storage = {}, refresh }) {
 }
 const expected = (kind, lake, name = NAME, date = TODAY) => F.pickLine(kind, date, lake).replace('{name}', name);
 
-test('bite card: a line for great, good, rough and windy days; nothing on an average day', { skip: !JSDOM }, async () => {
+test('bite card: a named line on every kind of day (peak, good, fair, tough, skip, cold, windy) and every date', { skip: !JSDOM }, async () => {
   const t = live();
   const { d, pick } = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'paid', profile: prof() }] });
   let el = d.getElementById('friendly'); // the top lake (great) is selected on load
   assert.equal(el.hidden, false);
-  assert.equal(el.textContent, expected('great', 'great'));
-  assert.equal(el.dataset.kind, 'great');
+  assert.equal(el.textContent, expected('peak', 'great'));
+  assert.equal(el.dataset.kind, 'peak');
   assert.equal(el.querySelector('b.b4u-name').textContent, NAME);
-  for (const [lake, kind] of [['good', 'good'], ['rough', 'rough'], ['skip', 'rough'], ['windy', 'windy'], ['gusty', 'windy']]) {
+  for (const [lake, kind] of [['good', 'good'], ['average', 'fair'], ['rough', 'tough'], ['skip', 'skip'], ['cold', 'cold'],
+    ['windy', 'windy'], ['gusty', 'windy'], ['coldwind', 'windy']]) {
     el = pick(lake);
     assert.equal(el.hidden, false, lake);
     assert.equal(el.textContent, expected(kind, lake), lake);
-    assert.ok(el.textContent.includes(NAME));
+    assert.ok(el.textContent.includes(NAME), lake);
+    assert.equal(el.querySelector('b.b4u-name').textContent, NAME);
     assert.equal(el.dataset.kind, kind);
   }
-  el = pick('average');
-  assert.equal(el.hidden, true, 'average day says nothing');
-  assert.equal(el.textContent, '');
   // stable within the day: going back to a lake shows the same line
   assert.equal(pick('good').textContent, expected('good', 'good'));
-  // another day: the lines say "today", so nothing is shown
+  // another day: still a named line, picked for that date and that day's conditions
   pick('great');
   [...d.querySelectorAll('#days button')].find((b) => b.dataset.d === TOMORROW).click();
-  assert.equal(d.getElementById('friendly').hidden, true);
+  el = d.getElementById('friendly');
+  assert.equal(el.hidden, false);
+  assert.equal(el.textContent, expected('tough', 'great', NAME, TOMORROW));
+  assert.equal(el.dataset.kind, 'tough');
   // the name is also in the status note that was already in the top bar
   assert.equal(d.getElementById('passnote').textContent, `${NAME} · Web pass active`);
 });
@@ -241,16 +264,16 @@ test('bite card: a screen name with HTML in it shows as plain text', { skip: !JS
 test('bite card: switch off, or no screen name (Checkout name / masked email): no line, name still shown', { skip: !JSDOM }, async () => {
   const t = live('trial');
   let r = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'trial', profile: prof({ friendly: false }) }] });
-  for (const lake of ['great', 'good', 'rough', 'windy']) assert.equal(r.pick(lake).hidden, true, 'switch off: ' + lake);
+  for (const lake of ['great', 'good', 'average', 'rough', 'skip', 'cold', 'windy']) assert.equal(r.pick(lake).hidden, true, 'switch off: ' + lake);
   assert.match(r.d.getElementById('passnote').textContent, /^AZ Fisherman · Trial: 1 day\(s\) left$/);
 
   r = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'trial', profile: prof({ screen_name: null, display_name: 'Tim Jones', name_source: 'checkout' }) }] });
-  for (const lake of ['great', 'good', 'rough', 'windy']) assert.equal(r.pick(lake).hidden, true, 'Checkout name: ' + lake);
+  for (const lake of ['great', 'good', 'average', 'rough', 'skip', 'cold', 'windy']) assert.equal(r.pick(lake).hidden, true, 'Checkout name: ' + lake);
   assert.ok(r.d.getElementById('passnote').textContent.startsWith('Tim Jones · '));
   assert.ok(!r.d.getElementById('content').textContent.includes('Tim Jones'));
 
   r = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'trial', profile: prof({ screen_name: null, display_name: MASKED, name_source: 'email' }) }] });
-  assert.equal(r.pick('great').hidden, true, 'masked email');
+  for (const lake of ['great', 'average', 'cold']) assert.equal(r.pick(lake).hidden, true, 'masked email: ' + lake);
   assert.ok(r.d.getElementById('passnote').textContent.startsWith(MASKED + ' · '));
 
   // an older Worker that sends no profile: no name, no line, the page works as before
@@ -261,7 +284,7 @@ test('bite card: switch off, or no screen name (Checkout name / masked email): n
 
 test('bite card: cached token + cached name still greets when the Worker cannot be reached', { skip: !JSDOM }, async () => {
   const { d } = await bitePage({ storage: { [TOKEN]: live(), [PROFILE]: cached() }, refresh: () => { throw new Error('offline'); } });
-  assert.equal(d.getElementById('friendly').textContent, expected('great', 'great'));
+  assert.equal(d.getElementById('friendly').textContent, expected('peak', 'great'));
   assert.ok(d.getElementById('passnote').textContent.startsWith(NAME));
 });
 
@@ -282,8 +305,8 @@ test('bite page: signed out, and a bumped device, show no name and no line', { s
 });
 
 // ---------- pass.html + pass-page.js (jsdom) ----------
-async function passPage({ storage = {}, worker }) {
-  const dom = new JSDOM(read('paid/pass.html'), { url: 'https://b4u.fish/paid/pass.html', pretendToBeVisual: true });
+async function passPage({ storage = {}, worker, url = 'https://b4u.fish/paid/pass.html' }) {
+  const dom = new JSDOM(read('paid/pass.html'), { url, pretendToBeVisual: true });
   const w = dom.window;
   for (const [k, v] of Object.entries(storage)) w.localStorage.setItem(k, v);
   const calls = [];
@@ -339,7 +362,7 @@ test('pass page, signed in: "Signed in as", the screen-name field (view, save, r
   assert.equal($('who-name').textContent, NAME);
   assert.equal($('screen-name').value, NAME);
   assert.equal($('screen-clear').hidden, false);
-  assert.equal($('profile-msg').textContent, 'Saved.');
+  assert.equal($('profile-msg').textContent, `Saved. ${NAME} it is.`);
   assert.equal(JSON.parse(r.w.localStorage.getItem(PROFILE)).screen_name, NAME);
 
   // refused: the Worker's message is shown as text, the saved name stays, the typed text stays
@@ -441,6 +464,58 @@ test('pass page: a bumped device shows the notice and no name; delete clears the
   assert.equal(r.$('profile-card').hidden, true);
 });
 
+// ---------- the name in other pass-page copy (greetings: screen name only, switch on) ----------
+test('pass page greetings: "Welcome back" on sign-in, "Thanks" after paying, "Saved. X it is."; clean fallbacks', { skip: !JSDOM }, async () => {
+  const t = live('paid');
+  const signInWith = async (profile, extra = {}) => {
+    const r = await passPage({
+      url: 'https://b4u.fish/paid/pass.html#confirm=abc123',
+      worker: (p) => (p === '/auth/confirm' ? [200, { token: t, state: 'paid', profile, ...extra }] : p === '/pass/refresh' ? [401, { error: 'signin' }] : [404, {}]),
+    });
+    r.$('confirm').click(); await settle();
+    return r;
+  };
+  // returning person with a screen name
+  let r = await signInWith(prof());
+  assert.equal(r.$('msg').textContent, `Welcome back, ${NAME}.`);
+  // no screen name: Checkout name and masked email are NOT used in a greeting
+  for (const p of [prof({ screen_name: null, display_name: 'Tim Jones', name_source: 'checkout' }), prof({ screen_name: null, display_name: MASKED, name_source: 'email' }), undefined]) {
+    r = await signInWith(p);
+    assert.equal(r.$('msg').textContent, 'Signed in.');
+  }
+  // Friendly messages off: no greeting
+  r = await signInWith(prof({ friendly: false }));
+  assert.equal(r.$('msg').textContent, 'Signed in.');
+  // first sign-in (trial started): a pointer to the screen name, no name yet
+  r = await signInWith(prof({ screen_name: null, display_name: MASKED, name_source: 'email' }), { trial_started: true, state: 'trial' });
+  assert.match(r.$('msg').textContent, /^Your 7-day free trial has started\. Pick a screen name below/);
+  // HTML in a name stays text
+  r = await signInWith(prof({ screen_name: EVIL.slice(0, 24), display_name: EVIL.slice(0, 24) }));
+  assert.equal(r.$('msg').textContent, `Welcome back, ${EVIL.slice(0, 24)}.`);
+  assert.equal(r.$('msg').querySelectorAll('*').length, 0);
+  assert.equal(r.d.querySelectorAll('img[src="x"]').length, 0);
+
+  // back from Stripe Checkout
+  const claimWith = async (profile) => passPage({
+    url: 'https://b4u.fish/paid/pass.html?claim=cs_test_1',
+    storage: { [TOKEN]: live('trial') },
+    worker: (p) => (p === '/claim' ? [200, { token: t, state: 'paid', profile }] : [404, {}]),
+  });
+  r = await claimWith(prof());
+  assert.equal(r.$('msg').textContent, `Thanks, ${NAME}. Your web pass is active.`);
+  r = await claimWith(prof({ screen_name: null, display_name: 'Tim Jones', name_source: 'checkout' }));
+  assert.equal(r.$('msg').textContent, 'Thanks! Your web pass is active.');
+  r = await claimWith(prof({ friendly: false }));
+  assert.equal(r.$('msg').textContent, 'Thanks! Your web pass is active.');
+
+  // saving a name with Friendly messages off: plain "Saved."
+  r = await passPage({ storage: { [TOKEN]: t }, worker: (p, body) => (p === '/pass/refresh' ? [200, { token: t, state: 'paid', profile: prof({ friendly: false }) }]
+    : p === '/account/profile' ? [200, { ok: true, profile: prof({ screen_name: body.screen_name, friendly: false }) }] : [404, {}]) });
+  r.$('screen-name').value = 'Lake Hopper';
+  submit(r); await settle();
+  assert.equal(r.$('profile-msg').textContent, 'Saved.');
+});
+
 test('pass page markup: text field limits, switch on by default, name slots are empty in the HTML', () => {
   const h = read('paid/pass.html');
   assert.match(h, /<input id="screen-name" type="text" maxlength="24"/);
@@ -459,13 +534,13 @@ test('pass page markup: text field limits, switch on by default, name slots are 
 const INDEX = read('index.html');
 const UI = { ...PAID_CONFIG, PAID_UI_ON_FREE_PAGES: true, PAYWALL_HIDES_FREE_FEATURES: false };
 const android = { userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)' };
-function home(tier, wind) {
+function home(tier, wind, high = 68) {
   const d = new JSDOM(INDEX, { url: 'https://b4u.fish/' }).window.document; // parse only: page scripts are not run
   if (tier) {
     const el = d.getElementById('bs-data');
     const bs = JSON.parse(el.textContent);
     const t = bs.by_day.find((x) => x.is_today) || bs.by_day[0];
-    t.tier = tier; t.wind_mph = wind;
+    t.tier = tier; t.wind_mph = wind; t.high_f = high; // pinned: the live #bs-data changes every refresh
     el.textContent = JSON.stringify(bs);
   }
   return d;
@@ -502,14 +577,17 @@ test('home page: signed in shows "Signed in as <name>" in the pass bar; signed o
   assert.match(d.querySelector('.b4u-pass-bar').textContent, /^Web pass active\. /);
 });
 
-test('home page bite dial: friendly line by tier, nothing on average days, off switch, no screen name', { skip: !JSDOM }, () => {
+test('home page bite dial: a named line on every kind of day; off switch and no screen name show nothing', { skip: !JSDOM }, () => {
   const date = JSON.parse(home().getElementById('bs-data').textContent).by_day.find((x) => x.is_today).date;
-  for (const [tier, wind, kind] of [['peak', 4, 'great'], ['good', 5, 'good'], ['tough', 3, 'rough'], ['skip', 2, 'rough'], ['good', 17, 'windy'], ['fair', 6, null]]) {
-    const d = home(tier, wind);
+  for (const [tier, wind, high, kind] of [['peak', 4, 68, 'peak'], ['good', 5, 68, 'good'], ['fair', 6, 68, 'fair'], ['tough', 3, 68, 'tough'], ['skip', 2, 68, 'skip'],
+    ['peak', 4, 50, 'cold'], ['good', 17, 68, 'windy'], ['skip', 18, 41, 'windy']]) {
+    const d = home(tier, wind, high);
     const before = d.querySelector('.hx-hl').outerHTML, gauge = d.querySelector('.hx-gauge').outerHTML;
     G.applyGate(d, android, UI, live('paid'), P_SCREEN);
     const el = d.querySelector('.b4u-friendly');
-    if (!kind) { assert.equal(el, null, 'average day: nothing added'); continue; }
+    assert.ok(el, kind);
+    assert.ok(el.textContent.includes(NAME), kind);
+    assert.equal(el.dataset.kind, kind);
     assert.equal(el.textContent, F.pickLine(kind, date, 'phoenix').replace('{name}', NAME), tier);
     assert.equal(el.previousElementSibling, d.querySelector('#hero .hx-copy .hx-hl'), 'right under the headline');
     assert.equal(d.querySelectorAll('.b4u-friendly').length, 1);
@@ -524,8 +602,8 @@ test('home page bite dial: friendly line by tier, nothing on average days, off s
     ['signed out', null, P_SCREEN],
     ['ended pass', tok({ sub: ACCT, st: 'trial', exp: Math.floor(Date.now() / 1000) - 60 }), P_SCREEN],
   ];
-  for (const [label, token, profile] of cases) {
-    const d = home('peak', 4);
+  for (const [label, token, profile] of cases) for (const tier of ['peak', 'fair']) {
+    const d = home(tier, 4);
     const hero = d.getElementById('hero').outerHTML;
     G.applyGate(d, android, UI, token, profile);
     assert.equal(d.querySelector('.b4u-friendly'), null, label);

@@ -136,6 +136,17 @@ export function profileOf(acct) {
   };
 }
 
+/** The name for email greetings ("Hi X,"): the screen name only, and only while "Friendly messages"
+ *  is on; null otherwise, and the email then has no greeting line. Never the Checkout name (a full
+ *  billing name reads like a bank) and never the masked email (it would greet a person as
+ *  "ba…@example.com"). Cleaned again here, so even a record written before the screen-name rules
+ *  can't carry markup or line breaks into an email; emails still HTML-escape it on top. */
+export function greetingName(acct) {
+  if (!acct || acct.friendly_off || typeof acct.screen_name !== 'string') return null;
+  const n = [...cleanText(acct.screen_name)].slice(0, SCREEN_NAME_MAX).join('').trim();
+  return n || null;
+}
+
 /** Remember the Checkout name on the record. Returns true when the record changed. */
 export function noteCheckoutName(acct, raw, { onlyIfMissing = false } = {}) {
   if (onlyIfMissing && acct.checkout_name) return false;

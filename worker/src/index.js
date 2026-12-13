@@ -42,7 +42,7 @@ import {
   accountIdFromObject, subscriptionIdFromObject, stripeApi,
 } from './stripe.js';
 import { requestRefund } from './refund.js';
-import { cleanScreenName, profileOf } from './profile.js';
+import { cleanScreenName, profileOf, greetingName } from './profile.js';
 
 export { CONFIG };
 const MAGIC_TTL_SEC = 15 * 60;
@@ -142,7 +142,10 @@ async function authStart(env, req, forcedIntent) {
   const link = `${site}/paid/pass.html#confirm=${nonce}`;
   // Sent whether or not the account exists (signing out devices of a missing record is a no-op).
   const signout = await signoutLink(env, site, id, nowMs(env));
-  await sendEmail(env, { to: String(b.email).trim(), ...magicLinkEmail({ link, intent, signoutLink: signout }) }, fx(env));
+  // "Hi <screen name>," for a returning person who picked one (and has Friendly messages on). The name
+  // goes only into the email, which reaches the address owner; the answer below is the same either way.
+  const name = greetingName(await getAccount(env, id).catch(() => null));
+  await sendEmail(env, { to: String(b.email).trim(), ...magicLinkEmail({ link, intent, signoutLink: signout, name }) }, fx(env));
   return json(env, req, 200, { ok: true }); // same answer whether or not the account exists
 }
 
@@ -376,7 +379,7 @@ export async function runReminders(env) {
       if (acct && ent.state === 'trial' && !acct.trial_reminded && !acct.reminders_opt_out) {
         const sig = await unsubscribeSig(env, id);
         const msg = trialReminderEmail({
-          trialEnd: acct.trial_end, priceText: CONFIG.price_text,
+          trialEnd: acct.trial_end, priceText: CONFIG.price_text, name: greetingName(acct),
           buyLink: `${site}/paid/pass.html#buy`,
           unsubscribeLink: `${env.WORKER_ORIGIN.replace(/\/$/, '')}/reminders/off?a=${id}&s=${sig}`,
         });

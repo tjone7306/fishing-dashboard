@@ -68,6 +68,15 @@ function renderProfile(signedIn) {
   $('friendly').checked = p.friendly !== false;
 }
 
+/** The name for greetings ("Welcome back, X."): the screen name only, and only while "Friendly
+ *  messages" is on. No Checkout name (a full billing name reads like a bank) and never the masked
+ *  email (greeting "an…@example.com" reads like a robot): without a screen name the greeting simply
+ *  has no name. Every message using it is set with textContent. */
+export function greetName(p = getProfile()) {
+  const n = p && p.friendly !== false && typeof p.screen_name === 'string' ? p.screen_name.trim() : '';
+  return n || null;
+}
+
 let nameDirty = false; // typed but not saved: a re-render must not wipe it
 const pmsg = (t) => { $('profile-msg').textContent = t; };
 async function saveProfile(change, done) {
@@ -80,7 +89,7 @@ async function saveProfile(change, done) {
     setProfile(r.j.profile);
     if ('screen_name' in change) nameDirty = false;
     render();
-    return pmsg(done);
+    return pmsg(typeof done === 'function' ? done() : done); // a function: built from the saved profile
   }
   render(); // also puts the switch back when the change was not saved
   if (r.status === 401) return msg(r.j.error === 'device_removed' ? '' : 'Sign in with your email first.');
@@ -89,7 +98,8 @@ async function saveProfile(change, done) {
 function saveScreenName(e) {
   e.preventDefault();
   const v = $('screen-name').value.replace(/\s+/g, ' ').trim();
-  return v ? saveProfile({ screen_name: v }, 'Saved.') : saveProfile({ screen_name: null }, 'Screen name cleared.');
+  if (!v) return saveProfile({ screen_name: null }, 'Screen name cleared.');
+  return saveProfile({ screen_name: v }, () => (greetName() ? `Saved. ${greetName()} it is.` : 'Saved.'));
 }
 
 async function startEmail(e) {
@@ -112,7 +122,10 @@ async function confirm(nonce) {
   if (!r.ok) return msg(r.status === 410 ? 'That link has expired. Enter your email again.' : 'Could not sign in; try again.');
   keepSession(r.j);
   track('trial_verified', { trial_started: !!r.j.trial_started });
-  msg(r.j.trial_started ? 'Your 7-day free trial has started.' : r.j.had_trial && r.j.state === 'free' ? 'This email has already had its free trial.' : 'Signed in.');
+  const g = greetName();
+  msg(r.j.trial_started ? 'Your 7-day free trial has started. Pick a screen name below if you want the bite pages to use it.'
+    : r.j.had_trial && r.j.state === 'free' ? 'This email has already had its free trial.'
+      : g ? `Welcome back, ${g}.` : 'Signed in.');
   render();
 }
 
@@ -148,7 +161,7 @@ async function claim(sessionId) {
   msg('Confirming your payment...');
   for (let i = 0; i < 6; i++) { // webhook may lag a few seconds; /claim also asks Stripe directly
     const r = await post('/claim', { session_id: sessionId }, true);
-    if (r.ok && r.j.token) { keepSession(r.j); if (r.j.state === 'paid') { history.replaceState(null, '', location.pathname); msg('Thanks! Your web pass is active.'); return render(); } }
+    if (r.ok && r.j.token) { keepSession(r.j); if (r.j.state === 'paid') { history.replaceState(null, '', location.pathname); msg(greetName() ? `Thanks, ${greetName()}. Your web pass is active.` : 'Thanks! Your web pass is active.'); return render(); } }
     await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
   }
   msg('Payment received but not confirmed yet. Refresh this page in a minute, or sign in by email.');

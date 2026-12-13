@@ -65,11 +65,24 @@ Code: `worker/src/profile.js`, `paid/js/pass.js` (cache), `paid/js/friendly.js`,
   and the pass bar on the home page. No new top-bar element (see REPORT, layout decision).
 - **Friendly lines:** only for a signed-in person with a screen name and "Friendly messages" on (switch
   on the pass page, default on, stored on the account as `friendly_off` so it follows both devices).
-  `classifyDay`: tier peak = great, good = good, fair = nothing, tough / skip = rough; day wind of
-  15 mph or more, or any hour of 20 or more, = windy (wins over the tier). One line per lake per day
-  (hash of date + lake + kind). Shown on `bite.html` for today, and under the bite headline on
-  `index.html` (added by `gate.js`; the page's own markup is unchanged).
-- Tests: `worker/test/profile.test.js`, `paid/test/screen-name.test.mjs`.
+  A named line on every kind of day. `classifyDay` priority: windy (day wind of 15 mph or more, or any
+  hour of 20 or more), then cold (forecast high of 55 °F or less, refresh.py's own "cold" cut-off), then
+  the bite tier (peak, good, fair, tough, skip). One line per lake per day (hash of date + lake + kind).
+  No line says "today", so `bite.html` shows one for whichever day is picked; the home page shows one
+  under the bite headline on `index.html` (added by `gate.js`; the page's own markup is unchanged).
+- **Name elsewhere:** see "Name in copy" below.
+- Tests: `worker/test/profile.test.js`, `worker/test/name-copy.test.js`, `paid/test/screen-name.test.mjs`.
+
+### Name in copy (greetings)
+Greetings use the **screen name only**, and only while "Friendly messages" is on; without one the
+copy simply has no name. A Checkout name is a full billing name (reads like a bank) and the masked
+email would greet someone as "ba…@example.com". The "Signed in as" line keeps the full fallback.
+- Sign-in link email and trial-reminder email: "Hi <name>," as the first body line
+  (`profile.js greetingName`, escaped in HTML; cleaned of markup and line breaks in the text part).
+  Never in a subject line.
+- Pass page: "Welcome back, <name>." after a sign-in link, "Thanks, <name>. Your web pass is active."
+  after Checkout, "Saved. <name> it is." after saving a screen name; first sign-in says "Pick a screen
+  name below...". All set with `textContent`.
 
 ## Build pipeline (branch only)
 `scripts/build_site.sh` now also writes `_site/premium.json` and excludes `worker/`, `tools/`,
