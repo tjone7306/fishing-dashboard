@@ -1,6 +1,6 @@
 // index.html <-> paid/js/gate.js hook (branch web/paid-tier).
 // Proves, on the real index.html:
-//  1. the only change to index.html versus the branch base on main is the one hook line;
+//  1. index.html = main + the hook line + the reviewed round-3 patch (fixtures/index-vs-main.patch);
 //  2. the hook is one external module script, and no other script on the page refers to it, so a
 //     failed load of gate.js cannot affect anything else (see also index-hook-chrome.test.mjs);
 //  3. with the shipped defaults gate.js changes nothing in the DOM (byte-identical body), for free
@@ -10,7 +10,8 @@
 // Needs jsdom (dev only):  cd paid/test && npm install
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -43,7 +44,13 @@ function dom() {
   return new JSDOM(HTML, { url: 'https://b4u.fish/' }).window.document;
 }
 
-test('index.html differs from the branch base only by the hook line', (t) => {
+// Round 3 (Tim's Dec 13 2026 review) changed index.html on purpose: numeric bite score in the dial and the
+// 7-day tiles, and one Copperstate banner (x, remembered dismissal, 10 s auto-hide; the pop-up script is no
+// longer loaded). Every difference from main is in the reviewed patch paid/test/fixtures/index-vs-main.patch
+// (hook line + those round-3 edits); see index-r3.test.mjs for their behaviour.
+const PATCH = path.join(ROOT, 'paid/test/fixtures/index-vs-main.patch');
+
+test('index.html = main\'s index.html + the hook line + the reviewed round-3 patch, nothing else', (t) => {
   assert.equal(HTML.split('<!--b4u-paid-hook-->').length - 1, 1, 'exactly one hook');
   assert.ok(HTML.includes(HOOK + '</body>'), 'hook is the last thing in <body>');
   let base;
@@ -51,7 +58,18 @@ test('index.html differs from the branch base only by the hook line', (t) => {
     const mb = execFileSync('git', ['merge-base', 'origin/main', 'HEAD'], { cwd: ROOT }).toString().trim();
     base = execFileSync('git', ['show', `${mb}:index.html`], { cwd: ROOT, maxBuffer: 1 << 26 }).toString();
   } catch (e) { t.skip('git base not available'); return; }
-  assert.equal(HTML.replace(HOOK, ''), base, 'removing the hook line gives main\'s index.html byte for byte');
+  const patch = readFileSync(PATCH, 'utf8');
+  const added = patch.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++'));
+  const removed = patch.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---'));
+  assert.equal(added.filter((l) => l === '+' + HOOK.trim()).length, 1, 'the patch adds the hook once');
+  // removed lines are only: the old sale-bar script, the old ring code / tile label, the pop-up <script> tag
+  for (const l of removed) assert.match(l, /cst-sale|hx-gauge|hero-tier|hero-ring|pct=1|ring\.setAttribute|getElementById\('bs-data'\)|JSON\.parse\(el|if\(!t\) t=by\[0\]|bs-tag2|bs\.innerHTML|tile\.appendChild|#cst-sale-bar|<\/a>|hx-ring/, l);
+  const dir = mkdtempSync(path.join(tmpdir(), 'b4u-idx-'));
+  try {
+    writeFileSync(path.join(dir, 'index.html'), base);
+    execFileSync('git', ['apply', '--whitespace=nowarn', PATCH], { cwd: dir });
+    assert.equal(readFileSync(path.join(dir, 'index.html'), 'utf8'), HTML, 'main + patch gives the branch index.html byte for byte');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('the hook is one external module script that nothing else on the page depends on', () => {

@@ -12,8 +12,9 @@ HARD RULES (same as the skill):
     and is flagged stale in lakes.json. If the core weather feeds fail, or every lake
     source fails, or any integrity check fails, exit non-zero and write nothing.
   * Never touch layout/markup beyond the value spans the skill names.
-  * The website is the free tier: levels, basic weather, tournaments and a one-word bite
-    rating. Bite score number/factors, solunar and best windows, pressure, wind + wind-blown
+  * The website is the free tier: levels, basic weather, tournaments and the bite score
+    (0-100 number + one-word rating; the number is public since Tim's Dec 13 2026 review).
+    Bite score factors, solunar and best windows, pressure, wind + wind-blown
     bank, flows, ramps, satellite and clarity are app-only (lakes.json). integrity() aborts
     if any of that reaches a rendered page (see PUBLIC_FORBIDDEN).
 Writes the commit message to .refresh_commit_msg (repo root, gitignored by the
@@ -366,14 +367,15 @@ def apply_alamo_card_copy(c, v):
 
 
 # ---------------------------------------------------------------- public site vs app-only data
-# The website shows levels, basic weather, tournaments and a one-word bite rating. Everything
-# else this script computes (bite score number and factors, solunar/best windows, pressure, wind
+# The website shows levels, basic weather, tournaments and the bite score (0-100 number + one-word
+# rating; Tim, Dec 13 2026: the home dial shows the number). Everything
+# else this script computes (bite score factors, solunar/best windows, pressure, wind
 # + wind-blown bank, flows, ramps, satellite, clarity) is app-only: it still goes to lakes.json,
 # but never into the rendered pages or their embedded data blocks.
 APP_TEASER_TEXT = ("Wind-blown banks, satellite views, best times and ramp status are in the "
                    "B4UFish iPhone app, coming soon.")
 PUBLIC_DAY_KEYS = ("date", "label", "is_today", "high_f", "low_f", "wind_dir", "wind_mph",
-                   "cloud_pct_avg", "moon_phase", "moon_illum_pct", "tier", "verdict")
+                   "cloud_pct_avg", "moon_phase", "moon_illum_pct", "score", "tier", "verdict")
 # Never allowed in a rendered page (integrity() aborts the refresh, so nothing is written).
 PUBLIC_FORBIDDEN = (
     (r"\bbank</", "wind-blown bank text"), (r"(?i)solunar", "solunar"),
@@ -387,7 +389,7 @@ PUBLIC_HOUR_KEYS = ("h", "temp")
 
 
 def public_bs(bs):
-    """Minimal bs-data for the page: one-word rating + basic weather. No score, no windows,
+    """Minimal bs-data for the page: bite score (number + word) + basic weather. No factors, no windows,
     no pressure, no hourly wind/cloud. The full `bs` is kept for lakes.json (fishing_today)."""
     return {
         "generated": bs["generated"], "version": bs["version"], "today_date": bs["today_date"],
