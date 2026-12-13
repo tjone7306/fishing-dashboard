@@ -1,0 +1,7 @@
+{
+  "name": "b4ufish-vendor-three",
+  "private": true,
+  "description": "Builds paid/vendor/three-lite.min.js: a tree-shaken ES module of only the three.js parts the paid 3D viewer uses (no CDN at runtime).",
+  "scripts": { "build": "esbuild entry.js --bundle --format=esm --minify --legal-comments=inline --outfile=../../paid/vendor/three-lite.min.js" },
+  "devDependencies": { "three": "0.187.0", "esbuild": "^0.25.0" }
+}

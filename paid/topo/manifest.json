@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "lakes": [
+  {
+   "id": "alamo",
+   "name": "Alamo Lake",
+   "level_key": "alamo",
+   "bytes": 741252,
+   "width": 489,
+   "height": 578,
+   "cell_m": 18
+  },
+  {
+   "id": "apache",
+   "name": "Apache Lake",
+   "level_key": "apache",
+   "bytes": 562502,
+   "width": 504,
+   "height": 330,
+   "cell_m": 35
+  },
+  {
+   "id": "bartlett",
+   "name": "Bartlett Lake",
+   "level_key": "bartlett",
+   "bytes": 790397,
+   "width": 406,
+   "height": 729,
+   "cell_m": 19
+  },
+  {
+   "id": "canyon",
+   "name": "Canyon Lake",
+   "level_key": "canyon",
+   "bytes": 763457,
+   "width": 509,
+   "height": 399,
+   "cell_m": 20
+  },
+  {
+   "id": "pleasant",
+   "name": "Lake Pleasant",
+   "level_key": "pleasant",
+   "bytes": 874744,
+   "width": 512,
+   "height": 630,
+   "cell_m": 24
+  },
+  {
+   "id": "roosevelt",
+   "name": "Roosevelt Lake",
+   "level_key": "roosevelt",
+   "bytes": 511018,
+   "width": 507,
+   "height": 339,
+   "cell_m": 58
+  },
+  {
+   "id": "saguaro",
+   "name": "Saguaro Lake",
+   "level_key": "saguaro",
+   "bytes": 362527,
+   "width": 504,
+   "height": 204,
+   "cell_m": 19
+  },
+  {
+   "id": "jojoba",
+   "name": "Bartlett: Jojoba detail (6 m)",
+   "level_key": "bartlett",
+   "bytes": 896507,
+   "width": 400,
+   "height": 400,
+   "cell_m": 6
+  }
+ ],
+ "total_bytes": 5502404
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>b4u.fish web pass</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/paid.css">
+<style>
+  main { max-width:520px; margin:0 auto; padding:16px 14px 40px; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:4px; }
+  #msg { min-height:1.5em; }
+  #msg:not(:empty) { color:var(--gold-soft); }
+  ul { padding-left:20px; }
+  li::marker { color:var(--gold); }
+  #status-text b { color:var(--gold-2); }
+</style>
+</head>
+<body>
+<main>
+  <header class="pbar"><a class="brand" href="../"><img src="../icon-b4u-192.png" alt="" width="30" height="30"><span>b4u<b>.fish</b></span></a> <span class="kicker">Web pass</span></header>
+  <h1>b4u.fish web pass</h1>
+  <div id="msg" role="status" aria-live="polite"></div>
+
+  <div class="card" id="status-card" hidden>
+    <div id="status-text"></div>
+    <p><a href="./3d.html"><button class="primary" type="button">Open 3D cross-sections</button></a>
+      <a href="./bite.html"><button type="button">Bite scores and best times</button></a></p>
+    <button id="buy" type="button" hidden>Get the web pass</button>
+    <button id="manage" type="button" hidden>Manage or cancel</button>
+    <button id="signout" type="button">Sign out on this device</button>
+  </div>
+
+  <div class="card" id="confirm-card" hidden>
+    <p>Confirm to finish signing in on this device.</p>
+    <button class="primary" id="confirm" type="button">Confirm</button>
+  </div>
+
+  <div class="card" id="signin-card">
+    <h2 id="signin-title" style="margin-top:0">Try it free for 7 days</h2>
+    <ul id="features"></ul>
+    <form id="email-form">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required placeholder="you@example.com">
+      <div id="turnstile" style="margin-top:10px"></div>
+      <button class="primary" type="submit" id="send">Email me a link</button>
+    </form>
+    <p class="muted">No card needed for the trial, and nothing is charged when it ends. One free trial per email.
+      Already have a pass or a trial? Enter the same email to sign in on this device.</p>
+  </div>
+
+  <div class="card muted" id="terms">
+    <b>Web pass:</b> <span id="price">$1.99/year</span>, billed by Stripe, renews automatically each year until you cancel.
+    Cancel any time from "Manage or cancel" (or the Stripe link in your receipt); you keep access until the end of the paid year.
+    <span id="us-only"><b>US only:</b> sold in the United States, to US cards.</span>
+    Refunds on request: email us (details in the <a href="./terms.html">Terms of Sale</a>). Privacy: <a href="../privacy/">privacy policy</a>.
+    On iPhone, the B4UFish app has its own App Store subscription; this web pass is separate.
+    <br>Sold by <b>Before You Fish</b>, Arizona, USA. Questions: <a id="support-email" href="mailto:timjones+b4ufish@mail.grokbot.com">timjones+b4ufish@mail.grokbot.com</a>.
+  </div>
+  <div id="b4u-account-tools" class="muted" hidden><button id="delete" type="button">Delete my data</button></div>
+</main>
+<script type="module" src="./js/pass-page.js"></script>
+</body>
+</html>

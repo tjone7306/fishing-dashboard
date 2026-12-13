@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DRAFT, NOT LOADED. Daily 6:00 AM analytics sanity check on the Mac mini.
+     launchd uses the Mac's local time zone; the Mac mini is set to America/Phoenix (MST, no DST),
+     so Hour 6 = 6:00 AM Phoenix. Check with: sudo systemsetup -gettimezone
+     To install later (Tim): fill ops/analytics-sanity.env (from .env.example, chmod 600), then
+       cp ops/com.b4ufish.analytics-sanity.plist ~/Library/LaunchAgents/
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.b4ufish.analytics-sanity.plist -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.b4ufish.analytics-sanity</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-c</string>
+    <string>set -a; source "$HOME/dev/fishing-dashboard/ops/analytics-sanity.env"; set +a; /opt/homebrew/bin/python3 "$HOME/dev/fishing-dashboard/ops/analytics_sanity.py"</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/tmp/b4ufish-analytics-sanity.log</string>
+  <key>StandardErrorPath</key><string>/tmp/b4ufish-analytics-sanity.err</string>
+  <key>RunAtLoad</key><false/>
+</dict>
+</plist>

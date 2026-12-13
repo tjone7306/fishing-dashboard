@@ -12,8 +12,9 @@ HARD RULES (same as the skill):
     and is flagged stale in lakes.json. If the core weather feeds fail, or every lake
     source fails, or any integrity check fails, exit non-zero and write nothing.
   * Never touch layout/markup beyond the value spans the skill names.
-  * The website is the free tier: levels, basic weather, tournaments and a one-word bite
-    rating. Bite score number/factors, solunar and best windows, pressure, wind + wind-blown
+  * The website is the free tier: levels, basic weather, tournaments and the bite score
+    (0-100 number + one-word rating; the number is public since Tim's Dec 13 2026 review).
+    Bite score factors, solunar and best windows, pressure, wind + wind-blown
     bank, flows, ramps, satellite and clarity are app-only (lakes.json). integrity() aborts
     if any of that reaches a rendered page (see PUBLIC_FORBIDDEN).
 Writes the commit message to .refresh_commit_msg (repo root, gitignored by the
@@ -244,13 +245,18 @@ def daily_from_weather(wlake):
     return out
 
 
+WEATHER_DOC = None  # the weather.json document lake_dailies() fetched (reused by write_bite_statewide)
+
+
 def lake_dailies(doc, prev_doc):
     """{key: daily|None} for every lake. Never raises: on failure reuse the previous lakes.json block
     if it is well-formed and its last date is today or later (Phoenix), else None."""
+    global WEATHER_DOC
     prev = {lk.get("key"): lk.get("daily") for lk in (prev_doc or {}).get("lakes", []) if isinstance(lk, dict)}
     wx, wx_err = {}, None
     try:
-        wx = {lk.get("key"): lk for lk in fetch_weather_json()["lakes"] if isinstance(lk, dict)}
+        WEATHER_DOC = fetch_weather_json()
+        wx = {lk.get("key"): lk for lk in WEATHER_DOC["lakes"] if isinstance(lk, dict)}
     except Exception as e:  # noqa: BLE001
         wx_err = e
     out = {}
@@ -361,14 +367,15 @@ def apply_alamo_card_copy(c, v):
 
 
 # ---------------------------------------------------------------- public site vs app-only data
-# The website shows levels, basic weather, tournaments and a one-word bite rating. Everything
-# else this script computes (bite score number and factors, solunar/best windows, pressure, wind
+# The website shows levels, basic weather, tournaments and the bite score (0-100 number + one-word
+# rating; Tim, Dec 13 2026: the home dial shows the number). Everything
+# else this script computes (bite score factors, solunar/best windows, pressure, wind
 # + wind-blown bank, flows, ramps, satellite, clarity) is app-only: it still goes to lakes.json,
 # but never into the rendered pages or their embedded data blocks.
 APP_TEASER_TEXT = ("Wind-blown banks, satellite views, best times and ramp status are in the "
                    "B4UFish iPhone app, coming soon.")
 PUBLIC_DAY_KEYS = ("date", "label", "is_today", "high_f", "low_f", "wind_dir", "wind_mph",
-                   "cloud_pct_avg", "moon_phase", "moon_illum_pct", "tier", "verdict")
+                   "cloud_pct_avg", "moon_phase", "moon_illum_pct", "score", "tier", "verdict")
 # Never allowed in a rendered page (integrity() aborts the refresh, so nothing is written).
 PUBLIC_FORBIDDEN = (
     (r"\bbank</", "wind-blown bank text"), (r"(?i)solunar", "solunar"),
@@ -382,7 +389,7 @@ PUBLIC_HOUR_KEYS = ("h", "temp")
 
 
 def public_bs(bs):
-    """Minimal bs-data for the page: one-word rating + basic weather. No score, no windows,
+    """Minimal bs-data for the page: bite score (number + word) + basic weather. No factors, no windows,
     no pressure, no hourly wind/cloud. The full `bs` is kept for lakes.json (fishing_today)."""
     return {
         "generated": bs["generated"], "version": bs["version"], "today_date": bs["today_date"],
@@ -1409,6 +1416,33 @@ def public_pages_clean():
 
 
 # ---------------------------------------------------------------- main
+def write_bite_statewide(doc, bs):
+    """Paid web tier: per-lake bite scores + hour-by-hour best times -> lake/az/bite-statewide.json
+    (scripts/bite_statewide.py). score_day() here, fed with each lake's own weather.json block and sun/moon
+    times computed for that lake's own lat/lon (scripts/sunmoon.py; this run's USNO Phoenix rows are only
+    a cross-check). 15 lakes: the 7 in lakes.json plus bite_statewide.STATEWIDE_LAKES (weather.json has
+    all 15; lakes.json is not changed). Best effort: never aborts the refresh; on any failure the previous
+    file is kept. Lives under lake/az/ because the daily-refresh workflow already commits that path."""
+    try:
+        import bite_statewide  # noqa: E402  (stdlib only, no network)
+        if WEATHER_DOC is None:
+            raise RuntimeError("weather.json unavailable this run")
+        sdoc = bite_statewide.build(WEATHER_DOC, bite_statewide.astro_from_by_day(bs["by_day"]), NOW, score_day,
+                                    bite_statewide.all_lakes(doc),
+                                    (doc.get("fishing_today") or {}).get("score"))
+        bite_statewide.validate(sdoc)
+        (ROOT / bite_statewide.OUT_REL).write_text(bite_statewide.dumps(sdoc), encoding="utf-8")
+        log("bite-statewide.json updated: " + ", ".join(f"{r['key']} {r['score']}" for r in sdoc["ranking_today"]))
+        for lk in sdoc["lakes"]:
+            if lk["unavailable"]:
+                log(f"WARN bite-statewide {lk['key']}: {lk['unavailable']}")
+        ac = sdoc.get("astro_check") or {}
+        if ac.get("max_diff_min", 0) > 3 or ac.get("missing"):
+            log(f"WARN bite-statewide sun/moon vs USNO: {ac}")
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN bite-statewide.json not written: {e}")
+
+
 def main():
     idx = ROOT / "index.html"
     orig = idx.read_text(encoding="utf-8")
@@ -1679,6 +1713,7 @@ def main():
     update_seo_freshness()
     ensure_search_console_verification()
     (ROOT / "lakes.json").write_bytes(raw)
+    write_bite_statewide(doc, bs)
     # guides.json: static guide copy for the app (docs/guides-json.md). Best-effort: a failure only
     # warns and leaves the previous guides.json; it never aborts the refresh. Writes only on change.
     try:

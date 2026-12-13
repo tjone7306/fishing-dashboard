@@ -2,3 +2,9 @@
 __pycache__/
 sat/**/*.tmp*
 _site/
+node_modules/
+.dev.vars
+.env
+.wrangler/
+_site/
+ops/analytics-sanity.env

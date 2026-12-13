@@ -1,0 +1,1339 @@
+{
+ "source": "b4u.fish scripts/refresh.py score_day (fishing-dashboard 584730b)",
+ "cases": [
+  {
+   "name": "phoenix-live-2026-12-04",
+   "input": {
+    "date": "2026-12-04",
+    "_t6": 0.04,
+    "_t24": -0.06,
+    "sunrise": "07:17",
+    "sunset": "17:20",
+    "moon_upper": "08:54",
+    "moon_lower": "21:19",
+    "moonrise": "03:17",
+    "moonset": "14:25",
+    "wind_dir": "",
+    "wind_mph": 0,
+    "cloud_pct_avg": 66,
+    "high_f": 66,
+    "low_f": 46,
+    "moon_phase": "Waning Crescent"
+   },
+   "front_phase": "stable",
+   "press_label": "rising",
+   "expected": {
+    "score": 52,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "7:54 AM – 9:54 AM",
+    "reason": "Rising pressure (no front) + waning crescent overhead window near dawn/dusk"
+   }
+  },
+  {
+   "name": "prefront-falling-fast-spring",
+   "input": {
+    "date": "2027-04-10",
+    "_t6": -0.06,
+    "_t24": -0.12,
+    "sunrise": "06:10",
+    "sunset": "18:55",
+    "moon_upper": "06:30",
+    "moon_lower": "18:55",
+    "moonrise": "00:40",
+    "moonset": "12:20",
+    "wind_dir": "SW",
+    "wind_mph": 9,
+    "cloud_pct_avg": 70,
+    "high_f": 80,
+    "low_f": 60,
+    "moon_phase": "Full Moon"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 84,
+    "tier": "good",
+    "verdict": "Solid bite",
+    "best_window": "5:30 AM – 7:30 AM",
+    "reason": "Falling fast pressure (falling ahead of a front) + full moon overhead window near dawn/dusk"
+   }
+  },
+  {
+   "name": "postfront-rising-fast-hot",
+   "input": {
+    "date": "2027-07-02",
+    "_t6": 0.07,
+    "_t24": 0.1,
+    "sunrise": "05:20",
+    "sunset": "19:40",
+    "moon_upper": "13:00",
+    "moon_lower": "01:25",
+    "moonrise": "07:00",
+    "moonset": "19:30",
+    "wind_dir": "E",
+    "wind_mph": 22,
+    "cloud_pct_avg": 5,
+    "high_f": 112,
+    "low_f": 88,
+    "moon_phase": "Waxing Gibbous"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising-fast",
+   "expected": {
+    "score": 27,
+    "tier": "skip",
+    "verdict": "Save the gas",
+    "best_window": "12:00 PM – 2:00 PM",
+    "reason": "Rising fast pressure (rising behind a front) + waxing gibbous overhead window + hot (112°)"
+   }
+  },
+  {
+   "name": "no-upper-transit",
+   "input": {
+    "date": "2026-12-23",
+    "_t6": 0.0,
+    "_t24": 0.0,
+    "sunrise": "07:31",
+    "sunset": "17:25",
+    "moon_upper": null,
+    "moon_lower": null,
+    "moonrise": "17:05",
+    "moonset": "07:20",
+    "wind_dir": "NNE",
+    "wind_mph": 3,
+    "cloud_pct_avg": 20,
+    "high_f": 54,
+    "low_f": 38,
+    "moon_phase": "Full Moon"
+   },
+   "front_phase": "stable",
+   "press_label": "stable",
+   "expected": {
+    "score": 47,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "6:20 AM – 8:20 AM",
+    "reason": "Stable pressure (no front) + full moon moonset window near dawn/dusk + cold (54°)"
+   }
+  },
+  {
+   "name": "night-only-windows",
+   "input": {
+    "date": "2026-12-20",
+    "_t6": 0.02,
+    "_t24": 0.03,
+    "sunrise": "07:30",
+    "sunset": "17:24",
+    "moon_upper": "23:30",
+    "moon_lower": "11:55",
+    "moonrise": "16:10",
+    "moonset": "04:40",
+    "wind_dir": "WNW",
+    "wind_mph": 16,
+    "cloud_pct_avg": 35,
+    "high_f": 65,
+    "low_f": 45,
+    "moon_phase": "Waxing Gibbous"
+   },
+   "front_phase": "stable",
+   "press_label": "rising",
+   "expected": {
+    "score": 53,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "10:55 AM – 12:55 PM",
+    "reason": "Rising pressure (no front) + waxing gibbous underfoot window"
+   }
+  },
+  {
+   "name": "cold-calm-clear",
+   "input": {
+    "date": "2027-01-15",
+    "_t6": -0.02,
+    "_t24": -0.03,
+    "sunrise": "07:32",
+    "sunset": "17:45",
+    "moon_upper": "17:10",
+    "moon_lower": "05:35",
+    "moonrise": "11:00",
+    "moonset": "23:50",
+    "wind_dir": "N",
+    "wind_mph": 2,
+    "cloud_pct_avg": 0,
+    "high_f": 52,
+    "low_f": 33,
+    "moon_phase": "Waxing Crescent"
+   },
+   "front_phase": "stable",
+   "press_label": "falling",
+   "expected": {
+    "score": 51,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "4:35 AM – 6:35 AM",
+    "reason": "Falling pressure (no front) + waxing crescent underfoot window near dawn/dusk + cold (52°)"
+   }
+  },
+  {
+   "name": "band-edge-54-1",
+   "input": {
+    "date": "2027-07-29",
+    "_t6": -0.02,
+    "_t24": 0.09,
+    "sunrise": "05:32",
+    "sunset": "17:53",
+    "moon_upper": "08:10",
+    "moon_lower": "20:35",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "NNW",
+    "wind_mph": 16,
+    "cloud_pct_avg": 48,
+    "high_f": 91,
+    "low_f": 72,
+    "moon_phase": "Waning Crescent"
+   },
+   "front_phase": "post-front",
+   "press_label": "falling",
+   "expected": {
+    "score": 54,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "7:10 AM – 9:10 AM",
+    "reason": "Falling pressure (rising behind a front) + waning crescent overhead window"
+   }
+  },
+  {
+   "name": "band-edge-34-1",
+   "input": {
+    "date": "2026-06-20",
+    "_t6": 0.03,
+    "_t24": 0.12,
+    "sunrise": "06:00",
+    "sunset": "18:44",
+    "moon_upper": "14:40",
+    "moon_lower": "03:05",
+    "moonrise": "16:32",
+    "moonset": "02:28",
+    "wind_dir": "WSW",
+    "wind_mph": 28,
+    "cloud_pct_avg": 41,
+    "high_f": 110,
+    "low_f": 83,
+    "moon_phase": "New Moon"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 34,
+    "tier": "skip",
+    "verdict": "Save the gas",
+    "best_window": "1:40 PM – 3:40 PM",
+    "reason": "Rising pressure (rising behind a front) + new moon overhead window + hot (110°)"
+   }
+  },
+  {
+   "name": "band-edge-35-1",
+   "input": {
+    "date": "2026-04-25",
+    "_t6": 0.048,
+    "_t24": 0.19,
+    "sunrise": "07:36",
+    "sunset": "19:35",
+    "moon_upper": "10:08",
+    "moon_lower": "22:33",
+    "moonrise": null,
+    "moonset": "22:16",
+    "wind_dir": "ESE",
+    "wind_mph": 2,
+    "cloud_pct_avg": 97,
+    "high_f": 87,
+    "low_f": 56,
+    "moon_phase": "Waxing Crescent"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 35,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "9:08 AM – 11:08 AM",
+    "reason": "Rising pressure (rising behind a front) + waxing crescent overhead window"
+   }
+  },
+  {
+   "name": "band-edge-54-2",
+   "input": {
+    "date": "2027-02-17",
+    "_t6": -0.07,
+    "_t24": 0.13,
+    "sunrise": "07:19",
+    "sunset": "18:33",
+    "moon_upper": "23:12",
+    "moon_lower": "11:37",
+    "moonrise": null,
+    "moonset": "17:00",
+    "wind_dir": "",
+    "wind_mph": 23,
+    "cloud_pct_avg": 32,
+    "high_f": 89,
+    "low_f": 78,
+    "moon_phase": "New Moon"
+   },
+   "front_phase": "post-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 54,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "10:37 AM – 12:37 PM",
+    "reason": "Falling fast pressure (rising behind a front) + new moon underfoot window"
+   }
+  },
+  {
+   "name": "band-edge-55-1",
+   "input": {
+    "date": "2026-01-28",
+    "_t6": -0.08,
+    "_t24": 0.14,
+    "sunrise": "06:29",
+    "sunset": "18:07",
+    "moon_upper": "16:22",
+    "moon_lower": "04:47",
+    "moonrise": "08:33",
+    "moonset": null,
+    "wind_dir": "SSW",
+    "wind_mph": 20,
+    "cloud_pct_avg": 32,
+    "high_f": 67,
+    "low_f": 57,
+    "moon_phase": "Waning Gibbous"
+   },
+   "front_phase": "post-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 55,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "3:22 PM – 5:22 PM",
+    "reason": "Falling fast pressure (rising behind a front) + waning gibbous overhead window near dawn/dusk"
+   }
+  },
+  {
+   "name": "band-edge-70-1",
+   "input": {
+    "date": "2026-07-04",
+    "_t6": -0.043,
+    "_t24": -0.17,
+    "sunrise": "05:24",
+    "sunset": "19:46",
+    "moon_upper": "17:00",
+    "moon_lower": "05:25",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "ESE",
+    "wind_mph": 18,
+    "cloud_pct_avg": 95,
+    "high_f": 93,
+    "low_f": 75,
+    "moon_phase": "First Quarter"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling",
+   "expected": {
+    "score": 70,
+    "tier": "good",
+    "verdict": "Solid bite",
+    "best_window": "4:25 AM – 6:25 AM",
+    "reason": "Falling pressure (falling ahead of a front) + first quarter underfoot window near dawn/dusk"
+   }
+  },
+  {
+   "name": "band-edge-69-1",
+   "input": {
+    "date": "2026-01-28",
+    "_t6": -0.02,
+    "_t24": -0.1,
+    "sunrise": "06:46",
+    "sunset": "19:01",
+    "moon_upper": "08:07",
+    "moon_lower": "20:32",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "ENE",
+    "wind_mph": 15,
+    "cloud_pct_avg": 17,
+    "high_f": 88,
+    "low_f": 60,
+    "moon_phase": "Waxing Crescent"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling",
+   "expected": {
+    "score": 69,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "7:07 AM – 9:07 AM",
+    "reason": "Falling pressure (falling ahead of a front) + waxing crescent overhead window near dawn/dusk"
+   }
+  },
+  {
+   "name": "band-edge-69-2",
+   "input": {
+    "date": "2027-11-04",
+    "_t6": -0.03,
+    "_t24": -0.12,
+    "sunrise": "06:04",
+    "sunset": "17:55",
+    "moon_upper": "00:05",
+    "moon_lower": "12:30",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "N",
+    "wind_mph": 7,
+    "cloud_pct_avg": 72,
+    "high_f": 85,
+    "low_f": 62,
+    "moon_phase": "Waning Crescent"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling",
+   "expected": {
+    "score": 69,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "11:30 AM – 1:30 PM",
+    "reason": "Falling pressure (falling ahead of a front) + waning crescent underfoot window"
+   }
+  },
+  {
+   "name": "band-edge-34-2",
+   "input": {
+    "date": "2027-10-09",
+    "_t6": 0.028,
+    "_t24": 0.11,
+    "sunrise": "05:31",
+    "sunset": "19:04",
+    "moon_upper": "23:20",
+    "moon_lower": "11:45",
+    "moonrise": null,
+    "moonset": "01:33",
+    "wind_dir": "NE",
+    "wind_mph": 6,
+    "cloud_pct_avg": 77,
+    "high_f": 49,
+    "low_f": 18,
+    "moon_phase": "First Quarter"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 34,
+    "tier": "skip",
+    "verdict": "Save the gas",
+    "best_window": "10:45 AM – 12:45 PM",
+    "reason": "Rising pressure (rising behind a front) + first quarter underfoot window + cold (49°)"
+   }
+  },
+  {
+   "name": "band-edge-55-2",
+   "input": {
+    "date": "2026-02-18",
+    "_t6": -0.06,
+    "_t24": 0.12,
+    "sunrise": "07:29",
+    "sunset": "18:02",
+    "moon_upper": "07:46",
+    "moon_lower": "20:11",
+    "moonrise": null,
+    "moonset": "01:10",
+    "wind_dir": "ENE",
+    "wind_mph": 18,
+    "cloud_pct_avg": 65,
+    "high_f": 42,
+    "low_f": 34,
+    "moon_phase": "Waning Gibbous"
+   },
+   "front_phase": "post-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 55,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "6:46 AM – 8:46 AM",
+    "reason": "Falling fast pressure (rising behind a front) + waning gibbous overhead window near dawn/dusk + cold (42°)"
+   }
+  },
+  {
+   "name": "band-edge-70-2",
+   "input": {
+    "date": "2026-12-11",
+    "_t6": -0.04,
+    "_t24": -0.0,
+    "sunrise": "06:22",
+    "sunset": "18:48",
+    "moon_upper": "06:50",
+    "moon_lower": "19:15",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "ESE",
+    "wind_mph": 12,
+    "cloud_pct_avg": 1,
+    "high_f": 88,
+    "low_f": 79,
+    "moon_phase": "New Moon"
+   },
+   "front_phase": "stable",
+   "press_label": "falling",
+   "expected": {
+    "score": 70,
+    "tier": "good",
+    "verdict": "Solid bite",
+    "best_window": "5:50 AM – 7:50 AM",
+    "reason": "Falling pressure (no front) + new moon overhead window near dawn/dusk"
+   }
+  },
+  {
+   "name": "band-edge-35-2",
+   "input": {
+    "date": "2027-11-19",
+    "_t6": 0.025,
+    "_t24": 0.1,
+    "sunrise": "06:25",
+    "sunset": "18:36",
+    "moon_upper": null,
+    "moon_lower": null,
+    "moonrise": null,
+    "moonset": "06:47",
+    "wind_dir": "ESE",
+    "wind_mph": 11,
+    "cloud_pct_avg": 62,
+    "high_f": 52,
+    "low_f": 39,
+    "moon_phase": "First Quarter"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 35,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "5:47 AM – 7:47 AM",
+    "reason": "Rising pressure (rising behind a front) + first quarter moonset window near dawn/dusk + cold (52°)"
+   }
+  },
+  {
+   "name": "band-edge-84-1",
+   "input": {
+    "date": "2026-04-19",
+    "_t6": -0.03,
+    "_t24": -0.12,
+    "sunrise": "07:39",
+    "sunset": "19:27",
+    "moon_upper": "08:09",
+    "moon_lower": "20:34",
+    "moonrise": null,
+    "moonset": "13:12",
+    "wind_dir": "SW",
+    "wind_mph": 11,
+    "cloud_pct_avg": 59,
+    "high_f": 100,
+    "low_f": 71,
+    "moon_phase": "Waxing Crescent"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling",
+   "expected": {
+    "score": 84,
+    "tier": "good",
+    "verdict": "Solid bite",
+    "best_window": "7:09 AM – 9:09 AM",
+    "reason": "Falling pressure (falling ahead of a front) + waxing crescent overhead window near dawn/dusk + hot (100°)"
+   }
+  },
+  {
+   "name": "band-edge-84-2",
+   "input": {
+    "date": "2026-10-25",
+    "_t6": -0.06,
+    "_t24": -0.13,
+    "sunrise": "07:02",
+    "sunset": "18:01",
+    "moon_upper": "09:46",
+    "moon_lower": "22:11",
+    "moonrise": null,
+    "moonset": "09:12",
+    "wind_dir": "W",
+    "wind_mph": 19,
+    "cloud_pct_avg": 68,
+    "high_f": 99,
+    "low_f": 72,
+    "moon_phase": "Waning Gibbous"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 84,
+    "tier": "good",
+    "verdict": "Solid bite",
+    "best_window": "8:46 AM – 10:46 AM",
+    "reason": "Falling fast pressure (falling ahead of a front) + waning gibbous overhead window"
+   }
+  },
+  {
+   "name": "band-edge-85-1",
+   "input": {
+    "date": "2027-10-20",
+    "_t6": -0.09,
+    "_t24": -0.19,
+    "sunrise": "07:08",
+    "sunset": "18:01",
+    "moon_upper": "05:37",
+    "moon_lower": "18:02",
+    "moonrise": "03:59",
+    "moonset": "22:43",
+    "wind_dir": "W",
+    "wind_mph": 6,
+    "cloud_pct_avg": 55,
+    "high_f": 82,
+    "low_f": 66,
+    "moon_phase": "Waning Crescent"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 85,
+    "tier": "peak",
+    "verdict": "Drop everything",
+    "best_window": "4:37 AM – 6:37 AM",
+    "reason": "Falling fast pressure (falling ahead of a front) + waning crescent overhead window near dawn/dusk"
+   }
+  },
+  {
+   "name": "band-edge-85-2",
+   "input": {
+    "date": "2026-04-19",
+    "_t6": -0.08,
+    "_t24": -0.09,
+    "sunrise": "05:26",
+    "sunset": "19:08",
+    "moon_upper": "21:26",
+    "moon_lower": "09:51",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "SW",
+    "wind_mph": 12,
+    "cloud_pct_avg": 27,
+    "high_f": 83,
+    "low_f": 65,
+    "moon_phase": "Waning Gibbous"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 85,
+    "tier": "peak",
+    "verdict": "Drop everything",
+    "best_window": "8:26 PM – 10:26 PM",
+    "reason": "Falling fast pressure (falling ahead of a front) + waning gibbous overhead window near dawn/dusk"
+   }
+  },
+  {
+   "name": "random-1",
+   "input": {
+    "date": "2027-01-25",
+    "_t6": 0.01,
+    "_t24": 0.06,
+    "sunrise": "07:11",
+    "sunset": "17:58",
+    "moon_upper": "23:47",
+    "moon_lower": "12:12",
+    "moonrise": "13:20",
+    "moonset": "04:10",
+    "wind_dir": "ESE",
+    "wind_mph": 2,
+    "cloud_pct_avg": 0,
+    "high_f": 74,
+    "low_f": 61,
+    "moon_phase": "First Quarter"
+   },
+   "front_phase": "stable",
+   "press_label": "stable",
+   "expected": {
+    "score": 44,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "11:12 AM – 1:12 PM",
+    "reason": "Stable pressure (no front) + first quarter underfoot window"
+   }
+  },
+  {
+   "name": "random-2",
+   "input": {
+    "date": "2027-07-24",
+    "_t6": -0.003,
+    "_t24": -0.01,
+    "sunrise": "06:01",
+    "sunset": "19:09",
+    "moon_upper": "06:36",
+    "moon_lower": "19:01",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "NNW",
+    "wind_mph": 27,
+    "cloud_pct_avg": 50,
+    "high_f": 90,
+    "low_f": 76,
+    "moon_phase": "Full Moon"
+   },
+   "front_phase": "stable",
+   "press_label": "stable",
+   "expected": {
+    "score": 60,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "5:36 AM – 7:36 AM",
+    "reason": "Stable pressure (no front) + full moon overhead window near dawn/dusk"
+   }
+  },
+  {
+   "name": "random-3",
+   "input": {
+    "date": "2026-12-07",
+    "_t6": 0.003,
+    "_t24": 0.01,
+    "sunrise": "06:26",
+    "sunset": "19:25",
+    "moon_upper": "16:08",
+    "moon_lower": "04:33",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "S",
+    "wind_mph": 26,
+    "cloud_pct_avg": 94,
+    "high_f": 47,
+    "low_f": 21,
+    "moon_phase": "First Quarter"
+   },
+   "front_phase": "stable",
+   "press_label": "stable",
+   "expected": {
+    "score": 56,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "3:08 PM – 5:08 PM",
+    "reason": "Stable pressure (no front) + first quarter overhead window + cold (47°)"
+   }
+  },
+  {
+   "name": "random-4",
+   "input": {
+    "date": "2026-07-31",
+    "_t6": 0.04,
+    "_t24": 0.16,
+    "sunrise": "07:35",
+    "sunset": "19:24",
+    "moon_upper": "20:43",
+    "moon_lower": "09:08",
+    "moonrise": null,
+    "moonset": "04:35",
+    "wind_dir": "WNW",
+    "wind_mph": 19,
+    "cloud_pct_avg": 45,
+    "high_f": 37,
+    "low_f": 8,
+    "moon_phase": "Full Moon"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 43,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "8:08 AM – 10:08 AM",
+    "reason": "Rising pressure (rising behind a front) + full moon underfoot window near dawn/dusk + cold (37°)"
+   }
+  },
+  {
+   "name": "random-5",
+   "input": {
+    "date": "2026-05-16",
+    "_t6": 0.09,
+    "_t24": -0.11,
+    "sunrise": "07:22",
+    "sunset": "18:35",
+    "moon_upper": "02:49",
+    "moon_lower": "15:14",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "NW",
+    "wind_mph": 15,
+    "cloud_pct_avg": 76,
+    "high_f": 52,
+    "low_f": 29,
+    "moon_phase": "Waxing Gibbous"
+   },
+   "front_phase": "pre-front",
+   "press_label": "rising-fast",
+   "expected": {
+    "score": 52,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "2:14 PM – 4:14 PM",
+    "reason": "Rising fast pressure (falling ahead of a front) + waxing gibbous underfoot window + cold (52°)"
+   }
+  },
+  {
+   "name": "random-6",
+   "input": {
+    "date": "2026-08-29",
+    "_t6": 0.0,
+    "_t24": 0.18,
+    "sunrise": "05:25",
+    "sunset": "19:46",
+    "moon_upper": "04:16",
+    "moon_lower": "16:41",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "NW",
+    "wind_mph": 13,
+    "cloud_pct_avg": 93,
+    "high_f": 52,
+    "low_f": 22,
+    "moon_phase": "Full Moon"
+   },
+   "front_phase": "post-front",
+   "press_label": "stable",
+   "expected": {
+    "score": 50,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "3:41 PM – 5:41 PM",
+    "reason": "Stable pressure (rising behind a front) + full moon underfoot window + cold (52°)"
+   }
+  },
+  {
+   "name": "random-7",
+   "input": {
+    "date": "2026-03-30",
+    "_t6": -0.03,
+    "_t24": -0.15,
+    "sunrise": "07:16",
+    "sunset": "18:28",
+    "moon_upper": "15:28",
+    "moon_lower": "03:53",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "NNW",
+    "wind_mph": 21,
+    "cloud_pct_avg": 68,
+    "high_f": 60,
+    "low_f": 50,
+    "moon_phase": "Waxing Gibbous"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling",
+   "expected": {
+    "score": 59,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "2:28 PM – 4:28 PM",
+    "reason": "Falling pressure (falling ahead of a front) + waxing gibbous overhead window"
+   }
+  },
+  {
+   "name": "random-8",
+   "input": {
+    "date": "2026-09-03",
+    "_t6": 0.05,
+    "_t24": 0.2,
+    "sunrise": "05:40",
+    "sunset": "17:35",
+    "moon_upper": "20:20",
+    "moon_lower": "08:45",
+    "moonrise": "01:57",
+    "moonset": "04:46",
+    "wind_dir": "NNE",
+    "wind_mph": 27,
+    "cloud_pct_avg": 92,
+    "high_f": 111,
+    "low_f": 87,
+    "moon_phase": "New Moon"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 33,
+    "tier": "skip",
+    "verdict": "Save the gas",
+    "best_window": "7:45 AM – 9:45 AM",
+    "reason": "Rising pressure (rising behind a front) + new moon underfoot window + hot (111°)"
+   }
+  },
+  {
+   "name": "random-9",
+   "input": {
+    "date": "2026-12-15",
+    "_t6": 0.03,
+    "_t24": 0.12,
+    "sunrise": "06:28",
+    "sunset": "17:30",
+    "moon_upper": "06:51",
+    "moon_lower": "19:16",
+    "moonrise": "05:24",
+    "moonset": "17:12",
+    "wind_dir": "",
+    "wind_mph": 2,
+    "cloud_pct_avg": 5,
+    "high_f": 35,
+    "low_f": 26,
+    "moon_phase": "Waxing Gibbous"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 30,
+    "tier": "skip",
+    "verdict": "Save the gas",
+    "best_window": "5:51 AM – 7:51 AM",
+    "reason": "Rising pressure (rising behind a front) + waxing gibbous overhead window near dawn/dusk + cold (35°)"
+   }
+  },
+  {
+   "name": "random-10",
+   "input": {
+    "date": "2027-03-03",
+    "_t6": -0.03,
+    "_t24": 0.14,
+    "sunrise": "07:13",
+    "sunset": "19:47",
+    "moon_upper": "20:12",
+    "moon_lower": "08:37",
+    "moonrise": "21:23",
+    "moonset": null,
+    "wind_dir": "WSW",
+    "wind_mph": 27,
+    "cloud_pct_avg": 65,
+    "high_f": 44,
+    "low_f": 14,
+    "moon_phase": "New Moon"
+   },
+   "front_phase": "post-front",
+   "press_label": "falling",
+   "expected": {
+    "score": 53,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "7:37 AM – 9:37 AM",
+    "reason": "Falling pressure (rising behind a front) + new moon underfoot window near dawn/dusk + cold (44°)"
+   }
+  },
+  {
+   "name": "random-11",
+   "input": {
+    "date": "2027-01-16",
+    "_t6": -0.05,
+    "_t24": -0.2,
+    "sunrise": "06:25",
+    "sunset": "19:38",
+    "moon_upper": "14:13",
+    "moon_lower": "02:38",
+    "moonrise": "21:24",
+    "moonset": null,
+    "wind_dir": "SW",
+    "wind_mph": 24,
+    "cloud_pct_avg": 29,
+    "high_f": 101,
+    "low_f": 80,
+    "moon_phase": "Waning Gibbous"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 61,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "1:13 PM – 3:13 PM",
+    "reason": "Falling fast pressure (falling ahead of a front) + waning gibbous overhead window + hot (101°)"
+   }
+  },
+  {
+   "name": "random-12",
+   "input": {
+    "date": "2027-05-12",
+    "_t6": -0.015,
+    "_t24": -0.06,
+    "sunrise": "07:16",
+    "sunset": "18:53",
+    "moon_upper": "21:20",
+    "moon_lower": "09:45",
+    "moonrise": null,
+    "moonset": "22:13",
+    "wind_dir": "E",
+    "wind_mph": 9,
+    "cloud_pct_avg": 21,
+    "high_f": 63,
+    "low_f": 53,
+    "moon_phase": "First Quarter"
+   },
+   "front_phase": "stable",
+   "press_label": "falling",
+   "expected": {
+    "score": 63,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "8:45 AM – 10:45 AM",
+    "reason": "Falling pressure (no front) + first quarter underfoot window near dawn/dusk"
+   }
+  },
+  {
+   "name": "random-13",
+   "input": {
+    "date": "2027-09-04",
+    "_t6": 0.003,
+    "_t24": 0.01,
+    "sunrise": "06:19",
+    "sunset": "19:16",
+    "moon_upper": "11:17",
+    "moon_lower": "23:42",
+    "moonrise": "02:25",
+    "moonset": "15:25",
+    "wind_dir": "SW",
+    "wind_mph": 17,
+    "cloud_pct_avg": 64,
+    "high_f": 82,
+    "low_f": 52,
+    "moon_phase": "Waning Gibbous"
+   },
+   "front_phase": "stable",
+   "press_label": "stable",
+   "expected": {
+    "score": 66,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "10:17 AM – 12:17 PM",
+    "reason": "Stable pressure (no front) + waning gibbous overhead window"
+   }
+  },
+  {
+   "name": "random-14",
+   "input": {
+    "date": "2027-05-29",
+    "_t6": -0.01,
+    "_t24": 0.11,
+    "sunrise": "05:52",
+    "sunset": "19:46",
+    "moon_upper": "12:42",
+    "moon_lower": "01:07",
+    "moonrise": "17:39",
+    "moonset": null,
+    "wind_dir": "ENE",
+    "wind_mph": 26,
+    "cloud_pct_avg": 52,
+    "high_f": 112,
+    "low_f": 101,
+    "moon_phase": "First Quarter"
+   },
+   "front_phase": "post-front",
+   "press_label": "stable",
+   "expected": {
+    "score": 33,
+    "tier": "skip",
+    "verdict": "Save the gas",
+    "best_window": "11:42 AM – 1:42 PM",
+    "reason": "Stable pressure (rising behind a front) + first quarter overhead window + hot (112°)"
+   }
+  },
+  {
+   "name": "random-15",
+   "input": {
+    "date": "2026-12-20",
+    "_t6": -0.07,
+    "_t24": -0.18,
+    "sunrise": "07:11",
+    "sunset": "19:48",
+    "moon_upper": "22:12",
+    "moon_lower": "10:37",
+    "moonrise": "18:42",
+    "moonset": "15:01",
+    "wind_dir": "NE",
+    "wind_mph": 14,
+    "cloud_pct_avg": 75,
+    "high_f": 40,
+    "low_f": 32,
+    "moon_phase": "Waxing Crescent"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 64,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "9:37 AM – 11:37 AM",
+    "reason": "Falling fast pressure (falling ahead of a front) + waxing crescent underfoot window + cold (40°)"
+   }
+  },
+  {
+   "name": "random-16",
+   "input": {
+    "date": "2027-07-08",
+    "_t6": 0.04,
+    "_t24": -0.1,
+    "sunrise": "06:45",
+    "sunset": "17:45",
+    "moon_upper": "00:49",
+    "moon_lower": "13:14",
+    "moonrise": "02:06",
+    "moonset": null,
+    "wind_dir": "SSE",
+    "wind_mph": 18,
+    "cloud_pct_avg": 32,
+    "high_f": 95,
+    "low_f": 87,
+    "moon_phase": "Waning Gibbous"
+   },
+   "front_phase": "pre-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 51,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "12:14 PM – 2:14 PM",
+    "reason": "Rising pressure (falling ahead of a front) + waning gibbous underfoot window"
+   }
+  },
+  {
+   "name": "random-17",
+   "input": {
+    "date": "2026-07-14",
+    "_t6": 0.045,
+    "_t24": 0.18,
+    "sunrise": "06:31",
+    "sunset": "19:35",
+    "moon_upper": "22:38",
+    "moon_lower": "11:03",
+    "moonrise": null,
+    "moonset": "10:07",
+    "wind_dir": "SSE",
+    "wind_mph": 21,
+    "cloud_pct_avg": 67,
+    "high_f": 76,
+    "low_f": 65,
+    "moon_phase": "First Quarter"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 39,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "10:03 AM – 12:03 PM",
+    "reason": "Rising pressure (rising behind a front) + first quarter underfoot window"
+   }
+  },
+  {
+   "name": "random-18",
+   "input": {
+    "date": "2026-12-04",
+    "_t6": -0.018,
+    "_t24": -0.07,
+    "sunrise": "06:13",
+    "sunset": "19:39",
+    "moon_upper": "01:12",
+    "moon_lower": "13:37",
+    "moonrise": "02:14",
+    "moonset": null,
+    "wind_dir": "NW",
+    "wind_mph": 18,
+    "cloud_pct_avg": 29,
+    "high_f": 40,
+    "low_f": 24,
+    "moon_phase": "Waxing Crescent"
+   },
+   "front_phase": "stable",
+   "press_label": "falling",
+   "expected": {
+    "score": 51,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "12:37 PM – 2:37 PM",
+    "reason": "Falling pressure (no front) + waxing crescent underfoot window + cold (40°)"
+   }
+  },
+  {
+   "name": "random-19",
+   "input": {
+    "date": "2027-10-10",
+    "_t6": -0.08,
+    "_t24": -0.14,
+    "sunrise": "05:36",
+    "sunset": "19:32",
+    "moon_upper": "02:12",
+    "moon_lower": "14:37",
+    "moonrise": null,
+    "moonset": "01:44",
+    "wind_dir": "WSW",
+    "wind_mph": 13,
+    "cloud_pct_avg": 8,
+    "high_f": 59,
+    "low_f": 37,
+    "moon_phase": "First Quarter"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling-fast",
+   "expected": {
+    "score": 62,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "1:37 PM – 3:37 PM",
+    "reason": "Falling fast pressure (falling ahead of a front) + first quarter underfoot window"
+   }
+  },
+  {
+   "name": "random-20",
+   "input": {
+    "date": "2026-11-05",
+    "_t6": 0.0,
+    "_t24": 0.0,
+    "sunrise": "06:48",
+    "sunset": "19:01",
+    "moon_upper": "10:42",
+    "moon_lower": "23:07",
+    "moonrise": "07:25",
+    "moonset": null,
+    "wind_dir": "NNW",
+    "wind_mph": 9,
+    "cloud_pct_avg": 0,
+    "high_f": 64,
+    "low_f": 33,
+    "moon_phase": "Waxing Crescent"
+   },
+   "front_phase": "stable",
+   "press_label": "stable",
+   "expected": {
+    "score": 57,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "9:42 AM – 11:42 AM",
+    "reason": "Stable pressure (no front) + waxing crescent overhead window"
+   }
+  },
+  {
+   "name": "random-21",
+   "input": {
+    "date": "2026-01-02",
+    "_t6": 0.022,
+    "_t24": 0.09,
+    "sunrise": "05:40",
+    "sunset": "19:10",
+    "moon_upper": "02:43",
+    "moon_lower": "15:08",
+    "moonrise": null,
+    "moonset": null,
+    "wind_dir": "SE",
+    "wind_mph": 16,
+    "cloud_pct_avg": 87,
+    "high_f": 49,
+    "low_f": 39,
+    "moon_phase": "Third Quarter"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 38,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "2:08 PM – 4:08 PM",
+    "reason": "Rising pressure (rising behind a front) + third quarter underfoot window + cold (49°)"
+   }
+  },
+  {
+   "name": "random-22",
+   "input": {
+    "date": "2026-12-07",
+    "_t6": 0.015,
+    "_t24": 0.06,
+    "sunrise": "05:59",
+    "sunset": "19:10",
+    "moon_upper": "14:23",
+    "moon_lower": "02:48",
+    "moonrise": null,
+    "moonset": "22:52",
+    "wind_dir": "W",
+    "wind_mph": 26,
+    "cloud_pct_avg": 32,
+    "high_f": 41,
+    "low_f": 29,
+    "moon_phase": "New Moon"
+   },
+   "front_phase": "stable",
+   "press_label": "rising",
+   "expected": {
+    "score": 43,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "1:23 PM – 3:23 PM",
+    "reason": "Rising pressure (no front) + new moon overhead window + cold (41°)"
+   }
+  },
+  {
+   "name": "random-23",
+   "input": {
+    "date": "2026-12-11",
+    "_t6": -0.03,
+    "_t24": -0.13,
+    "sunrise": "05:50",
+    "sunset": "18:19",
+    "moon_upper": "05:45",
+    "moon_lower": "18:10",
+    "moonrise": "01:13",
+    "moonset": null,
+    "wind_dir": "SSE",
+    "wind_mph": 1,
+    "cloud_pct_avg": 100,
+    "high_f": 114,
+    "low_f": 84,
+    "moon_phase": "New Moon"
+   },
+   "front_phase": "pre-front",
+   "press_label": "falling",
+   "expected": {
+    "score": 64,
+    "tier": "fair",
+    "verdict": "Workable",
+    "best_window": "4:45 AM – 6:45 AM",
+    "reason": "Falling pressure (falling ahead of a front) + new moon overhead window near dawn/dusk + hot (114°)"
+   }
+  },
+  {
+   "name": "random-24",
+   "input": {
+    "date": "2027-08-01",
+    "_t6": 0.037,
+    "_t24": 0.15,
+    "sunrise": "06:09",
+    "sunset": "18:38",
+    "moon_upper": "21:08",
+    "moon_lower": "09:33",
+    "moonrise": null,
+    "moonset": "15:02",
+    "wind_dir": "E",
+    "wind_mph": 13,
+    "cloud_pct_avg": 6,
+    "high_f": 64,
+    "low_f": 41,
+    "moon_phase": "Waxing Gibbous"
+   },
+   "front_phase": "post-front",
+   "press_label": "rising",
+   "expected": {
+    "score": 39,
+    "tier": "tough",
+    "verdict": "Tough day",
+    "best_window": "8:08 PM – 10:08 PM",
+    "reason": "Rising pressure (rising behind a front) + waxing gibbous overhead window near dawn/dusk"
+   }
+  }
+ ]
+}

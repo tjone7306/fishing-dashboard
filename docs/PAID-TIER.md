@@ -1,0 +1,52 @@
+# b4u.fish paid web tier (branch web/paid-tier)
+
+Nothing here is live. Main is untouched; the branch is never merged or deployed by Claude.
+
+## Pieces
+| Part | Where | Notes |
+|---|---|---|
+| Topo assets | `scripts/build_topo_web.py` → `paid/topo/` | heights: raw uint16 LE, gzipped, `ft = min_ft + v*scale_ft`; masks: 1-channel 8-bit PNG; aerials: WebP ≤2048 px; slim `meta.json` with `navd88_minus_srp_offset_ft`, `full_pool_ft`, `grid_datum`. 5.5 MB total, one lake at a time. `--check` verifies decode vs the source. |
+| 3D viewer | `paid/3d.html`, `paid/js/viewer.js`, `paid/js/topo-core.js` | three r187 vendored (`tools/vendor-three`). Water plane = lakes.json `elevation_ft` in the grid datum (both are the reporting datum). Tap two points → depth profile. Orbit/drag, tilt (iOS permission from a tap; Android direct; desktop drag). Phones use every 2nd grid point and DPR ≤ 2. |
+| Statewide bite + best times | `scripts/bite_statewide.py` (called by `scripts/refresh.py` `write_bite_statewide()`) → `lake/az/bite-statewide.json`; `paid/bite.html`, `paid/js/bite-model.js`, `paid/js/bite-page.js` | 15 lakes (round 5): the 7 in `lakes.json` plus the 8 statewide lakes in `bite_statewide.STATEWIDE_LAKES` (Horseshoe Lake, Lake Mead, Lake Powell, Lake Mohave, Lyman Lake, San Carlos, Lake Havasu, C.C. Cragin), whose weather is already in weather.json; `lakes.json` and the free lake cards stay 7 (app build 43). Jojoba is a 3D patch, not a lake. Each lake's score is `score_day()` fed with that lake's own weather.json block (pressure trend from its station, 06–18 h wind/cloud, forecast hi/lo), built the way the app's `BiteEngine.dayInput` builds it; sun/moon are computed for each lake's own weather.json lat/lon in Arizona time (UTC−7, no DST) by `scripts/sunmoon.py`, a port of the app's `SunMoon.swift`, so all 15 lakes (the 7 Phoenix lakes too) match the app's per-lake behaviour; across the state the times spread ~25 min. The refresh's USNO Phoenix rows are only a cross-check (`astro_check`; a WARN is logged above 3 min). A lake without coordinates, hourly forecast or a weather update in the last 48 h gets `unavailable: "Score unavailable: …"` and no score. Parity: `tests/test_bite_statewide.py` runs the app's 46-case `bite-score-fixture.json` through `score_day()` and reproduces the app engine's Phoenix case. Hour-by-hour index for 05–21 h (solunar overlap, sunrise/sunset, score_day's wind and cloud bands, heat/cold penalty) and the two best 2-hour windows. Public file like lakes.json (on-screen gating only); `lakes.json` is unchanged. Written under `lake/az/` because the daily-refresh workflow already commits that path. |
+| Free-page hook | `paid/js/gate.js`, `paid/js/placeholders.js` | **On this branch `index.html` loads it** as one external module line at the end of `<body>` (`<!--b4u-paid-hook-->`); main and the live site are unchanged until Tim merges. **Inert by default:** `PAID_UI_ON_FREE_PAGES = false` → gate.js changes nothing; `PAYWALL_HIDES_FREE_FEATURES = false` → even with the UI on, no free feature is hidden or altered (only locked previews and the success/restore bar are appended). Locked placeholder boxes (no real values); device-aware CTA (iPhone/iPad → app, others → web pass). Success/restore bar: trial/pass holders get links to the paid pages, an ended pass gets "Renew or restore". Tests: `paid/test/index-hook.test.mjs` (jsdom: index.html = main + the hook line, byte-identical DOM with defaults, free sections untouched with the UI on) and `paid/test/index-hook-chrome.test.mjs` (headless Chrome, outside hosts blocked: same page with no hook, a 404 gate.js and the shipped gate.js). |
+| Pass page | `paid/pass.html` | trial, sign-in, confirm, buy, claim, manage/cancel, sign out, delete data. |
+| Worker | `worker/` | see `docs/STRIPE-SETUP.md`; not deployed. |
+| premium.json | `premium.config.json` → `scripts/build_premium_json.py` | **Site only.** |
+| Analytics | `paid/js/analytics.js`, `docs/ANALYTICS.md` | off by default. |
+| Legal drafts | `docs/drafts/` | live privacy page not edited. |
+
+## premium.json is site-only (the iOS app must never read it)
+The B4UFish app must never fetch `premium.json` (or anything about the web pass): a remote
+file holding an outside purchase link invites App Review rejection (3.1.1/3.1.3 anti-steering,
+2.3.1 hidden features). Web-pass promos live only in `premium.config.json` → `premium.json`,
+never in `#cst-sale-bar` or `copperstate-sale.json` (which the app reads).
+`python3 scripts/build_premium_json.py --check` fails if web-pass wording shows up in either.
+**Needs Tim's sign-off:** this is an exception to the Dec 12 rule that every site promo must
+also show in the app; web-pass promos must not.
+
+## Honest gating
+Bite scores, flows, wind, ramps and clarity are public in `lakes.json` (app build 43 reads them)
+and in `index.html` `#bs-data`. Hiding them on screen is honor-system only. Only the 3D files
+(private R2 behind the Worker) are truly gated.
+
+## Build pipeline (branch only)
+`scripts/build_site.sh` now also writes `_site/premium.json` and excludes `worker/`, `tools/`,
+`ops/`, `tests/`, `paid/test/`, `paid/topo/` (served from R2 in production), `node_modules`,
+`package*.json`, `premium.config.json`. No GitHub Actions were added.
+
+## Local demo
+    python3 tools/serve_local.py --seconds 600
+    open http://127.0.0.1:8765/paid/3d.html?lake=bartlett     # demo mode: no Worker, no pass check
+    # QA: ?pick=c1,r1,c2,r2 draws a cross-section between grid cells
+
+## Tests
+    (cd paid/test && npm install)            # jsdom, dev only (paid/test is not published)
+    node --test paid/test/*.test.mjs         # topo math, gate + index hook, pass token, analytics, bite model
+    cd worker && npm install && npx vitest run   # Worker, Stripe, trial, reminder, paid event
+    python3 -m unittest discover -s tests    # premium.json generator, analytics sanity check
+    python3 scripts/build_topo_web.py --check
+    python3 scripts/build_premium_json.py --check
+    python3 ops/analytics_sanity.py --selftest
+
+## Deploy order (Tim, later)
+See `~/dev/b4ufish-webpaid-RESULT.md` checklist and `docs/PAID-TIER-SETUP.md`.

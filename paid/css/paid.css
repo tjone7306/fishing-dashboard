@@ -1,0 +1,69 @@
+/* b4u.fish web pass pages (bite, pass, terms, 3D): the site's dark navy + gold look.
+   Colours, font and card style are copied from index.html (:root tokens, .card, hero gold #f5b44c / #ffc56b,
+   Oswald headings) so the paid pages match b4u.fish. Round 3, Tim's Dec 13 2026 review. */
+:root {
+  --bg: #0a1420;
+  --surface: #13202e;
+  --surface-2: #18293a;
+  --border: rgba(255, 255, 255, .08);
+  --border-2: rgba(255, 255, 255, .16);
+  --text: #eaf1f8;
+  --muted: #8ea6be;      /* index.html --muted: 7.0:1 on --bg */
+  --gold: #f5b44c;       /* index.html --warn / hero gold */
+  --gold-2: #ffc56b;     /* hero "best" gold */
+  --gold-soft: #f5e2b8;  /* sale-bar bold text */
+  --accent: #5eb4e7;
+  --good: #4fc27a;
+  --bad: #e96464;
+  --oswald: 'Oswald', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--gold-2); text-decoration: none; }
+a:hover, a:focus { text-decoration: underline; }
+h1, h2, h3 { font-family: var(--oswald); font-weight: 600; letter-spacing: .2px; color: var(--text); }
+h1 { font-size: 2rem; line-height: 1.12; margin: 6px 0 4px; }
+h2 { font-size: 1.2rem; margin: 0 0 6px; }
+.muted { color: var(--muted); font-size: .85rem; }
+.kicker { font-family: var(--oswald); font-size: .78rem; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); }
+
+/* top bar: logo + b4u.fish + "Web pass" */
+.pbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.pbar .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-family: var(--oswald); font-size: 1.15rem; font-weight: 600; text-decoration: none; }
+.pbar .brand img { width: 30px; height: 30px; border-radius: 8px; }
+.pbar .brand b { color: var(--gold); font-weight: 600; }
+.pbar .note { margin-left: auto; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+
+/* cards (index.html .card) */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 12px 0; }
+@media (min-width: 720px) { .card { padding: 20px; } }
+.card[hidden] { display: none; }
+
+/* controls */
+button, select, input[type=email] { font: inherit; color: var(--text); }
+button {
+  padding: 9px 16px; border-radius: 10px; border: 1px solid var(--border-2); background: var(--surface-2);
+  cursor: pointer; margin: 6px 6px 0 0;
+}
+button:hover { border-color: rgba(245, 180, 76, .55); }
+button.primary { background: var(--gold); border-color: var(--gold); color: #0a1420; font-weight: 700; }
+button.primary:hover { background: var(--gold-2); border-color: var(--gold-2); }
+select, input[type=email] { background: #0d1826; border: 1px solid var(--border-2); border-radius: 8px; padding: 9px 10px; }
+input[type=email] { width: 100%; }
+input::placeholder { color: #6f86a0; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--gold-2); outline-offset: 2px;
+}
+
+/* locked placeholder boxes (paid/js/placeholders.js; also used by gate.js on the free pages) */
+.b4u-locked {
+  border: 1px dashed rgba(245, 180, 76, .55); border-radius: 12px; padding: 14px; margin: 10px 0; color: var(--text);
+  background: repeating-linear-gradient(45deg, #13202e, #13202e 10px, #172838 10px, #172838 20px);
+}
+.b4u-locked b { color: var(--gold-soft); }
+.b4u-locked a { color: var(--gold-2); font-weight: 600; }

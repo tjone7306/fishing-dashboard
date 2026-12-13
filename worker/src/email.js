@@ -1,0 +1,85 @@
+// Email: normalization (one trial per email), disposable-domain block, Resend sending and templates.
+// Resend is called with fetch; the API key comes from env.RESEND_API_KEY (Worker secret).
+import { apiBase } from './guard.js';
+import CONFIG from '../../premium.config.json';
+
+// Seller and support contact (premium.config.json support_email; the same address as the site's privacy page).
+export const SELLER_NAME = 'Before You Fish';
+export const SUPPORT_EMAIL = CONFIG.support_email;
+
+const DISPOSABLE = new Set([
+  'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'sharklasers.com', '10minutemail.com',
+  'temp-mail.org', 'tempmail.com', 'yopmail.com', 'trashmail.com', 'getnada.com', 'dispostable.com',
+  'maildrop.cc', 'throwawaymail.com', 'fakeinbox.com', 'mintemail.com', 'mohmal.com', 'emailondeck.com',
+  'tempail.com', 'burnermail.io', 'spamgourmet.com', 'mailnesia.com', 'mytemp.email', 'tempr.email',
+  'discard.email', 'moakt.com', 'inboxkitten.com', 'mail.tm', 'tmpmail.org', 'temp-mail.io',
+]);
+
+const EMAIL_RE = /^[^\s@]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}$/;
+
+/** Canonical form for the one-trial-per-email lock: lowercase, strip +tag, Gmail dots. */
+export function normalizeEmail(raw) {
+  const e = String(raw || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(e) || e.length > 254) return null;
+  let [local, domain] = e.split('@');
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  local = local.split('+')[0];
+  if (domain === 'gmail.com') local = local.replace(/\./g, '');
+  if (!local) return null;
+  return `${local}@${domain}`;
+}
+
+export function isDisposable(email) {
+  const d = String(email).split('@')[1] || '';
+  return DISPOSABLE.has(d) || [...DISPOSABLE].some((x) => d.endsWith('.' + x));
+}
+
+export async function sendEmail(env, { to, subject, html, text }, fetchImpl = fetch) {
+  if (!env.RESEND_API_KEY) throw new Error('RESEND_API_KEY not set');
+  const r = await fetchImpl(apiBase(env, 'RESEND_API_BASE', 'https://api.resend.com') + '/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: env.EMAIL_FROM || 'b4u.fish <pass@b4u.fish>', to: [to], reply_to: SUPPORT_EMAIL, subject, html, text }),
+  });
+  if (!r.ok) throw new Error('resend ' + r.status);
+  return r.json().catch(() => ({}));
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const TEXT_FOOTER = `\n\n--\nb4u.fish web pass, sold by ${SELLER_NAME}, Arizona, USA. Questions: ${SUPPORT_EMAIL}`;
+
+function wrap(bodyHtml) {
+  return `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:auto;color:#13212e">${bodyHtml}` +
+    `<p style="color:#6b7a88;font-size:12px;margin-top:28px">b4u.fish web pass, sold by ${SELLER_NAME}, Arizona, USA. ` +
+    `Questions: <a href="mailto:${esc(SUPPORT_EMAIL)}">${esc(SUPPORT_EMAIL)}</a>. You get this email because this address was entered on b4u.fish.</p></div>`;
+}
+
+/** Magic link. The link opens a page with a Confirm button (POST), so email scanners that
+ *  pre-open links can't use it up; the nonce is also reusable for its 15 minutes. */
+export function magicLinkEmail({ link, intent }) {
+  const what = intent === 'trial' ? 'start your free 7-day b4u.fish trial' : 'sign in to your b4u.fish web pass';
+  return {
+    subject: intent === 'trial' ? 'Start your b4u.fish free trial' : 'Your b4u.fish sign-in link',
+    html: wrap(`<p>Tap the button to ${what}. The link works for 15 minutes.</p>` +
+      `<p><a href="${esc(link)}" style="display:inline-block;background:#0d6efd;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Continue</a></p>` +
+      `<p style="font-size:13px">If you didn't ask for this, ignore this email.</p>`),
+    text: `Open this link to ${what} (works for 15 minutes):\n${link}\n\nIf you didn't ask for this, ignore this email.${TEXT_FOOTER}`,
+  };
+}
+
+/** Trial-ending reminder, sent about 48 hours before the trial ends (correction 6). The web trial
+ *  takes no card, so nothing is charged automatically; the email says so plainly. */
+export function trialReminderEmail({ trialEnd, buyLink, unsubscribeLink, priceText = '$1.99/year' }) {
+  const when = new Date(trialEnd).toLocaleString('en-US', {
+    timeZone: 'America/Phoenix', weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+  return {
+    subject: 'Your b4u.fish free trial ends in 2 days',
+    html: wrap(`<p>Your free b4u.fish trial ends on <b>${esc(when)}</b> (Arizona time).</p>` +
+      `<p>Nothing is charged automatically: the trial didn't take a card. To keep the 3D lake cross-sections and other web pass features, get the pass for ${esc(priceText)}. It renews each year until you cancel, and you can cancel any time.</p>` +
+      `<p><a href="${esc(buyLink)}" style="display:inline-block;background:#0d6efd;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Keep the web pass</a></p>` +
+      `<p style="font-size:12px"><a href="${esc(unsubscribeLink)}">Don't send me trial reminders</a></p>`),
+    text: `Your free b4u.fish trial ends on ${when} (Arizona time).\nNothing is charged automatically. Keep the web pass (${priceText}, renews yearly until you cancel): ${buyLink}\nStop trial reminders: ${unsubscribeLink}${TEXT_FOOTER}`,
+  };
+}

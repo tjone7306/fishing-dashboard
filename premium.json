@@ -1,0 +1,22 @@
+{
+ "currency": "usd",
+ "interval": "year",
+ "paid_features": [
+  "3D lake cross-sections (7 lakes + Jojoba 6 m detail)",
+  "Bite scores for all 15 lakes, side by side",
+  "Best time to fish, hour by hour"
+ ],
+ "portal_login_url": "https://billing.stripe.com/p/login/bJe00kdfB5OSdNV74L08g00",
+ "price_cents": 199,
+ "price_text": "$1.99/year",
+ "product_name": "b4u.fish web pass",
+ "promo": {
+  "active": false,
+  "end": "",
+  "text": ""
+ },
+ "schema": 1,
+ "site_only": true,
+ "support_email": "timjones+b4ufish@mail.grokbot.com",
+ "trial_days": 7
+}

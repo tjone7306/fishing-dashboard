@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statewide bite scores and best times | b4u.fish web pass</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/paid.css">
+<style>
+  main { max-width:760px; margin:0 auto; padding:16px 14px 40px; }
+  #days { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
+  #days button { font-size:13px; padding:6px 12px; border-radius:999px; white-space:nowrap; margin:0; }
+  #days button.sel { background:var(--gold); color:#0a1420; border-color:var(--gold); font-weight:700; }
+  .row { display:grid; grid-template-columns:22px minmax(0,1fr) 46px minmax(0,1.3fr); gap:8px; align-items:center; width:100%; text-align:left;
+         background:none; border:0; border-bottom:1px solid var(--border); border-radius:0; padding:9px 4px; margin:0; cursor:pointer; color:inherit; }
+  .row:hover { background:rgba(255,255,255,.03); }
+  .row.sel { background:rgba(245,180,76,.16); box-shadow:inset 3px 0 0 var(--gold); }
+  .rank { color:var(--muted); font-size:13px; }
+  .score { color:#0a1420; font-weight:700; text-align:center; border-radius:8px; padding:4px 0; font-variant-numeric:tabular-nums; }
+  .verdict { font-size:13px; }
+  .row > span { min-width:0; overflow-wrap:break-word; }
+  .row .name { font-weight:500; }
+  .row.na .score { opacity:.55; }
+  .astro { font-size:13px; margin:2px 0 6px; }
+  #hours { display:flex; align-items:flex-end; gap:3px; height:150px; padding-top:6px; }
+  .bar { flex:1; display:flex; flex-direction:column; justify-content:flex-end; height:100%; min-width:0; }
+  .fill { background:#3d556d; border-radius:4px 4px 0 0; }
+  .bar.hot .fill { background:var(--gold); }
+  .lbl { font-size:10px; text-align:center; color:var(--muted); margin-top:2px; }
+  .best { margin:4px 0; }
+  .best b { color:var(--gold-2); }
+  #locked[hidden], #content[hidden] { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <header class="pbar"><a class="brand" href="../"><img src="../icon-b4u-192.png" alt="" width="30" height="30"><span>b4u<b>.fish</b></span></a> <span class="kicker">Web pass</span> <span class="note" id="passnote"></span></header>
+  <h1>Bite scores, lake by lake</h1>
+  <p class="muted" id="status">Loading&hellip;</p>
+  <div id="locked" hidden></div>
+  <div id="content">
+    <div id="days" aria-label="Day"></div>
+    <div class="card">
+      <h2>All 15 lakes compared</h2>
+      <div id="table"></div>
+      <p class="muted" id="samebest" hidden></p>
+      <p class="muted">Each lake's score uses its own National Weather Service forecast (wind, sky, temperature) and
+        its nearest station's pressure trend. Sun and moon times are worked out for each lake's own location, in Arizona
+        time. Tap a lake for its hours.</p>
+    </div>
+    <div class="card">
+      <h2>Best time to fish: <span id="lakename"></span></h2>
+      <p class="muted astro" id="astro"></p>
+      <div id="best"></div>
+      <div id="hours" aria-label="Hour by hour bite index"></div>
+      <p class="muted">Hour-by-hour index (0&ndash;100): solunar windows, sunrise and sunset, wind and cloud from the hourly
+        forecast. Gold bars are the best two-hour windows. A guide, not a guarantee.</p>
+    </div>
+  </div>
+  <p class="muted"><a href="./pass.html">Your web pass</a> &middot; <a href="./3d.html">3D cross-sections</a></p>
+</main>
+<script type="module" src="./js/bite-page.js"></script>
+</body>
+</html>

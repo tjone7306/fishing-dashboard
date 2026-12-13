@@ -1,0 +1,157 @@
+diff --git a/index.html b/index.html
+index f91c557..c40bf21 100644
+--- a/index.html
++++ b/index.html
+@@ -433,14 +433,21 @@
+      To remove it: delete #cst-sale-bar, this CSS, and the script immediately after the bar.
+      ALWAYS also update copperstate-sale.json (the B4UFish app banner): run
+      python3 scripts/sync_copperstate_sale.py and commit it with this file. */
+-  #cst-sale-bar{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:0 12px;height:40px;box-sizing:border-box;background:var(--surface);border:1px solid rgba(245,180,76,.28);border-radius:10px;color:var(--text);font-size:.82rem;line-height:1.2;text-decoration:none;overflow:hidden}
++  /* Round 3 (Tim, Dec 13 2026): this is the ONLY Copperstate banner on the page (the cst-sale-bubble.js pop-up
++     is no longer loaded here). It has an x (remembered per sale in localStorage) and hides itself after 10 s. */
++  #cst-sale-wrap{position:relative;margin:0 0 12px;max-height:64px;overflow:hidden;transition:opacity .35s ease,max-height .35s ease,margin .35s ease}
++  #cst-sale-wrap[hidden]{display:none!important}
++  #cst-sale-wrap.cst-out{opacity:0;max-height:0;margin-bottom:0}
++  #cst-sale-x{position:absolute;top:50%;right:6px;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:var(--text);font:600 15px/28px system-ui,-apple-system,sans-serif;text-align:center;cursor:pointer;padding:0}
++  #cst-sale-x:hover,#cst-sale-x:focus-visible{background:rgba(245,180,76,.25)}
++  #cst-sale-bar{display:flex;align-items:center;gap:8px;margin:0;padding:0 42px 0 12px;height:40px;box-sizing:border-box;background:var(--surface);border:1px solid rgba(245,180,76,.28);border-radius:10px;color:var(--text);font-size:.82rem;line-height:1.2;text-decoration:none;overflow:hidden}
+   #cst-sale-bar[hidden]{display:none!important}
+   #cst-sale-bar:hover,#cst-sale-bar:focus{border-color:rgba(245,180,76,.5);color:var(--text);text-decoration:none}
+   #cst-sale-bar img{width:20px;height:20px;flex:0 0 20px;background:#fff;border-radius:4px;padding:1px;object-fit:contain;box-sizing:border-box}
+   #cst-sale-bar .cst-sale-text{min-width:0;flex:1;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+   #cst-sale-bar .cst-sale-text b{color:#f5e2b8;font-weight:700}
+   @media(max-width:520px){
+-    #cst-sale-bar{height:auto;min-height:36px;max-height:44px;padding:6px 10px;font-size:.78rem}
++    #cst-sale-bar{height:auto;min-height:36px;max-height:44px;padding:6px 40px 6px 10px;font-size:.78rem}
+     #cst-sale-bar .cst-sale-text{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+   }
+ 
+@@ -602,12 +609,25 @@
+   <!-- Copperstate Tackle sale bar: update text + data-ends for a new sale; delete this block, #cst-sale-bar CSS, and the script below to remove it. Hidden after data-ends (Phoenix time).
+        App banner rule: whenever this bar is added, changed or removed, also run
+        python3 scripts/sync_copperstate_sale.py so copperstate-sale.json (read by the B4UFish app) matches. -->
++  <div id="cst-sale-wrap">
+   <a id="cst-sale-bar" href="https://copperstatetackle.com/" target="_blank" rel="noopener noreferrer" data-ends="2026-12-13T23:59:59-07:00">
+     <img src="cst-logo.png" alt="">
+     <span class="cst-sale-text"><b>Copperstate Tackle weekend sale:</b> Bajio 50% off, P-Line Tactical 35% off, more, thru Sun 12/13 →</span>
+   </a>
++  <button id="cst-sale-x" type="button" aria-label="Dismiss the Copperstate Tackle sale banner">&times;</button>
++  </div>
+   <script>
+-  (function(){var el=document.getElementById('cst-sale-bar');if(!el)return;var ends=el.getAttribute('data-ends');if(!ends)return;var t=Date.parse(ends);if(!isNaN(t)&&Date.now()>t)el.hidden=true;})();
++  /* One banner: hidden after data-ends (Phoenix time); the x hides it for this sale (localStorage key = end
++     date + link + a hash of the text, so a new sale shows again); it also hides itself after 10 seconds. */
++  (function(){var bar=document.getElementById('cst-sale-bar');if(!bar)return;var wrap=document.getElementById('cst-sale-wrap')||bar;
++  function hide(){wrap.hidden=true;}
++  var ends=bar.getAttribute('data-ends')||'';var t=Date.parse(ends);if(ends&&!isNaN(t)&&Date.now()>t){hide();return;}
++  var txt=bar.textContent.replace(/\s+/g,' ').trim(),h=5381;for(var i=0;i<txt.length;i++){h=((h*33)^txt.charCodeAt(i))>>>0;}
++  var KEY='cst_sale_bar_dismissed::'+ends+'::'+(bar.getAttribute('href')||'')+'::'+h.toString(36);
++  try{if(localStorage.getItem(KEY)==='1'){hide();return;}}catch(e){}
++  var x=document.getElementById('cst-sale-x');
++  if(x)x.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();try{localStorage.setItem(KEY,'1');}catch(e){}hide();});
++  setTimeout(function(){wrap.classList.add('cst-out');setTimeout(hide,400);},10000);})();
+   </script>
+ 
+ <style>
+@@ -649,6 +669,10 @@
+   .hx-num{font-size:50px;font-weight:600;color:#fff}
+   .hx-tier{font-size:13px;font-weight:500;letter-spacing:1px;text-transform:uppercase;margin-top:2px;color:#ffc56b}
+   .hx-ring{transition:stroke-dashoffset 1.2s ease-out}
++  .hx-num.na{font-size:11px;font-weight:600;line-height:1.2;letter-spacing:.3px;text-align:center;max-width:96px;color:#ffd9a0;white-space:normal}
++  .hx-num:empty{display:none}
++  .hx-gauge .hx-tier{font-size:11px;letter-spacing:.6px;max-width:84px;text-align:center;line-height:1.15;margin-top:3px}
++  .fcst-tile .bs-score-na{font-size:.5rem;font-weight:700;letter-spacing:.4px;color:var(--muted);line-height:1.2;text-align:center}
+   .hx-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+   .hx-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:rgba(8,13,21,.6);border:1px solid rgba(255,255,255,.12);font-size:12.5px;color:#dbe7f4}
+   .hx-chip .ic{font-size:13.5px}
+@@ -735,6 +759,7 @@
+         </svg>
+         <div class="ctr">
+           <div class="hx-gl">Bite</div>
++          <div class="hx-num" id="hero-num" aria-live="polite"></div>
+           <div class="hx-tier" id="hero-tier">Tough day</div>
+         </div>
+       </div>
+@@ -787,11 +812,19 @@
+ <script>
+ (function(){
+   function run(){
+-    var el=document.getElementById('bs-data'); if(!el) return;
+-    var bs; try{bs=JSON.parse(el.textContent);}catch(e){return;}
++    // Bite score 0-100 in the dial (Tim, Dec 13 2026: show the real number; the word is the smaller line).
++    // Source: bs-data by_day[].score (written by scripts/refresh.py); fallback: lakes.json fishing_today.score
++    // for the same date. No number -> the dial says why ("Score unavailable: ...") instead of a word.
++    function unavailable(why){
++      var n=document.getElementById('hero-num'); if(n){n.className='hx-num na';n.textContent='Score unavailable: '+why;}
++      var r=document.getElementById('hero-ring'); if(r){r.setAttribute('stroke-dashoffset',(2*Math.PI*70).toFixed(1));}
++      window.__b4uTodayScore=Promise.resolve(null);
++    }
++    var el=document.getElementById('bs-data'); if(!el){unavailable('forecast not loaded');return;}
++    var bs; try{bs=JSON.parse(el.textContent);}catch(e){unavailable('forecast not loaded');return;}
+     var by=bs.by_day||[]; var t=null;
+     for(var i=0;i<by.length;i++){ if(by[i].is_today){t=by[i];break;} }
+-    if(!t) t=by[0]; if(!t) return;
++    if(!t) t=by[0]; if(!t){unavailable('forecast not loaded');return;}
+     var TIER={peak:'#36c98d',good:'#4fc27a',fair:'#f5b44c',tough:'#f0913f',skip:'#e2655f'};
+     var col=TIER[t.tier]||'#f5b44c';
+     function set(id,txt){var n=document.getElementById(id); if(n!=null&&txt!=null) n.textContent=txt;}
+@@ -799,10 +832,26 @@
+     function moonEmoji(p,il){p=p||'';if(/new/i.test(p))return'🌑';if(/full/i.test(p))return'🌕';var wax=/waxing/i.test(p);
+       if(/crescent/i.test(p))return wax?'🌒':'🌘';if(/quarter/i.test(p))return wax?'🌓':'🌗';if(/gibbous/i.test(p))return wax?'🌔':'🌖';return'🌙';}
+     var C=2*Math.PI*70;
+-    var pct=1; // full ring colored by the rating: the site shows no score number
+     var ring=document.getElementById('hero-ring');
+-    if(ring){ring.setAttribute('stroke',col);ring.setAttribute('stroke-dasharray',C.toFixed(1));
+-      requestAnimationFrame(function(){ring.setAttribute('stroke-dashoffset',(C*(1-pct)).toFixed(1));});}
++    if(ring){ring.setAttribute('stroke',col);ring.setAttribute('stroke-dasharray',C.toFixed(1));ring.setAttribute('stroke-dashoffset',C.toFixed(1));}
++    function isScore(v){return typeof v==='number'&&isFinite(v)&&v>=0&&v<=100;}
++    function showScore(v){
++      var n=document.getElementById('hero-num');
++      if(!isScore(v)){unavailable('today\u2019s score not published yet');return null;}
++      v=Math.round(v);
++      if(n){n.className='hx-num';n.textContent=String(v);n.setAttribute('aria-label','Bite score '+v+' out of 100');}
++      if(ring) requestAnimationFrame(function(){ring.setAttribute('stroke-dashoffset',(C*(1-v/100)).toFixed(1));});
++      return v;
++    }
++    var day=t.date||bs.today_date;
++    if(isScore(t.score)){window.__b4uTodayScore=Promise.resolve(showScore(t.score));}
++    else{
++      window.__b4uTodayScore=fetch('/lakes.json',{cache:'no-cache'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
++        var ft=j&&j.fishing_today;
++        if(ft&&isScore(ft.score)&&String(ft.as_of||'').slice(0,10)===day) return showScore(ft.score);
++        return showScore(null);
++      }).catch(function(){return showScore(null);});
++    }
+     var tn=document.getElementById('hero-tier'); if(tn){tn.textContent=t.verdict||t.tier||'';tn.style.color=col;}
+     var HL={peak:['It’s on','drop everything'],good:['Solid bite','get out there'],fair:['Workable day','pick your window'],tough:['Tough day','grind it out'],skip:['Slow bite','save the gas']};
+     var hl=HL[t.tier]||HL.fair;
+@@ -2103,10 +2152,19 @@
+       bs.className = 'fcst-bs';
+       var _col={peak:'#4fc27a',good:'#4fc27a',fair:'#f5b44c',tough:'#f0913f',skip:'#e96464'}[_tier]||'#f5b44c',
+           _lbl={peak:'PEAK',good:'GOOD',fair:'FAIR',tough:'TOUGH',skip:'SKIP'}[_tier]||_tier.toUpperCase();
++      var _sc = (typeof d.score === 'number' && isFinite(d.score)) ? Math.round(d.score) : null;
+       bs.innerHTML =
+         '<div class="bs-eyebrow">Bite</div>' +
++        (_sc != null ? '<div class="bs-score-num">' + _sc + '<small>/100</small></div>'
++                     : '<div class="bs-score-na" title="Score unavailable: this day\u2019s score is not in the forecast yet">Score n/a</div>') +
+         '<div class="bs-tag2" style="color:'+_col+'">' + _lbl + '</div>';
+       tile.appendChild(bs);
++      if(_sc == null && d.is_today && window.__b4uTodayScore){
++        window.__b4uTodayScore.then(function(v){
++          var na = bs.querySelector('.bs-score-na');
++          if(na && typeof v === 'number'){ na.outerHTML = '<div class="bs-score-num">' + v + '<small>/100</small></div>'; }
++        });
++      }
+     });
+ 
+     // PICK = best bite rating (earliest day wins a tie)
+@@ -2584,8 +2642,8 @@ if(!sid){ sid=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice
+   if(!localStorage.getItem(_vk)){ await addDoc(collection(db,"visits"),{...(()=>{var o={};/*srcdev-0624*/try{var u=new URLSearchParams(location.search),m=u.get('utm_source')||u.get('ref');var r='';try{r=document.referrer?new URL(document.referrer).hostname.replace(/^www\./,''):'';}catch(e){}if(r&&!/(^|\.)(rubberneck\.cam|standguard\.(web\.app|me|firebaseapp\.com)|guessthatview\.com|b4u\.fish)$/.test(r))o.ref=r.slice(0,80);else if(!r)o.ref='direct';if(m)o.utm=String(m).slice(0,40);o.device=(window.matchMedia&&window.matchMedia('(max-width:600px)').matches)?'mobile':'desktop';}catch(e){}return o;})(),sid,page:"fish",day:_vd,..._g,createdAt:serverTimestamp()}); localStorage.setItem(_vk,"1"); }
+ }catch(e){} })();
+ </script>
+-<script src="cst-sale-bubble.js" defer></script>
+ <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+ <!--b4u-pageviews--><script src="/pv.js" defer></script><!--/b4u-pageviews-->
++<!--b4u-paid-hook--><script type="module" src="/paid/js/gate.js"></script><!--/b4u-paid-hook-->
+ </body>
+ </html>

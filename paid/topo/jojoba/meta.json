@@ -1,0 +1,72 @@
+{
+ "attribution": [
+  "USGS 3DEP lidar",
+  "USDA NAIP imagery",
+  "OpenStreetMap contributors (ODbL)"
+ ],
+ "cell_m": 6,
+ "corners_lonlat": {
+  "bl": [
+   -111.6490924,
+   33.8270112
+  ],
+  "br": [
+   -111.6231577,
+   33.827145
+  ],
+  "tl": [
+   -111.649256,
+   33.8486558
+  ],
+  "tr": [
+   -111.6233148,
+   33.8487897
+  ]
+ },
+ "crs": "EPSG:26912",
+ "datum": "SRP reporting datum (NAVD88 ft - offset_ft)",
+ "full_pool_ft": 1798.0,
+ "grid_datum": "reporting",
+ "height": 400,
+ "height_encoding": {
+  "file": "height.u16.gz",
+  "format": "uint16le",
+  "formula": "ft = min_ft + value * scale_ft",
+  "gzip": true,
+  "max_ft": 2450.585,
+  "min_ft": 1634.4478,
+  "scale_ft": 0.012453455512798505
+ },
+ "lake": "jojoba",
+ "level_datum_note": "Grid heights and lakes.json elevation_ft are both in the lake's reporting datum; water plane = elevation_ft. NAVD88 = value + offset.",
+ "level_key": "bartlett",
+ "lidar_plane_ft_srp": [
+  1785.86,
+  1786.35
+ ],
+ "mask_encoding": {
+  "decode": "createImageBitmap(blob,{colorSpaceConversion:'none'}) -> canvas -> R channel",
+  "file": "mask.png",
+  "format": "png-gray8"
+ },
+ "mask_values": {
+  "0": "APPROXIMATE bed (majority flattened)",
+  "1": "real lidar ground (area-mean of non-flattened 1 m cells in 6x6 block)",
+  "2": "satellite-derived waterline contours, 1984-2026 (bed from coarse mask-2 cells, bilinear)"
+ },
+ "name": "Bartlett: Jojoba detail (6 m)",
+ "navd88_minus_srp_offset_ft": 1.2,
+ "origin_utm": [
+  439936,
+  3745565
+ ],
+ "parent": "bartlett",
+ "size_m": 2400,
+ "texture": {
+  "file": "aerial.webp",
+  "height": 1600,
+  "width": 1600
+ },
+ "units": "ft",
+ "width": 400
+}

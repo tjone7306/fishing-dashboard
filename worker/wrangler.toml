@@ -1,0 +1,53 @@
+# b4u.fish web pass Worker. NOT DEPLOYED. Placeholders only: Tim replaces the ids after creating
+# the Cloudflare resources (see docs/PAID-TIER-SETUP.md). Secrets are NOT set here; use
+#   wrangler secret put STRIPE_SECRET_KEY | STRIPE_WEBHOOK_SECRET | HMAC_SECRET | ACCOUNT_ID_SECRET | RESEND_API_KEY | TURNSTILE_SECRET_KEY
+# (HMAC_SECRET_PREVIOUS / STRIPE_WEBHOOK_SECRET_PREVIOUS only during rotations: docs/RUNBOOK-KEYS-AND-REFUNDS.md)
+name = "b4ufish-pass"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true          # https://b4ufish-pass.<account>.workers.dev works with no DNS change
+
+# Route (only after b4u.fish DNS is on Cloudflare, see docs/DNS-RECOMMENDATION.md):
+# routes = [{ pattern = "pass.b4u.fish", custom_domain = true }]
+
+[vars]
+SITE_ORIGIN = "https://b4u.fish"
+ALLOWED_ORIGINS = "https://b4u.fish,https://www.b4u.fish"   # CORS: the site calls the workers.dev Worker from these
+# Launch target (decided Dec 13 2026): workers.dev, no DNS change at GoDaddy. After the first
+# `wrangler deploy`, replace ACCOUNT_SUBDOMAIN_PLACEHOLDER with the workers.dev subdomain it prints
+# (and put the same URL in paid/js/paid-config.js WORKER_BASE). /health lists leftover placeholders.
+WORKER_ORIGIN = "https://b4ufish-pass.b4ufish.workers.dev"
+EMAIL_FROM = "b4u.fish <pass@b4u.fish>"
+STRIPE_PRICE_ID = "price_1UmITrKMvGuQXOHEvEo8HHJn"
+STRIPE_API_VERSION = "2025-03-31.basil"
+# server-side "paid" analytics event (public identifiers, not secrets); empty = off
+FIREBASE_PROJECT_ID = ""
+FIREBASE_WEB_API_KEY = ""
+POSTHOG_HOST = "https://us.i.posthog.com"
+POSTHOG_PROJECT_KEY = ""
+
+[[kv_namespaces]]
+binding = "ACCOUNTS"
+id = "ac4cc6de63674dc78f34d13aefaee935"
+
+[[r2_buckets]]
+binding = "TOPO"
+bucket_name = "b4ufish-topo"      # private bucket; upload paid/topo/* (see docs)
+
+# Workers Rate Limiting bindings, keyed on route + account id (never IP)
+[[ratelimits]]
+name = "RL_AUTH"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+[[ratelimits]]
+name = "RL_CHECKOUT"
+namespace_id = "1002"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[triggers]
+crons = ["17 * * * *"]   # hourly: trial-ending reminders (~48 h before the end)
