@@ -60,4 +60,4 @@ share personal information for cross-context advertising.
 web pass data.
 
 ## Contact
-[Same contact email as the current privacy page.]
+Before You Fish: timjones+b4ufish@mail.grokbot.com (the same address as the current privacy page).

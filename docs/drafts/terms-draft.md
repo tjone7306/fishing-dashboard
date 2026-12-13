@@ -7,7 +7,7 @@ approved. Not published. Bracketed items are Tim's decisions.
 
 **b4u.fish web pass: Terms of Sale** (Effective [date])
 
-Seller: [Tim Jones / business name], Arizona, USA. Contact: [support email].
+Seller: Before You Fish, Arizona, USA. Contact: timjones+b4ufish@mail.grokbot.com.
 
 **1. What you get.** The web pass unlocks extra features on b4u.fish for as long as it's active:
 currently 3D lake cross-sections and other features listed on the pass page. Lake data comes

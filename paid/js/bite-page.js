@@ -2,7 +2,7 @@
 import { PAID_CONFIG } from './paid-config.js';
 import { refreshPass } from './pass.js';
 import { placeholderBox, ctaTarget, PREMIUM_PREVIEWS } from './placeholders.js';
-import { accessMode, statewideRows, availableDates, hourBars, lakeDay, dayLabel, TIER_COLORS } from './bite-model.js';
+import { accessMode, statewideRows, availableDates, hourBars, lakeDay, dayLabel, TIER_COLORS, sharedBestWindow, SHARED_BEST_NOTE } from './bite-model.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -19,6 +19,9 @@ function renderTable() {
       <span class="verdict">${esc(r.verdict)}${r.best_hours[0] ? `<br><span class="muted">Best ${esc(r.best_hours[0].text)}</span>` : ''}</span>
     </button>`).join('');
   for (const b of $('table').querySelectorAll('button.row')) b.onclick = () => { LAKE = b.dataset.key; render(); };
+  const same = sharedBestWindow(rows);
+  $('samebest').hidden = !same;
+  $('samebest').textContent = same ? SHARED_BEST_NOTE : '';
 }
 
 function renderHours() {

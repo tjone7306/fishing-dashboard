@@ -68,3 +68,16 @@ export function dayLabel(dateStr, todayStr) {
   const d = new Date(dateStr + 'T12:00:00-07:00');
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/Phoenix' });
 }
+
+/** The best-window text when every lake with data shares the same top window, else null. bite.html
+ * then explains why (round 3: Tim saw "Best 3:00 PM - 5:00 PM" on all 7 lakes). It is a real limit, not a
+ * bug: the hour index gives solunar (35) + sunrise/sunset (25) 60 of its 90 points, those times differ by at
+ * most ~6 minutes across the 7 lakes, and windows are whole hours; per-lake wind and cloud (30) rarely
+ * outweigh them. */
+export function sharedBestWindow(rows) {
+  const tops = (rows || []).filter((r) => r.best_hours && r.best_hours[0]).map((r) => r.best_hours[0].text);
+  return tops.length > 1 && tops.every((t) => t === tops[0]) ? tops[0] : null;
+}
+
+/** One short line for the page when sharedBestWindow() is not null. */
+export const SHARED_BEST_NOTE = 'Same best time at every lake? Best times follow the moon and sunset, which are within minutes of each other at all 7 lakes; wind and cloud only shift them on windy or cloudy days.';

@@ -68,3 +68,13 @@ test('branch sample file: 7 lakes, today ranked, hours render', () => {
     }
   }
 });
+
+test('round 3: shared best window is detected (sample file: all 7 lakes 3-5 PM) and explained in one line', async () => {
+  const { sharedBestWindow, SHARED_BEST_NOTE } = await import('../js/bite-model.js');
+  const rows = statewideRows(SAMPLE, SAMPLE.today);
+  assert.equal(sharedBestWindow(rows), '3:00 PM – 5:00 PM');
+  const mixed = rows.map((r, i) => (i ? r : { ...r, best_hours: [{ text: '6:00 AM – 8:00 AM' }] }));
+  assert.equal(sharedBestWindow(mixed), null);
+  assert.equal(sharedBestWindow([]), null);
+  assert.ok(SHARED_BEST_NOTE.length < 200 && !SHARED_BEST_NOTE.includes('\n'));
+});

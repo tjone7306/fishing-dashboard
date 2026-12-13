@@ -245,6 +245,47 @@ class Build(unittest.TestCase):
             bsw.validate(doc)
             self.assertEqual(doc["lake_count"], 7)
 
+class SameBestWindowFinding(unittest.TestCase):
+    """Round 3: every lake showed "Best 3:00 PM - 5:00 PM" on Dec 13 2026. Real limit, not a bug."""
+
+    def setUp(self):
+        with open(os.path.join(ROOT, "lake", "az", "bite-statewide.json")) as f:
+            self.doc = json.load(f)
+        with open(os.path.join(ROOT, "lakes.json")) as f:
+            L = json.load(f)
+        self.astro = bsw.astro_from_fishing_today(L["fishing_today"])[self.doc["today"]]
+        self.lon = {l["key"]: l["lon"] for l in L["lakes"]}
+
+    def _best(self, rows, astro):
+        rr = [dict(r, index=bsw.hour_index(r["h"], astro, {"wind": r["wind_mph"], "cloud": r["sky_pct"],
+                                                           "temp": r["temp_f"]})[0]) for r in rows]
+        return bsw.best_hours(self.doc["today"], rr)
+
+    def _shift(self, minutes):
+        a = dict(self.astro)
+        for k in ("sunrise", "sunset", "moon_upper", "moon_lower", "moonrise", "moonset"):
+            if a.get(k):
+                a[k] = bsw.mfmt(round(bsw.tmin(a[k]) + minutes))
+        return a
+
+    def test_lakes_have_different_weather_but_the_same_top_window(self):
+        winds = {tuple(r["wind_mph"] for r in l["days"][0]["hours"]) for l in self.doc["lakes"]}
+        self.assertGreater(len(winds), 3, "per-lake weather really differs")
+        seconds = {l["days"][0]["best_hours"][1]["text"] for l in self.doc["lakes"]}
+        self.assertGreater(len(seconds), 1, "second-best windows differ, so lakes are not sharing one data set")
+        self.assertEqual({l["days"][0]["best_hours"][0]["text"] for l in self.doc["lakes"]}, {"3:00 PM – 5:00 PM"})
+
+    def test_per_lake_sun_and_moon_times_would_not_change_it(self):
+        # Moon transit / sunset shift ~4 min per degree of longitude from Phoenix (-112.07).
+        for l in self.doc["lakes"]:
+            shift = (-112.07 - self.lon[l["key"]]) * 4
+            self.assertLess(abs(shift), 7)
+            self.assertEqual(self._best(l["days"][0]["hours"], self._shift(shift))[0]["text"], "3:00 PM – 5:00 PM")
+
+    def test_best_hours_does_follow_the_inputs(self):
+        rows = self.doc["lakes"][0]["days"][0]["hours"]
+        self.assertEqual(self._best(rows, self._shift(-240))[0]["text"] != "3:00 PM – 5:00 PM", True)
+
 
 if __name__ == "__main__":
     unittest.main()

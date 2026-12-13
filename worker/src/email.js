@@ -1,6 +1,11 @@
 // Email: normalization (one trial per email), disposable-domain block, Resend sending and templates.
 // Resend is called with fetch; the API key comes from env.RESEND_API_KEY (Worker secret).
 import { apiBase } from './guard.js';
+import CONFIG from '../../premium.config.json';
+
+// Seller and support contact (premium.config.json support_email; the same address as the site's privacy page).
+export const SELLER_NAME = 'Before You Fish';
+export const SUPPORT_EMAIL = CONFIG.support_email;
 
 const DISPOSABLE = new Set([
   'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'sharklasers.com', '10minutemail.com',
@@ -34,7 +39,7 @@ export async function sendEmail(env, { to, subject, html, text }, fetchImpl = fe
   const r = await fetchImpl(apiBase(env, 'RESEND_API_BASE', 'https://api.resend.com') + '/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env.EMAIL_FROM || 'b4u.fish <pass@b4u.fish>', to: [to], subject, html, text }),
+    body: JSON.stringify({ from: env.EMAIL_FROM || 'b4u.fish <pass@b4u.fish>', to: [to], reply_to: SUPPORT_EMAIL, subject, html, text }),
   });
   if (!r.ok) throw new Error('resend ' + r.status);
   return r.json().catch(() => ({}));
@@ -42,9 +47,12 @@ export async function sendEmail(env, { to, subject, html, text }, fetchImpl = fe
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const TEXT_FOOTER = `\n\n--\nb4u.fish web pass, sold by ${SELLER_NAME}, Arizona, USA. Questions: ${SUPPORT_EMAIL}`;
+
 function wrap(bodyHtml) {
   return `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:auto;color:#13212e">${bodyHtml}` +
-    `<p style="color:#6b7a88;font-size:12px;margin-top:28px">b4u.fish, Arizona lake levels and fishing. You get this email because this address was entered on b4u.fish.</p></div>`;
+    `<p style="color:#6b7a88;font-size:12px;margin-top:28px">b4u.fish web pass, sold by ${SELLER_NAME}, Arizona, USA. ` +
+    `Questions: <a href="mailto:${esc(SUPPORT_EMAIL)}">${esc(SUPPORT_EMAIL)}</a>. You get this email because this address was entered on b4u.fish.</p></div>`;
 }
 
 /** Magic link. The link opens a page with a Confirm button (POST), so email scanners that
@@ -56,7 +64,7 @@ export function magicLinkEmail({ link, intent }) {
     html: wrap(`<p>Tap the button to ${what}. The link works for 15 minutes.</p>` +
       `<p><a href="${esc(link)}" style="display:inline-block;background:#0d6efd;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Continue</a></p>` +
       `<p style="font-size:13px">If you didn't ask for this, ignore this email.</p>`),
-    text: `Open this link to ${what} (works for 15 minutes):\n${link}\n\nIf you didn't ask for this, ignore this email.`,
+    text: `Open this link to ${what} (works for 15 minutes):\n${link}\n\nIf you didn't ask for this, ignore this email.${TEXT_FOOTER}`,
   };
 }
 
@@ -72,6 +80,6 @@ export function trialReminderEmail({ trialEnd, buyLink, unsubscribeLink, priceTe
       `<p>Nothing is charged automatically: the trial didn't take a card. To keep the 3D lake cross-sections and other web pass features, get the pass for ${esc(priceText)}. It renews each year until you cancel, and you can cancel any time.</p>` +
       `<p><a href="${esc(buyLink)}" style="display:inline-block;background:#0d6efd;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Keep the web pass</a></p>` +
       `<p style="font-size:12px"><a href="${esc(unsubscribeLink)}">Don't send me trial reminders</a></p>`),
-    text: `Your free b4u.fish trial ends on ${when} (Arizona time).\nNothing is charged automatically. Keep the web pass (${priceText}, renews yearly until you cancel): ${buyLink}\nStop trial reminders: ${unsubscribeLink}`,
+    text: `Your free b4u.fish trial ends on ${when} (Arizona time).\nNothing is charged automatically. Keep the web pass (${priceText}, renews yearly until you cancel): ${buyLink}\nStop trial reminders: ${unsubscribeLink}${TEXT_FOOTER}`,
   };
 }

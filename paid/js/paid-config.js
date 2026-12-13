@@ -17,5 +17,8 @@ export const PAID_CONFIG = {
   // until Tim decides what free users lose. true = replace them with locked placeholder boxes.
   PAYWALL_HIDES_FREE_FEATURES: false,
   PRICE_TEXT: '$2/year',
+  // Seller and support contact shown on the paid pages (same address as the site's privacy page).
+  SELLER_NAME: 'Before You Fish',
+  SUPPORT_EMAIL: 'timjones+b4ufish@mail.grokbot.com',
   TRIAL_DAYS: 7,
 };
