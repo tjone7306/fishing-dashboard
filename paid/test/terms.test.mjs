@@ -34,8 +34,23 @@ test('carries every section of the draft, including renewal and refund terms', (
   assert.match(T, /A refunded pass ends right away/);
 });
 
+test('refunds: full refund within 7 days from the pass page, otherwise by email to the support address', () => {
+  const sec = /<p id="refunds">([\s\S]*?)<\/p>/.exec(T)[1].replace(/\s+/g, ' ');
+  assert.match(sec, /Full refund within 7 days of purchase, on request from the pass page/);
+  assert.match(sec, /"Request a refund"/);
+  assert.match(sec, /cancel the renewal/);
+  assert.match(sec, /mailto:timjones\+b4ufish@mail\.grokbot\.com/);
+  assert.match(sec, /after 7 days is sent to that address/);
+  assert.match(DRAFT.replace(/\s+/g, ' '), /Full refund within 7 days of purchase, on request from the pass page/);
+});
+
 test('not linked from any live page; only the pass page links to it', () => {
   const linkers = htmlFiles(ROOT).filter((f) => /terms\.html/.test(readFileSync(f, 'utf8')) && !f.endsWith('paid/terms.html'));
   assert.deepEqual(linkers.map((f) => path.relative(ROOT, f)), ['paid/pass.html']);
   assert.ok(!readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8').includes('terms'));
+});
+
+test('terms mention the 2-device limit and the 7-day self-serve refund', () => {
+  assert.match(T, /id="device-limit"[^>]*>One pass is for one person: it works on up to 2 devices at a time/);
+  assert.match(T, /Full refund within 7 days of purchase/);
 });

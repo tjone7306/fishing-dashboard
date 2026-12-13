@@ -15,6 +15,7 @@
 //   POST /account/delete  (token)                  -> deletes the KV record (privacy: delete my data)
 //   POST /devices/signout {link}                   -> "Not you? Sign out other devices" (signed, single-use,
 //                                                     24 h link from the magic-link email; POST only)
+//   POST /refund          (token)                  -> self-serve refund within 7 days (src/refund.js)
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
 //   scheduled (hourly cron)                        -> trial-ending reminders ~48 h before the end
 // Every token-authenticated route also checks the X-B4U-Device header against the record's device
@@ -36,6 +37,7 @@ import {
   verifyStripeSignature, createCheckoutSession, getCheckoutSession, createPortalSession, applyEvent,
   accountIdFromObject, subscriptionIdFromObject, stripeApi,
 } from './stripe.js';
+import { requestRefund } from './refund.js';
 
 export { CONFIG };
 const MAGIC_TTL_SEC = 15 * 60;
@@ -202,6 +204,14 @@ async function portal(env, req) {
   const site = env.SITE_ORIGIN || CONFIG.site_origin;
   const s = await createPortalSession(env, acct.customer_id, `${site}/paid/pass.html`, fx(env));
   return json(env, req, 200, { url: s.url });
+}
+
+async function refund(env, req) {
+  const { acct, res } = await authAccount(env, req); // token + KV re-check + device check, like the other authed routes
+  if (res) return res;
+  if (await rateLimited(env, 'refund', acct.id, 10, 3600)) return json(env, req, 429, { error: 'rate_limited' });
+  const r = await requestRefund(env, acct, nowMs(env), fx(env));
+  return json(env, req, r.status, r.status < 300 ? { ...r.body, ...(await tokenFor(env, acct)) } : r.body);
 }
 
 export async function webhook(env, req) {
@@ -389,6 +399,7 @@ export default {
         if (p === '/stripe/webhook') return await webhook(env, req);
         if (p === '/account/delete') return await deleteMe(env, req);
         if (p === '/devices/signout') return await devicesSignout(env, req);
+        if (p === '/refund') return await refund(env, req);
       }
       if (req.method === 'GET') {
         if (p.startsWith('/topo/')) return await topo(env, req, p);

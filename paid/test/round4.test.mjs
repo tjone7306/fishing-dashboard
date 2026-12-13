@@ -49,13 +49,14 @@ test('US only on the terms and pass pages (and the privacy draft)', () => {
   assert.match(read('docs/drafts/privacy-draft.md'), /sold in the United States only/);
 });
 
-test('refunds on request through the Stripe customer portal or by hand; proposal gone; terms approved, no DRAFT banner', () => {
-  assert.match(T, /id="refunds">Refunds are available on request\./);
-  assert.match(T, /Stripe customer portal[\s\S]{0,80}or by\s+hand/);
+test('refunds: 7-day self-serve refund on the pass page, otherwise on request by email (by hand); proposal gone; terms approved, no DRAFT banner', () => {
+  // Self-serve refund route added Dec 13 2026 (worker/src/refund.js); see terms.test.mjs for the details.
+  assert.match(T, /id="refunds"><b id="refund-7-days">Full refund within 7 days of purchase/);
+  assert.match(T, /refunds are available on request by email[\s\S]{0,300}through Stripe by\s+hand/);
   assert.ok(!/Proposed|14 days/.test(T));
   assert.ok(!/Proposed|within 14 days/.test(DRAFT));
   assert.ok(!/DRAFT/.test(T));
-  assert.match(PASS, /Refunds on request/);
+  assert.match(PASS, /Full refund within 7 days of purchase with "Request a refund" on this page; after that, email us/);
 });
 
 test('terms: no undecided brackets left; effective date set (Dec 13 2026)', () => {

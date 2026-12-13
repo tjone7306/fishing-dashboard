@@ -14,7 +14,7 @@ currently 3D lake cross-sections and other features listed on the pass page. Lak
 from public sources, is updated on a schedule, can be late or wrong, and is for planning only.
 Don't use it for navigation or safety decisions. The B4UFish iPhone app is a separate product
 with its own App Store subscription; the web pass doesn't unlock the app, and the app doesn't
-unlock the web pass.
+unlock the web pass. One pass is for one person: it works on up to 2 devices at a time, and signing in on a third device signs out the one that signed in longest ago.
 
 **2. Free trial.** New emails can try the web pass free for 7 days, once per email address
 (we treat dots and "+" variations of the same address as one address). The trial takes no
@@ -30,10 +30,12 @@ takes effect, and Stripe emails a reminder before each renewal.
 in your Stripe receipt, or by emailing us. Cancelling stops the next renewal; you keep access
 until the end of the year you've paid for.
 
-**5. Refunds.** Refunds are available on request. Ask by emailing us at
-timjones+b4ufish@mail.grokbot.com (include the email you bought the pass with); we handle it
-through Stripe, using the Stripe customer portal ("Manage or cancel" on the pass page) or by
-hand. A refunded pass ends right away. A refund doesn't cancel the renewal by itself, so we
+**5. Refunds.** Full refund within 7 days of purchase, on request from the pass page: sign in
+and tap "Request a refund" within 7 days of your payment (a yearly renewal counts as a purchase).
+We refund the full amount to your card and cancel the renewal at the same time. Otherwise,
+refunds are available on request by email: write to us at timjones+b4ufish@mail.grokbot.com
+(include the email you bought the pass with); a request made on the pass page after 7 days is
+sent to that address for you. We handle those through Stripe by hand. A refunded pass ends right away. A refund doesn't cancel the renewal by itself, so we
 cancel it for you at the same time, unless you ask us not to.
 
 **6. Who can buy.** **The web pass is sold in the United States only.** You need a US card

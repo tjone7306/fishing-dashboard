@@ -79,6 +79,14 @@ Steps:
    Customers. The customer can cancel the renewal themselves in the Stripe customer portal ("Manage or cancel"),
    but the portal has no refund button, so every refund is a step 1–2 action here. The terms promise to cancel the
    renewal along with a refund unless they ask otherwise.
+6. **Self-serve refund (POST /refund, `worker/src/refund.js`, terms §5):** within 7 days of the latest paid charge the
+   buyer taps "Request a refund" on the pass page and the Worker refunds in full (Idempotency-Key `refund-<charge id>`),
+   revokes, then cancels the subscription at once. Outside 7 days, a partially refunded charge, or a second self-serve
+   refund on the same account: no refund, an email with the account email, charge id, date and amount comes to the
+   support address, and you handle it by hand as in steps 1–2. If a self-serve refund succeeded but the cancel failed,
+   you get an email "cancel subscription sub_… by hand" (the pass is already revoked; the record shows
+   `self_refund.cancel_pending: true`): cancel it in Stripe. One decided request per account per day (`rf:<id>`, 24 h).
+   Needs the restricted key to have: Charges **write** (refunds), Invoices **read**, Subscriptions **write** (cancel).
 
 ## 7. Disputes (chargebacks)
 `charge.dispute.created` makes the Worker look up the charge in Stripe, find the customer, and set `revoked: true`, `flagged: true`. Access ends at once.

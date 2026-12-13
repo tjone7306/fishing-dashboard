@@ -49,7 +49,8 @@ against Stripe. All values in the repo are placeholders (`sk_test_...`, `price_.
 5. Settings → Billing → Subscriptions and emails: turn on **Smart Retries**, emails for failed
    payments, and **renewal reminder** emails (needed for the auto-renew notice).
 6. Developers → API keys: create a **restricted key** with write access to Checkout Sessions,
-   Customer portal and read access to Charges, Customers, Subscriptions. Then:
+   Customer portal and read access to Charges, Customers, Subscriptions. For the self-serve refund route
+   (POST /refund) also: **write** on Charges (refunds) and Subscriptions (cancel now), **read** on Invoices. Then:
    `cd worker && npx wrangler secret put STRIPE_SECRET_KEY` (paste the `rk_test_...`).
 7. Developers → Webhooks → Add endpoint `https://b4ufish-pass.<account>.workers.dev/stripe/webhook` (launch target: workers.dev, no DNS change) with the 7 events
    above. Copy the signing secret: `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.

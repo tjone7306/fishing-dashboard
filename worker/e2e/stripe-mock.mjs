@@ -2,8 +2,12 @@
 //
 // Implements the Stripe endpoints the Worker calls, with test-mode shapes (API 2025-03-31.basil):
 //   POST /v1/checkout/sessions            GET /v1/checkout/sessions/:id (?expand[]=subscription)
-//   GET  /v1/subscriptions/:id            POST /v1/billing_portal/sessions
-//   POST /v1/customers   GET /v1/customers/:id     GET /v1/charges/:id
+//   GET  /v1/subscriptions/:id (?expand[]=latest_invoice[.payments])   POST /v1/billing_portal/sessions
+//   DELETE /v1/subscriptions/:id (cancel now; records customer.subscription.deleted)
+//   POST /v1/customers   GET /v1/customers/:id     GET /v1/charges/:id   GET /v1/charges?payment_intent=|customer=
+//   POST /v1/refunds {charge|payment_intent} (Idempotency-Key replays the first refund; records charge.refunded)
+// Events recorded by DELETE /v1/subscriptions and POST /v1/refunds are NOT delivered automatically (real
+// Stripe sends them asynchronously); deliver them with POST /__mock/events/:evt/resend.
 // and sends properly signed webhooks (Stripe-Signature: t=<unix>,v1=HMAC-SHA256(whsec, "t.body"))
 // for checkout.session.completed, invoice.paid, invoice.payment_failed,
 // customer.subscription.updated / .deleted, charge.refunded and charge.dispute.created.
@@ -61,7 +65,7 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
   const clock = () => now() + offset;
   const sec = () => Math.floor(clock() / 1000);
   const S = { customers: {}, sessions: {}, subscriptions: {}, invoices: {}, charges: {}, disputes: {}, portal: [],
-    events: [], deliveries: [], emails: [], requests: [], turnstile: [] };
+    refunds: {}, idempotent: {}, events: [], deliveries: [], emails: [], requests: [], turnstile: [] };
   let base = '';
 
   const event = (type, object, extra = {}) => {
@@ -99,10 +103,14 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
     S.invoices[inv.id] = inv;
     let ch = null;
     if (paid) {
+      const pi = rid('pi');
       ch = { id: rid('ch'), object: 'charge', amount, amount_refunded: 0, currency: 'usd', customer: sub.customer, paid: true,
-        refunded: false, status: 'succeeded', livemode: false };
+        refunded: false, status: 'succeeded', payment_intent: pi, created: sec(), livemode: false };
       S.charges[ch.id] = ch;
       sub.latest_charge = ch.id;
+      // 2025-03-31.basil: the charge is reached through invoice.payments (expand only)
+      inv._payments = { object: 'list', data: [{ id: rid('inpay'), object: 'invoice_payment', status: 'paid', amount_paid: amount,
+        payment: { type: 'payment_intent', payment_intent: pi } }] };
     }
     sub.latest_invoice = inv.id;
     return { inv, ch };
@@ -112,7 +120,7 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
   function stripeErr(res, status, message, type = 'invalid_request_error', param) {
     send(res, status, { error: { type, message, ...(param ? { param } : {}) } });
   }
-  function api(method, path, q, b, res, version = '') {
+  function api(method, path, q, b, res, version = '', idemKey = null) {
     let m;
     if (method === 'POST' && path === '/v1/checkout/sessions') {
       if (b.mode !== 'subscription') return stripeErr(res, 400, 'mode must be subscription for this mock', undefined, 'mode');
@@ -157,7 +165,44 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
     }
     if (method === 'GET' && (m = /^\/v1\/subscriptions\/([^/]+)$/.exec(path))) {
       const s = S.subscriptions[m[1]];
-      return s ? send(res, 200, s) : stripeErr(res, 404, `No such subscription: '${m[1]}'`);
+      if (!s) return stripeErr(res, 404, `No such subscription: '${m[1]}'`);
+      const exp = [].concat(q.getAll('expand[]'), q.getAll('expand[0]'));
+      const o = { ...s };
+      if (exp.some((e) => e.startsWith('latest_invoice')) && S.invoices[s.latest_invoice]) {
+        o.latest_invoice = publicInvoice(S.invoices[s.latest_invoice], exp.includes('latest_invoice.payments'));
+      }
+      return send(res, 200, o);
+    }
+    if (method === 'DELETE' && (m = /^\/v1\/subscriptions\/([^/]+)$/.exec(path))) {
+      const s = S.subscriptions[m[1]];
+      if (!s) return stripeErr(res, 404, `No such subscription: '${m[1]}'`, undefined, 'id');
+      if (idemKey && S.idempotent[idemKey]) return send(res, 200, S.idempotent[idemKey]);
+      if (s.status === 'canceled') return stripeErr(res, 400, 'This subscription is already canceled.');
+      Object.assign(s, { status: 'canceled', canceled_at: sec(), ended_at: sec() });
+      event('customer.subscription.deleted', s);
+      if (idemKey) S.idempotent[idemKey] = { ...s };
+      return send(res, 200, s);
+    }
+    if (method === 'GET' && path === '/v1/charges') {
+      const pi = q.get('payment_intent'), cus = q.get('customer');
+      const data = Object.values(S.charges).filter((c) => (pi ? c.payment_intent === pi : true) && (cus ? c.customer === cus : true))
+        .sort((a, b) => b.created - a.created).slice(0, Number(q.get('limit') || 10));
+      return send(res, 200, { object: 'list', data, has_more: false, url: '/v1/charges' });
+    }
+    if (method === 'POST' && path === '/v1/refunds') {
+      if (idemKey && S.idempotent[idemKey]) return send(res, 200, S.idempotent[idemKey]); // replay, no 2nd refund
+      const ch = b.charge ? S.charges[b.charge] : Object.values(S.charges).find((c) => c.payment_intent === b.payment_intent);
+      if (!ch) return stripeErr(res, 404, `No such charge: '${b.charge || b.payment_intent}'`, undefined, 'charge');
+      if (ch.amount_refunded >= ch.amount) return send(res, 400, { error: { type: 'invalid_request_error', code: 'charge_already_refunded', message: `Charge ${ch.id} has already been refunded.` } });
+      const amt = b.amount ? Math.min(Number(b.amount), ch.amount - ch.amount_refunded) : ch.amount - ch.amount_refunded;
+      const rf = { id: rid('re'), object: 'refund', amount: amt, charge: ch.id, payment_intent: ch.payment_intent, currency: ch.currency,
+        reason: b.reason || null, metadata: b.metadata || {}, status: 'succeeded', created: sec() };
+      S.refunds[rf.id] = rf;
+      ch.amount_refunded += amt;
+      ch.refunded = ch.amount_refunded >= ch.amount;
+      event('charge.refunded', ch);
+      if (idemKey) S.idempotent[idemKey] = rf;
+      return send(res, 200, rf);
     }
     if (method === 'POST' && path === '/v1/billing_portal/sessions') {
       if (!S.customers[b.customer]) return stripeErr(res, 400, `No such customer: '${b.customer}'`, undefined, 'customer');
@@ -180,6 +225,12 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
       return c ? send(res, 200, c) : stripeErr(res, 404, `No such charge: '${m[1]}'`);
     }
     return stripeErr(res, 404, `Unrecognized request URL (${method}: ${path}).`);
+  }
+  function publicInvoice(inv, withPayments) {
+    const o = {};
+    for (const [k, v] of Object.entries(inv)) if (!k.startsWith('_')) o[k] = v;
+    if (withPayments) o.payments = inv._payments || { object: 'list', data: [] };
+    return o;
   }
   function publicSession(cs, expandSub) {
     const o = {};
@@ -209,7 +260,7 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
       const { inv, ch } = newInvoiceAndCharge(sub, start, end, true);
       Object.assign(cs, { status: 'complete', payment_status: 'paid', customer: cus.id, subscription: sub.id,
         customer_details: { email: cus.email } });
-      const evs = [event('checkout.session.completed', publicSession(cs, false)), event('invoice.paid', inv)];
+      const evs = [event('checkout.session.completed', publicSession(cs, false)), event('invoice.paid', publicInvoice(inv, false))];
       return send(res, 200, { session: cs.id, customer: cus.id, subscription: sub.id, invoice: inv.id, charge: ch.id,
         deliveries: await emit(evs, b.deliver) });
     }
@@ -222,7 +273,7 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
         const { inv, ch } = newInvoiceAndCharge(sub, start, end, paid);
         if (paid) Object.assign(sub.items.data[0], { current_period_start: start, current_period_end: end });
         else sub.status = 'past_due';
-        const evs = [event(paid ? 'invoice.paid' : 'invoice.payment_failed', inv)];
+        const evs = [event(paid ? 'invoice.paid' : 'invoice.payment_failed', publicInvoice(inv, false))];
         return send(res, 200, { invoice: inv.id, charge: ch && ch.id, deliveries: await emit(evs, b.deliver) });
       }
       // cancel
@@ -284,11 +335,12 @@ export async function startStripeMock({ port = 0, webhookUrl = null, webhookSecr
         const auth = req.headers.authorization || '';
         const key = (/^Bearer (\S+)$/.exec(auth) || [])[1] || '';
         const form = req.method === 'GET' ? {} : formDecode(raw.toString('utf8'));
+        const idem = req.headers['idempotency-key'] || null;
         S.requests.push({ method: req.method, path, query: u.search, form, stripe_version: req.headers['stripe-version'] || null,
-          key_prefix: key.slice(0, 8) });
+          key_prefix: key.slice(0, 8), idempotency_key: idem });
         if (/^(sk|rk)_live_/.test(key)) return stripeErr(res, 401, 'This mock only accepts TEST-mode keys.', 'invalid_request_error');
         if (!/^(sk|rk)_test_/.test(key)) return stripeErr(res, 401, 'Invalid API Key provided.', 'invalid_request_error');
-        return api(req.method, path, u.searchParams, form, res, req.headers['stripe-version'] || '');
+        return api(req.method, path, u.searchParams, form, res, req.headers['stripe-version'] || '', idem);
       }
       if (path === '/emails' && req.method === 'POST') { // Resend
         if (!/^Bearer re_/.test(req.headers.authorization || '')) return send(res, 401, { name: 'missing_api_key' });

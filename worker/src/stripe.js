@@ -51,18 +51,20 @@ export function formEncode(obj, prefix = '', out = []) {
   return out.join('&');
 }
 
-export async function stripeApi(env, method, path, params, fetchImpl = fetch, apiVersion) {
+/** apiVersion: optional per-call Stripe-Version (checkout-session create only). extraHeaders: e.g. {'Idempotency-Key': ...}
+ *  (worker/src/refund.js). Errors carry .status and .code. */
+export async function stripeApi(env, method, path, params, fetchImpl = fetch, apiVersion, extraHeaders = null) {
   if (!env.STRIPE_SECRET_KEY) throw new Error('STRIPE_SECRET_KEY not set');
   const init = {
     method,
-    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded', 'Stripe-Version': apiVersion || env.STRIPE_API_VERSION || '2025-03-31.basil' },
+    headers: { Authorization: 'Bearer ' + env.STRIPE_SECRET_KEY, 'Content-Type': 'application/x-www-form-urlencoded', 'Stripe-Version': apiVersion || env.STRIPE_API_VERSION || '2025-03-31.basil', ...(extraHeaders || {}) },
   };
   let url = apiBase(env, 'STRIPE_API_BASE', 'https://api.stripe.com') + '/v1' + path;
   if (params && method === 'GET') url += '?' + formEncode(params);
   else if (params) init.body = formEncode(params);
   const r = await fetchImpl(url, init);
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error('stripe ' + r.status + ' ' + ((j.error && j.error.type) || '')), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error('stripe ' + r.status + ' ' + ((j.error && j.error.type) || '')), { status: r.status, code: (j.error && j.error.code) || null });
   return j;
 }
 
@@ -153,6 +155,11 @@ export function invoicePeriodEndMs(inv) {
 export function applyEvent(acct, event, nowMs, graceDays = 7) {
   const o = event.data && event.data.object;
   const grace = graceDays * 864e5;
+  // A self-serve refund (worker/src/refund.js) ended this subscription: a late or replayed
+  // checkout / invoice event for it (or a /claim reload) must not re-grant the pass.
+  const refundedSub = acct.self_refund && acct.self_refund.subscription;
+  if (refundedSub && (event.type === 'checkout.session.completed' || event.type === 'invoice.paid')
+    && subscriptionIdFromObject(o) === refundedSub) return { changed: false, note: 'refunded subscription' };
   switch (event.type) {
     case 'checkout.session.completed': {
       if (o.mode && o.mode !== 'subscription') return { changed: false, note: 'not a subscription' };
