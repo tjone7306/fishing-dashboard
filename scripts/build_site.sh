@@ -29,6 +29,7 @@ rsync -a \
   --exclude='*.md' \
   --exclude='*.py' \
   --exclude='.DS_Store' \
+  --exclude='.env*' \
   --exclude='.gen-dump' \
   --exclude='__pycache__' \
   --exclude='_site' \
