@@ -25,7 +25,10 @@ The web pass is sold in the United States only (see the Terms of Sale).
 **What we store:** your email address; when your free trial started and ends; whether you have
 a paid pass and until when; your Stripe customer and subscription ids; whether you turned off
 trial reminders; and random ids for the (at most 2) browsers signed in to your pass, so a pass
-works on two devices at a time. That's kept by our Cloudflare Worker in Cloudflare KV.
+works on two devices at a time. If you pick a screen name we store it, along with whether you turned
+"Friendly messages" off; if you buy a pass we also keep the name you typed at checkout. These names
+are shown only to you, on b4u.fish pages while you are signed in. That's kept by our Cloudflare
+Worker in Cloudflare KV.
 
 **Why:** to send your sign-in link, to give each email one free trial, to know you have paid, to
 send one reminder about 48 hours before your trial ends (you can turn this off with the link in

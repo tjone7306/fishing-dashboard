@@ -18,6 +18,9 @@
   ul { padding-left:20px; }
   li::marker { color:var(--gold); }
   #status-text b { color:var(--gold-2); }
+  #who { margin:0 0 6px; }
+  #profile-msg { min-height:1.3em; margin-top:8px; font-size:.9rem; }
+  #profile-msg:not(:empty) { color:var(--gold-soft); }
 </style>
 </head>
 <body>
@@ -37,6 +40,7 @@
   </div>
 
   <div class="card" id="status-card" hidden>
+    <p id="who" hidden>Signed in as <b class="b4u-name" id="who-name"></b></p>
     <div id="status-text"></div>
     <p><a href="./3d.html"><button class="primary" type="button">Open 3D cross-sections</button></a>
       <a href="./bite.html"><button type="button">Bite scores and best times</button></a></p>
@@ -44,6 +48,21 @@
     <button id="manage" type="button" hidden>Manage or cancel</button>
     <button id="refund" type="button" hidden>Request a refund</button>
     <button id="signout" type="button">Sign out on this device</button>
+  </div>
+
+  <div class="card" id="profile-card" hidden>
+    <h2>Screen name</h2>
+    <form id="profile-form">
+      <label for="screen-name">What should we call you? (optional)</label>
+      <input id="screen-name" type="text" maxlength="24" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="AZ Fisherman">
+      <button class="primary" type="submit" id="screen-save">Save</button>
+      <button type="button" id="screen-clear" hidden>Clear</button>
+    </form>
+    <div id="profile-msg" role="status" aria-live="polite"></div>
+    <p class="muted">2 to 24 characters. No links, email addresses or phone numbers, and keep it family friendly.
+      Without one we show the name from your payment, or a shortened email.</p>
+    <label class="switch" for="friendly"><input id="friendly" type="checkbox" checked> Friendly messages</label>
+    <p class="muted" style="margin-top:2px">A short hello with your screen name on the bite scores on good days, and a heads-up on rough or windy ones.</p>
   </div>
 
   <div class="card" id="confirm-card" hidden>

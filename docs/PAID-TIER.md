@@ -45,6 +45,32 @@ A pass (or trial) works on up to 2 browsers at a time. Code: `worker/src/devices
   Confirm button; the POST `/devices/signout` keeps the confirming browser only if it is listed AND has
   a valid token for that account, otherwise it signs out every device. Rate limited like `/auth/start`.
 
+## Signed-in name, screen name and friendly lines
+Code: `worker/src/profile.js`, `paid/js/pass.js` (cache), `paid/js/friendly.js`, `paid/js/pass-page.js`.
+- **Name shown:** screen name, else the name typed at Stripe Checkout, else a masked email
+  (`ba…@example.com`: at most 2 characters, never the whole local part). The full email is never in a
+  Worker answer or in the cache. Every page sets the name with `textContent`.
+- **Screen name:** picked on the pass page, saved with `POST /account/profile` (token + device check,
+  20 changes an hour). Cleaned on the Worker: NFKC, control and HTML characters (`< > & " ' \ \``)
+  removed, whitespace collapsed, 2 to 24 characters, at least one letter or number, no links / emails /
+  phone numbers, a small profanity list (whole-word for words that sit inside fishing words), a few
+  reserved names. Not unique (it is only ever shown to its owner today).
+- **Checkout name:** `customer_details.name` on `checkout.session.completed` (webhook or `/claim`);
+  accounts from before this fill in from `customer_name` on their next `invoice.paid`.
+- **Answers:** confirm, refresh, claim and refund carry `profile {screen_name, display_name,
+  name_source, friendly}`. `pass.js` caches it under `b4u_profile_v1` (separate from the token) so a
+  cached token still has a name; the cache goes whenever the token goes (sign out, delete, any 401,
+  `device_removed`) and is ignored for another account's token.
+- **Where it shows:** pass page ("Signed in as"), the status note already in the bite and 3D top bars,
+  and the pass bar on the home page. No new top-bar element (see REPORT, layout decision).
+- **Friendly lines:** only for a signed-in person with a screen name and "Friendly messages" on (switch
+  on the pass page, default on, stored on the account as `friendly_off` so it follows both devices).
+  `classifyDay`: tier peak = great, good = good, fair = nothing, tough / skip = rough; day wind of
+  15 mph or more, or any hour of 20 or more, = windy (wins over the tier). One line per lake per day
+  (hash of date + lake + kind). Shown on `bite.html` for today, and under the bite headline on
+  `index.html` (added by `gate.js`; the page's own markup is unchanged).
+- Tests: `worker/test/profile.test.js`, `paid/test/screen-name.test.mjs`.
+
 ## Build pipeline (branch only)
 `scripts/build_site.sh` now also writes `_site/premium.json` and excludes `worker/`, `tools/`,
 `ops/`, `tests/`, `paid/test/`, `paid/topo/` (served from R2 in production), `node_modules`,

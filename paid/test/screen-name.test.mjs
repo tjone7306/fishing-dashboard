@@ -1,0 +1,544 @@
+// Screen name + signed-in name + friendly lines (worker/src/profile.js, paid/js/friendly.js).
+//  - pass.js: the cached profile (shown with a cached token; gone on sign out / delete / device_removed)
+//  - friendly.js: kind of day from tier + wind, one line per lake per day, the wording rules
+//  - bite.html + bite-page.js in jsdom: every tier, switch off, no screen name, signed out, bumped device
+//  - pass.html + pass-page.js in jsdom: "Signed in as", save / refuse / clear, the Friendly messages switch
+//  - index.html + gate.js in jsdom: name in the pass bar, friendly line under the bite headline
+// Needs jsdom (dev only):  cd paid/test && npm install
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+let JSDOM = null;
+try { ({ JSDOM } = await import('jsdom')); } catch (e) { console.error('screen-name.test: jsdom missing. Run: cd paid/test && npm install'); }
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const read = (f) => readFileSync(path.join(ROOT, f), 'utf8');
+const ACCT = '0123456789abcdef0123456789abcdef';
+const tok = (p) => 'v1.' + Buffer.from(JSON.stringify(p)).toString('base64url') + '.sig';
+const live = (st = 'paid', sub = ACCT) => tok({ sub, st, exp: Math.floor(Date.now() / 1000) + 86400 });
+const TOKEN = 'b4u_pass_v1', PROFILE = 'b4u_profile_v1';
+const NAME = 'AZ Fisherman';
+const EVIL = '<img src=x onerror=alert(1)><b>Tim</b>';
+const MASKED = 'an…@example.com';
+const prof = (o = {}) => ({ screen_name: NAME, display_name: NAME, name_source: 'screen', friendly: true, ...o });
+const cached = (o = {}, sub = ACCT) => JSON.stringify({ sub, ...prof(o) });
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const settle = async (n = 6) => { for (let i = 0; i < n; i++) await tick(); };
+
+class Mem {
+  constructor(o = {}) { this.m = new Map(Object.entries(o)); }
+  getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }
+  setItem(k, v) { this.m.set(k, String(v)); }
+  removeItem(k) { this.m.delete(k); }
+}
+function globals(o) {
+  for (const [k, v] of Object.entries(o)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+}
+
+globalThis.__B4U_GATE_NO_AUTORUN = true;
+const P = await import('../js/pass.js');
+const F = await import('../js/friendly.js');
+const G = await import('../js/gate.js');
+const { PAID_CONFIG } = await import('../js/paid-config.js');
+
+// ---------- pass.js: the cached profile ----------
+test('profile cache: kept beside the token, never holds an email, tied to the token account', () => {
+  const s = new Mem({ [TOKEN]: live() });
+  assert.equal(P.getProfile(s), null);
+  P.setProfile({ ...prof(), email: 'angler@example.com', extra: 1 }, s);
+  assert.deepEqual(P.getProfile(s), { display_name: NAME, screen_name: NAME, friendly: true });
+  assert.equal(P.signedInName(s), NAME);
+  assert.deepEqual(Object.keys(JSON.parse(s.getItem(PROFILE))).sort(), ['display_name', 'friendly', 'screen_name', 'sub']);
+  assert.ok(!s.getItem(PROFILE).includes('angler@'));
+  // masked-email fallback: a display name but no screen name
+  P.setProfile(prof({ screen_name: null, display_name: MASKED, name_source: 'email' }), s);
+  assert.deepEqual(P.getProfile(s), { display_name: MASKED, screen_name: null, friendly: true });
+  // another account's token: the cached name is ignored
+  s.setItem(TOKEN, live('paid', 'f'.repeat(32)));
+  assert.equal(P.getProfile(s), null);
+  // junk in storage is ignored
+  const j = new Mem({ [TOKEN]: live(), [PROFILE]: '{not json' });
+  assert.equal(P.getProfile(j), null);
+  assert.equal(P.signedInName(new Mem()), null);
+});
+
+test('profile cache is cleared on sign out, on any 401 and on device_removed; no token, no name', () => {
+  for (const out of [(s) => P.setToken(null, s), (s) => P.noteAuthFailure(401, { error: 'device_removed' }, s), (s) => P.noteAuthFailure(401, { error: 'signin' }, s)]) {
+    const s = new Mem({ [TOKEN]: live(), [PROFILE]: cached() });
+    assert.equal(P.signedInName(s), NAME);
+    out(s);
+    assert.equal(s.getItem(PROFILE), null);
+    assert.equal(P.signedInName(s), null);
+  }
+  const s = new Mem({ [PROFILE]: cached() }); // a stray cache without a token shows nothing
+  assert.equal(P.signedInName(s), null);
+  P.setProfile(prof(), s); // and can't be written without a token
+  assert.equal(s.getItem(PROFILE), null);
+});
+
+test('refreshPass stores the profile from the Worker; offline keeps the cached name; device_removed drops it', async () => {
+  const saved = { ls: globalThis.localStorage, f: globalThis.fetch };
+  try {
+    const s = new Mem({ [TOKEN]: live() });
+    globalThis.localStorage = s;
+    const t2 = live('paid');
+    globalThis.fetch = async () => new Response(JSON.stringify({ token: t2, state: 'paid', profile: prof() }), { status: 200 });
+    await P.refreshPass();
+    assert.equal(P.signedInName(s), NAME);
+    globalThis.fetch = async () => { throw new Error('offline'); };
+    assert.equal((await P.refreshPass()).state, 'paid');
+    assert.equal(P.signedInName(s), NAME, 'cached token + cached name');
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: 'device_removed' }), { status: 401 });
+    const st = await P.refreshPass();
+    assert.equal(st.signedOut, 'device_removed');
+    assert.equal(P.signedInName(s), null);
+    assert.equal(s.getItem(PROFILE), null);
+  } finally { globalThis.localStorage = saved.ls; globalThis.fetch = saved.f; }
+});
+
+// ---------- friendly.js ----------
+test('kind of day: peak great, good good, fair nothing, tough / skip rough, wind wins', () => {
+  const day = (tier, wind, hours) => ({ tier, score: 50, inputs: { wind_mph: wind }, hours: hours || [] });
+  assert.equal(F.classifyDay(day('peak', 4)), 'great');
+  assert.equal(F.classifyDay(day('good', 4)), 'good');
+  assert.equal(F.classifyDay(day('fair', 4)), null);
+  assert.equal(F.classifyDay(day('tough', 4)), 'rough');
+  assert.equal(F.classifyDay(day('skip', 4)), 'rough');
+  assert.equal(F.classifyDay(day('fair', 15)), 'windy');
+  assert.equal(F.classifyDay(day('peak', 18)), 'windy');
+  assert.equal(F.classifyDay(day('fair', 14)), null);
+  assert.equal(F.classifyDay(day('fair', 8, [{ h: 14, wind_mph: 21 }])), 'windy', 'one gusty hour');
+  assert.equal(F.classifyDay(day('fair', 8, [{ h: 14, wind_mph: 19 }])), null);
+  assert.equal(F.classifyDay({ tier: 'tough', wind_mph: 16 }), 'windy', 'home page #bs-data shape');
+  assert.equal(F.classifyDay({ tier: 'good', wind_mph: 5 }), 'good');
+  // no tier: the score with refresh.py's cut-offs
+  assert.deepEqual([90, 85, 84, 70, 69, 55, 54, 10].map((score) => F.classifyDay({ score })), ['great', 'great', 'good', 'good', null, null, 'rough', 'rough']);
+  assert.equal(F.classifyDay(null), null);
+  assert.equal(F.classifyDay({}), null);
+});
+
+test('one line per lake per day: stable within a day, rotates across days and lakes', () => {
+  for (const kind of Object.keys(F.LINES)) {
+    assert.equal(F.pickLine(kind, '2026-12-13', 'pleasant'), F.pickLine(kind, '2026-12-13', 'pleasant'));
+    const days = new Set(), lakes = new Set();
+    for (let d = 1; d <= 28; d++) days.add(F.pickLine(kind, `2026-12-${String(d).padStart(2, '0')}`, 'pleasant'));
+    for (const l of ['pleasant', 'bartlett', 'roosevelt', 'saguaro', 'canyon', 'apache', 'alamo', 'havasu', 'powell', 'mead']) lakes.add(F.pickLine(kind, '2026-12-13', l));
+    assert.ok(days.size >= 3, `${kind} rotates by day (${days.size})`);
+    assert.ok(lakes.size >= 2, `${kind} differs by lake (${lakes.size})`);
+    for (const l of days) assert.ok(F.LINES[kind].includes(l));
+  }
+  assert.equal(F.pickLine(null, '2026-12-13', 'pleasant'), null);
+  assert.equal(F.pickLine('average', '2026-12-13', 'pleasant'), null);
+});
+
+test('the lines: name used once, gender-neutral, clean, short; the samples asked for are there', () => {
+  assert.ok(F.LINES.great.includes('{name}, conditions are looking great today.'));
+  assert.ok(F.LINES.windy.includes('Breezy one today, {name}. The coves might be your friend.'));
+  for (const [kind, list] of Object.entries(F.LINES)) {
+    assert.ok(list.length >= 4, kind);
+    assert.equal(new Set(list).size, list.length, 'no duplicates');
+    for (const l of list) {
+      assert.equal(l.split('{name}').length, 2, l);
+      assert.doesNotMatch(l, /\b(he|she|his|her|hers|him|himself|herself|guys?|man|men|sir|ma'?am|bro|dude|buddy|boys?|girls?|lady|ladies|gentlemen|fisherman|fishermen)\b/i, l);
+      assert.doesNotMatch(l, /\b(damn|hell|crap|suck|shit|fuck|ass|piss)/i, l);
+      assert.doesNotMatch(l, /guarantee|will catch|promise/i, l);
+      assert.ok(l.length <= 80, l);
+      assert.doesNotMatch(l, /[<>&]/, l);
+    }
+  }
+});
+
+test('friendlyFor: only signed in WITH a screen name and the switch on', () => {
+  const great = { tier: 'peak', inputs: { wind_mph: 3 } };
+  const f = F.friendlyFor(P.getProfile(new Mem({ [TOKEN]: live(), [PROFILE]: cached() })), great, '2026-12-13', 'pleasant');
+  assert.equal(f.kind, 'great'); assert.equal(f.name, NAME);
+  assert.equal(F.friendlyFor(null, great, '2026-12-13', 'pleasant'), null, 'signed out');
+  assert.equal(F.friendlyFor({ display_name: 'Tim Jones', screen_name: null, friendly: true }, great, '2026-12-13', 'pleasant'), null, 'Checkout name is not used');
+  assert.equal(F.friendlyFor({ display_name: MASKED, screen_name: null, friendly: true }, great, '2026-12-13', 'pleasant'), null, 'masked email is not used');
+  assert.equal(F.friendlyFor({ display_name: NAME, screen_name: NAME, friendly: false }, great, '2026-12-13', 'pleasant'), null, 'switch off');
+  assert.equal(F.friendlyFor({ display_name: NAME, screen_name: NAME, friendly: true }, { tier: 'fair' }, '2026-12-13', 'pleasant'), null, 'average day');
+});
+
+// ---------- bite.html + bite-page.js (jsdom) ----------
+const TODAY = '2026-12-13', TOMORROW = '2026-12-14';
+const D = (date, tier, score, wind, hours = []) => ({ date, score, tier, verdict: tier, reason: 'r', astro: null, best_window: null, inputs: { wind_mph: wind }, hours, best_hours: [] });
+const BITE = {
+  today: TODAY, generated_at: '2026-12-13T12:00:00-07:00', ranking_today: [{ key: 'great' }],
+  lakes: [
+    { key: 'great', name: 'Great Lake', days: [D(TODAY, 'peak', 90, 4), D(TOMORROW, 'peak', 91, 4)] },
+    { key: 'good', name: 'Good Lake', days: [D(TODAY, 'good', 75, 5)] },
+    { key: 'average', name: 'Average Lake', days: [D(TODAY, 'fair', 60, 6)] },
+    { key: 'rough', name: 'Rough Lake', days: [D(TODAY, 'tough', 40, 3)] },
+    { key: 'skip', name: 'Skip Lake', days: [D(TODAY, 'skip', 20, 2)] },
+    { key: 'windy', name: 'Windy Lake', days: [D(TODAY, 'good', 72, 18)] },
+    { key: 'gusty', name: 'Gusty Lake', days: [D(TODAY, 'fair', 58, 8, [{ h: 14, index: 30, wind_mph: 22 }])] },
+  ],
+};
+let n = 0;
+async function bitePage({ storage = {}, refresh }) {
+  const dom = new JSDOM(read('paid/bite.html'), { url: 'https://b4u.fish/paid/bite.html' });
+  const w = dom.window;
+  for (const [k, v] of Object.entries(storage)) w.localStorage.setItem(k, v);
+  const calls = [];
+  const fetchImpl = async (url) => {
+    url = String(url); calls.push(url);
+    if (url.endsWith('/pass/refresh')) { const [status, body] = refresh(); return new Response(JSON.stringify(body), { status }); }
+    if (url.includes('bite-statewide.json')) return new Response(JSON.stringify(BITE), { status: 200 });
+    return new Response('{}', { status: 404 });
+  };
+  globals({ window: w, document: w.document, location: w.location, history: w.history, localStorage: w.localStorage, navigator: w.navigator, fetch: fetchImpl });
+  const mod = await import('../js/bite-page.js?case=' + (++n));
+  await mod.ready;
+  const d = w.document;
+  const pick = (key) => { d.querySelector(`button.row[data-key="${key}"]`).click(); return d.getElementById('friendly'); };
+  return { w, d, calls, pick };
+}
+const expected = (kind, lake, name = NAME, date = TODAY) => F.pickLine(kind, date, lake).replace('{name}', name);
+
+test('bite card: a line for great, good, rough and windy days; nothing on an average day', { skip: !JSDOM }, async () => {
+  const t = live();
+  const { d, pick } = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'paid', profile: prof() }] });
+  let el = d.getElementById('friendly'); // the top lake (great) is selected on load
+  assert.equal(el.hidden, false);
+  assert.equal(el.textContent, expected('great', 'great'));
+  assert.equal(el.dataset.kind, 'great');
+  assert.equal(el.querySelector('b.b4u-name').textContent, NAME);
+  for (const [lake, kind] of [['good', 'good'], ['rough', 'rough'], ['skip', 'rough'], ['windy', 'windy'], ['gusty', 'windy']]) {
+    el = pick(lake);
+    assert.equal(el.hidden, false, lake);
+    assert.equal(el.textContent, expected(kind, lake), lake);
+    assert.ok(el.textContent.includes(NAME));
+    assert.equal(el.dataset.kind, kind);
+  }
+  el = pick('average');
+  assert.equal(el.hidden, true, 'average day says nothing');
+  assert.equal(el.textContent, '');
+  // stable within the day: going back to a lake shows the same line
+  assert.equal(pick('good').textContent, expected('good', 'good'));
+  // another day: the lines say "today", so nothing is shown
+  pick('great');
+  [...d.querySelectorAll('#days button')].find((b) => b.dataset.d === TOMORROW).click();
+  assert.equal(d.getElementById('friendly').hidden, true);
+  // the name is also in the status note that was already in the top bar
+  assert.equal(d.getElementById('passnote').textContent, `${NAME} · Web pass active`);
+});
+
+test('bite card: a screen name with HTML in it shows as plain text', { skip: !JSDOM }, async () => {
+  const t = live();
+  const { d } = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'paid', profile: prof({ screen_name: EVIL.slice(0, 24), display_name: EVIL.slice(0, 24) }) }] });
+  const el = d.getElementById('friendly');
+  assert.equal(el.hidden, false);
+  assert.ok(el.textContent.includes('<img src=x onerror=alert'));
+  assert.equal(d.querySelectorAll('img[src="x"]').length, 0);
+  assert.equal(el.querySelectorAll('*').length, 1, 'only the <b> that holds the name');
+  assert.equal(d.getElementById('passnote').querySelectorAll('*').length, 1);
+  assert.ok(d.getElementById('passnote').textContent.startsWith('<img'));
+});
+
+test('bite card: switch off, or no screen name (Checkout name / masked email): no line, name still shown', { skip: !JSDOM }, async () => {
+  const t = live('trial');
+  let r = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'trial', profile: prof({ friendly: false }) }] });
+  for (const lake of ['great', 'good', 'rough', 'windy']) assert.equal(r.pick(lake).hidden, true, 'switch off: ' + lake);
+  assert.match(r.d.getElementById('passnote').textContent, /^AZ Fisherman · Trial: 1 day\(s\) left$/);
+
+  r = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'trial', profile: prof({ screen_name: null, display_name: 'Tim Jones', name_source: 'checkout' }) }] });
+  for (const lake of ['great', 'good', 'rough', 'windy']) assert.equal(r.pick(lake).hidden, true, 'Checkout name: ' + lake);
+  assert.ok(r.d.getElementById('passnote').textContent.startsWith('Tim Jones · '));
+  assert.ok(!r.d.getElementById('content').textContent.includes('Tim Jones'));
+
+  r = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'trial', profile: prof({ screen_name: null, display_name: MASKED, name_source: 'email' }) }] });
+  assert.equal(r.pick('great').hidden, true, 'masked email');
+  assert.ok(r.d.getElementById('passnote').textContent.startsWith(MASKED + ' · '));
+
+  // an older Worker that sends no profile: no name, no line, the page works as before
+  r = await bitePage({ storage: { [TOKEN]: t }, refresh: () => [200, { token: t, state: 'trial' }] });
+  assert.equal(r.pick('great').hidden, true);
+  assert.equal(r.d.getElementById('passnote').textContent, 'Trial: 1 day(s) left');
+});
+
+test('bite card: cached token + cached name still greets when the Worker cannot be reached', { skip: !JSDOM }, async () => {
+  const { d } = await bitePage({ storage: { [TOKEN]: live(), [PROFILE]: cached() }, refresh: () => { throw new Error('offline'); } });
+  assert.equal(d.getElementById('friendly').textContent, expected('great', 'great'));
+  assert.ok(d.getElementById('passnote').textContent.startsWith(NAME));
+});
+
+test('bite page: signed out, and a bumped device, show no name and no line', { skip: !JSDOM }, async () => {
+  // signed out, with a stray cached profile left in storage
+  let r = await bitePage({ storage: { [PROFILE]: cached() }, refresh: () => [401, { error: 'signin' }] });
+  assert.equal(r.d.getElementById('content').hidden, true);
+  assert.equal(r.d.getElementById('friendly').hidden, true);
+  assert.equal(r.d.getElementById('passnote').textContent, '');
+  assert.ok(!r.d.body.textContent.includes(NAME));
+  assert.ok(!r.calls.some((u) => u.includes('bite-statewide')), 'locked: no data fetched');
+  // bumped device: 401 device_removed clears the token and the cached name
+  r = await bitePage({ storage: { [TOKEN]: live(), [PROFILE]: cached() }, refresh: () => [401, { error: 'device_removed' }] });
+  assert.equal(r.w.localStorage.getItem(PROFILE), null);
+  assert.equal(r.w.localStorage.getItem(TOKEN), null);
+  assert.ok(!r.d.body.textContent.includes(NAME));
+  assert.match(r.d.getElementById('locked').textContent, /signed out because your pass was used on another device/);
+});
+
+// ---------- pass.html + pass-page.js (jsdom) ----------
+async function passPage({ storage = {}, worker }) {
+  const dom = new JSDOM(read('paid/pass.html'), { url: 'https://b4u.fish/paid/pass.html', pretendToBeVisual: true });
+  const w = dom.window;
+  for (const [k, v] of Object.entries(storage)) w.localStorage.setItem(k, v);
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    url = String(url);
+    if (url.includes('premium.json')) return new Response(JSON.stringify({ paid_features: ['3D'] }), { status: 200 });
+    const p = url.replace(PAID_CONFIG.WORKER_BASE, '');
+    calls.push({ path: p, init, body: init.body ? JSON.parse(init.body) : null });
+    const [status, body] = worker(p, init.body ? JSON.parse(init.body) : null);
+    return new Response(JSON.stringify(body), { status });
+  };
+  globals({ window: w, document: w.document, location: w.location, history: w.history, localStorage: w.localStorage, navigator: w.navigator, fetch: fetchImpl });
+  w.confirm = () => true;
+  const mod = await import('../js/pass-page.js?sn=' + (++n));
+  await mod.ready;
+  const d = w.document;
+  return { w, d, calls, $: (id) => d.getElementById(id) };
+}
+const submit = (r) => r.$('profile-form').dispatchEvent(new r.w.Event('submit', { cancelable: true, bubbles: true }));
+
+test('pass page, signed in: "Signed in as", the screen-name field (view, save, refused, clear) and the switch', { skip: !JSDOM }, async () => {
+  const t = live();
+  let profile = prof({ screen_name: null, display_name: MASKED, name_source: 'email' });
+  let answer = null;
+  const r = await passPage({
+    storage: { [TOKEN]: t },
+    worker: (p, body) => {
+      if (p === '/pass/refresh') return [200, { token: t, state: 'paid', profile }];
+      if (p === '/account/profile') return answer(body);
+      return [404, {}];
+    },
+  });
+  const { $ } = r;
+  assert.equal($('status-card').hidden, false);
+  assert.equal($('who').hidden, false);
+  assert.equal($('who').textContent, 'Signed in as ' + MASKED, 'masked email until a name is set');
+  assert.equal($('profile-card').hidden, false);
+  assert.equal($('screen-name').value, '');
+  assert.equal($('screen-name').maxLength, 24);
+  assert.equal($('screen-clear').hidden, true);
+  assert.equal($('friendly').checked, true, 'Friendly messages default on');
+
+  // save
+  answer = (body) => [200, { ok: true, profile: prof({ screen_name: body.screen_name, display_name: body.screen_name }) }];
+  $('screen-name').value = '  AZ   Fisherman ';
+  $('screen-name').dispatchEvent(new r.w.Event('input'));
+  submit(r); await settle();
+  const call = r.calls.filter((c) => c.path === '/account/profile').at(-1);
+  assert.deepEqual(call.body, { screen_name: NAME });
+  assert.equal(call.init.method, 'POST');
+  assert.equal(call.init.headers.Authorization, 'Bearer ' + t);
+  assert.match(call.init.headers['X-B4U-Device'], /^[A-Za-z0-9_-]{16,64}$/);
+  assert.equal($('who-name').textContent, NAME);
+  assert.equal($('screen-name').value, NAME);
+  assert.equal($('screen-clear').hidden, false);
+  assert.equal($('profile-msg').textContent, 'Saved.');
+  assert.equal(JSON.parse(r.w.localStorage.getItem(PROFILE)).screen_name, NAME);
+
+  // refused: the Worker's message is shown as text, the saved name stays, the typed text stays
+  answer = () => [400, { error: 'bad_screen_name', reason: 'contact', message: 'Screen names cannot include links, email addresses or phone numbers. <b>x</b>' }];
+  $('screen-name').value = 'www.spam.com';
+  $('screen-name').dispatchEvent(new r.w.Event('input'));
+  submit(r); await settle();
+  assert.match($('profile-msg').textContent, /cannot include links/);
+  assert.equal($('profile-msg').querySelector('b'), null);
+  assert.equal($('who-name').textContent, NAME);
+  assert.equal($('screen-name').value, 'www.spam.com');
+  answer = () => [429, { error: 'rate_limited' }];
+  submit(r); await settle();
+  assert.match($('profile-msg').textContent, /Too many changes/);
+
+  // a name with HTML in it (if one ever came back) is text, not markup
+  answer = () => [200, { ok: true, profile: prof({ screen_name: EVIL.slice(0, 24), display_name: EVIL.slice(0, 24) }) }];
+  submit(r); await settle();
+  assert.equal($('who-name').textContent, EVIL.slice(0, 24));
+  assert.equal($('who').querySelectorAll('img').length, 0);
+  assert.equal(r.d.querySelectorAll('img[src="x"]').length, 0);
+
+  // friendly switch off -> saved on the account and in the cache
+  answer = (body) => [200, { ok: true, profile: prof({ friendly: body.friendly }) }];
+  $('friendly').checked = false;
+  $('friendly').dispatchEvent(new r.w.Event('change'));
+  await settle();
+  assert.deepEqual(r.calls.at(-1).body, { friendly: false });
+  assert.equal($('friendly').checked, false);
+  assert.equal(JSON.parse(r.w.localStorage.getItem(PROFILE)).friendly, false);
+  assert.equal($('profile-msg').textContent, 'Friendly messages are off.');
+  // a failed save puts the switch back
+  answer = () => [500, { error: 'server' }];
+  $('friendly').checked = true;
+  $('friendly').dispatchEvent(new r.w.Event('change'));
+  await settle();
+  assert.equal($('friendly').checked, false);
+  assert.match($('profile-msg').textContent, /Could not save/);
+
+  // clear -> back to the masked email
+  answer = (body) => [200, { ok: true, profile: prof({ screen_name: null, display_name: MASKED, name_source: 'email' }) }];
+  $('screen-clear').click(); await settle();
+  assert.deepEqual(r.calls.at(-1).body, { screen_name: null });
+  assert.equal($('who-name').textContent, MASKED);
+  assert.equal($('screen-name').value, '');
+  assert.equal($('screen-clear').hidden, true);
+  // an empty field saved = clear
+  submit(r); await settle();
+  assert.deepEqual(r.calls.at(-1).body, { screen_name: null });
+
+  // sign out on this device: the name and its cache are gone
+  $('signout').click();
+  assert.equal(r.w.localStorage.getItem(PROFILE), null);
+  assert.equal($('who').hidden, true);
+  assert.equal($('who-name').textContent, '');
+  assert.equal($('profile-card').hidden, true);
+  assert.equal($('signin-card').hidden, false);
+});
+
+test('pass page, signed out: no name, no screen-name card, the sign-in form is the prompt', { skip: !JSDOM }, async () => {
+  const r = await passPage({ storage: { [PROFILE]: cached() }, worker: () => [404, {}] });
+  assert.equal(r.$('who').hidden, true);
+  assert.equal(r.$('who-name').textContent, '');
+  assert.equal(r.$('profile-card').hidden, true);
+  assert.equal(r.$('status-card').hidden, true);
+  assert.equal(r.$('signin-card').hidden, false);
+  assert.ok(!r.d.body.textContent.includes(NAME));
+});
+
+test('pass page: a bumped device shows the notice and no name; delete clears the name; old Worker shows no card', { skip: !JSDOM }, async () => {
+  let r = await passPage({ storage: { [TOKEN]: live(), [PROFILE]: cached() }, worker: () => [401, { error: 'device_removed' }] });
+  assert.equal(r.$('signedout-card').hidden, false);
+  assert.equal(r.$('who').hidden, true);
+  assert.equal(r.$('profile-card').hidden, true);
+  assert.equal(r.w.localStorage.getItem(PROFILE), null);
+  assert.ok(!r.d.body.textContent.includes(NAME));
+
+  // bumped while saving the name
+  const t = live('trial');
+  r = await passPage({ storage: { [TOKEN]: t }, worker: (p) => (p === '/pass/refresh' ? [200, { token: t, state: 'trial', profile: prof() }] : [401, { error: 'device_removed' }]) });
+  assert.equal(r.$('who-name').textContent, NAME);
+  r.$('screen-name').value = 'New Name';
+  submit(r); await settle();
+  assert.equal(r.$('signedout-card').hidden, false);
+  assert.equal(r.$('who').hidden, true);
+  assert.equal(r.w.localStorage.getItem(PROFILE), null);
+
+  // delete my data
+  r = await passPage({ storage: { [TOKEN]: t }, worker: (p) => (p === '/pass/refresh' ? [200, { token: t, state: 'trial', profile: prof() }] : p === '/account/delete' ? [200, { deleted: true }] : [404, {}]) });
+  assert.equal(r.$('who-name').textContent, NAME);
+  r.$('delete').click(); await settle();
+  assert.equal(r.w.localStorage.getItem(PROFILE), null);
+  assert.equal(r.$('who').hidden, true);
+
+  // a Worker from before this change (no profile in its answers): nothing new is shown
+  r = await passPage({ storage: { [TOKEN]: t }, worker: (p) => (p === '/pass/refresh' ? [200, { token: t, state: 'trial' }] : [404, {}]) });
+  assert.equal(r.$('status-card').hidden, false);
+  assert.equal(r.$('who').hidden, true);
+  assert.equal(r.$('profile-card').hidden, true);
+});
+
+test('pass page markup: text field limits, switch on by default, name slots are empty in the HTML', () => {
+  const h = read('paid/pass.html');
+  assert.match(h, /<input id="screen-name" type="text" maxlength="24"/);
+  assert.match(h, /<input id="friendly" type="checkbox" checked> Friendly messages/);
+  assert.match(h, /<p id="who" hidden>Signed in as <b class="b4u-name" id="who-name"><\/b><\/p>/);
+  assert.match(h, /<div class="card" id="profile-card" hidden>/);
+  for (const f of ['paid/js/pass-page.js', 'paid/js/bite-page.js', 'paid/js/gate.js', 'paid/js/friendly.js', 'paid/js/pass.js']) {
+    const src = read(f);
+    for (const m of src.matchAll(/innerHTML\s*=\s*([^;]+);/g)) assert.doesNotMatch(m[1], /profile|display_name|screen_name|signedInName|\bwho\b|f\.name/i, `${f}: a name goes through innerHTML`);
+    assert.doesNotMatch(src, /insertAdjacentHTML|outerHTML\s*=|document\.write/, f);
+  }
+  assert.match(read('paid/js/viewer.js'), /prependName\(\$\('passnote'\)\)/, '3D page shows the name in its status note');
+});
+
+// ---------- index.html + gate.js (jsdom) ----------
+const INDEX = read('index.html');
+const UI = { ...PAID_CONFIG, PAID_UI_ON_FREE_PAGES: true, PAYWALL_HIDES_FREE_FEATURES: false };
+const android = { userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)' };
+function home(tier, wind) {
+  const d = new JSDOM(INDEX, { url: 'https://b4u.fish/' }).window.document; // parse only: page scripts are not run
+  if (tier) {
+    const el = d.getElementById('bs-data');
+    const bs = JSON.parse(el.textContent);
+    const t = bs.by_day.find((x) => x.is_today) || bs.by_day[0];
+    t.tier = tier; t.wind_mph = wind;
+    el.textContent = JSON.stringify(bs);
+  }
+  return d;
+}
+const P_SCREEN = { display_name: NAME, screen_name: NAME, friendly: true };
+
+test('home page: signed in shows "Signed in as <name>" in the pass bar; signed out or bumped shows none', { skip: !JSDOM }, () => {
+  let d = home();
+  G.applyGate(d, android, UI, live('paid'), P_SCREEN);
+  let bar = d.querySelector('.b4u-pass-bar');
+  assert.equal(bar.querySelector('.b4u-who').textContent, `Signed in as ${NAME}. `);
+  assert.equal(bar.parentElement, d.getElementById('b4u-premium-previews'));
+  // masked email / Checkout name are fine in the bar
+  d = home();
+  G.applyGate(d, android, UI, live('trial'), { display_name: MASKED, screen_name: null, friendly: true });
+  assert.match(d.querySelector('.b4u-pass-bar').textContent, /Web pass trial: 1 day left\. Signed in as an…@example\.com\./);
+  // HTML in a name stays text
+  d = home();
+  const imgs = d.querySelectorAll('img').length;
+  G.applyGate(d, android, UI, live('paid'), { display_name: EVIL, screen_name: EVIL, friendly: true });
+  assert.equal(d.querySelectorAll('img').length, imgs);
+  assert.ok(d.querySelector('.b4u-pass-bar .b4u-who b').textContent.includes('<img'));
+  // signed out: locked previews with their own call to action, no name even with a stray profile
+  d = home();
+  G.applyGate(d, android, UI, null, P_SCREEN);
+  assert.equal(d.querySelector('.b4u-who'), null);
+  assert.equal(d.querySelector('.b4u-friendly'), null);
+  assert.ok(!d.getElementById('b4u-premium-previews').textContent.includes(NAME));
+  assert.ok(d.querySelectorAll('.b4u-locked').length >= 1);
+  // no cached profile: the bar is exactly what it was
+  d = home();
+  G.applyGate(d, android, UI, live('paid'), null);
+  assert.equal(d.querySelector('.b4u-who'), null);
+  assert.match(d.querySelector('.b4u-pass-bar').textContent, /^Web pass active\. /);
+});
+
+test('home page bite dial: friendly line by tier, nothing on average days, off switch, no screen name', { skip: !JSDOM }, () => {
+  const date = JSON.parse(home().getElementById('bs-data').textContent).by_day.find((x) => x.is_today).date;
+  for (const [tier, wind, kind] of [['peak', 4, 'great'], ['good', 5, 'good'], ['tough', 3, 'rough'], ['skip', 2, 'rough'], ['good', 17, 'windy'], ['fair', 6, null]]) {
+    const d = home(tier, wind);
+    const before = d.querySelector('.hx-hl').outerHTML, gauge = d.querySelector('.hx-gauge').outerHTML;
+    G.applyGate(d, android, UI, live('paid'), P_SCREEN);
+    const el = d.querySelector('.b4u-friendly');
+    if (!kind) { assert.equal(el, null, 'average day: nothing added'); continue; }
+    assert.equal(el.textContent, F.pickLine(kind, date, 'phoenix').replace('{name}', NAME), tier);
+    assert.equal(el.previousElementSibling, d.querySelector('#hero .hx-copy .hx-hl'), 'right under the headline');
+    assert.equal(d.querySelectorAll('.b4u-friendly').length, 1);
+    assert.equal(d.querySelector('.hx-hl').outerHTML, before, 'headline untouched');
+    assert.equal(d.querySelector('.hx-gauge').outerHTML, gauge, 'dial untouched');
+  }
+  const cases = [
+    ['switch off', live('paid'), { ...P_SCREEN, friendly: false }],
+    ['Checkout name only', live('paid'), { display_name: 'Tim Jones', screen_name: null, friendly: true }],
+    ['masked email only', live('paid'), { display_name: MASKED, screen_name: null, friendly: true }],
+    ['no profile', live('paid'), null],
+    ['signed out', null, P_SCREEN],
+    ['ended pass', tok({ sub: ACCT, st: 'trial', exp: Math.floor(Date.now() / 1000) - 60 }), P_SCREEN],
+  ];
+  for (const [label, token, profile] of cases) {
+    const d = home('peak', 4);
+    const hero = d.getElementById('hero').outerHTML;
+    G.applyGate(d, android, UI, token, profile);
+    assert.equal(d.querySelector('.b4u-friendly'), null, label);
+    assert.equal(d.getElementById('hero').outerHTML, hero, label + ': hero untouched');
+  }
+  // HTML in the screen name is text
+  const d = home('peak', 4);
+  G.applyGate(d, android, UI, live('paid'), { display_name: EVIL, screen_name: EVIL, friendly: true });
+  assert.equal(d.querySelector('.b4u-friendly').querySelectorAll('*').length, 1);
+  assert.ok(d.querySelector('.b4u-friendly b').textContent.includes('<img'));
+  // master switch off: nothing at all
+  const off = home('peak', 4);
+  const html = off.documentElement.outerHTML;
+  G.applyGate(off, android, { ...UI, PAID_UI_ON_FREE_PAGES: false }, live('paid'), P_SCREEN);
+  assert.equal(off.documentElement.outerHTML, html);
+});

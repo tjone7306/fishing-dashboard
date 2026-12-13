@@ -18,12 +18,20 @@
 //     web pass trial. (iPadOS reports "Macintosh"; maxTouchPoints catches it.)
 //  3. Success / restore bar: pass or trial holders get a small "Web pass active" bar with links to
 //     the paid pages; an ended pass or trial gets a "Renew or restore" link to the pass page.
+//  3b. Signed-in name: the pass bar ends with "Signed in as <name>" (screen name, Checkout name or
+//     masked email, from the cached profile in pass.js; never for a signed-out or bumped device).
+//     The page has no top bar, so the name lives in the bar that already carries the pass state.
+//  3c. Friendly line (friendly.js): a signed-in person WITH a screen name and "Friendly messages" on
+//     gets one short line under the bite headline at the top of the page on good, great, rough or
+//     windy days (nothing on average days, nothing for anyone else). It is one added <p>; the dial,
+//     the headline and every free feature stay as they are.
 //  4. Only when PAYWALL_HIDES_FREE_FEATURES is also true (Tim decides later) does it replace today's
 //     free sections with placeholder boxes for non-pass users. Honest note: those values are public
 //     in lakes.json and the page's #bs-data, which app build 43 reads, so this is on-screen gating
 //     only (see docs/PAID-TIER.md).
 import { PAID_CONFIG } from './paid-config.js';
-import { getToken, passState, signedOutReason, DEVICE_REMOVED_MESSAGE } from './pass.js';
+import { getToken, passState, signedOutReason, getProfile, DEVICE_REMOVED_MESSAGE } from './pass.js';
+import { friendlyFor, renderFriendly } from './friendly.js';
 import { PREMIUM_PREVIEWS, ctaTarget, placeholderBox } from './placeholders.js';
 
 export { PREMIUM_PREVIEWS, ctaTarget, placeholderBox };
@@ -34,7 +42,7 @@ export const FREE_FEATURE_SELECTORS = ['.hx-gauge', '#hero-wind', '.fcst-wind', 
 
 /** The success / restore bar (null when there is nothing to say). Text only, no pass data beyond the
  * trial countdown that is already readable in the token. */
-export function passBar(doc, st) {
+export function passBar(doc, st, name = null) {
   let text, links;
   if (st.state === 'paid' || st.state === 'trial') {
     text = st.state === 'trial' ? `Web pass trial: ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'} left.` : 'Web pass active.';
@@ -54,6 +62,13 @@ export function passBar(doc, st) {
   bar.style.cssText = 'margin:10px auto;max-width:960px;padding:8px 12px;border-radius:10px;background:#13202e;border:1px solid rgba(245,180,76,.35);color:#eaf1f8;font:14px/1.4 system-ui,sans-serif';
   const t = doc.createElement('span'); t.textContent = text + ' ';
   bar.append(t);
+  if (name && st.state !== 'none') {
+    const w = doc.createElement('span'); w.className = 'b4u-who'; w.textContent = 'Signed in as ';
+    const b = doc.createElement('b'); b.textContent = name; // text only: a name is never parsed as HTML
+    b.style.cssText = 'overflow-wrap:anywhere';
+    w.append(b, '. ');
+    bar.append(w);
+  }
   for (const [href, label] of links) {
     const a = doc.createElement('a'); a.href = href; a.textContent = label;
     a.style.cssText = 'margin-left:8px;font-weight:600;color:#ffc56b';
@@ -62,7 +77,34 @@ export function passBar(doc, st) {
   return bar;
 }
 
-export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, token = getToken()) {
+/** Today's entry of the home page's own bite data (#bs-data), the same one the dial uses. */
+export function todayBite(doc) {
+  try {
+    const bs = JSON.parse(doc.getElementById('bs-data').textContent);
+    const by = bs.by_day || [];
+    const t = by.find((d) => d && d.is_today) || by[0];
+    return t ? { day: t, date: t.date || bs.today_date } : null;
+  } catch (e) { return null; }
+}
+
+/** The friendly line under the bite headline (see 3c above). Returns the added element or null. */
+export function heroFriendly(doc, profile) {
+  if (!profile || !profile.screen_name || profile.friendly === false) return null; // nobody to greet: touch nothing
+  const hl = doc.querySelector('#hero .hx-copy .hx-hl');
+  const t = hl && todayBite(doc);
+  const f = t && friendlyFor(profile, t.day, t.date, 'phoenix');
+  if (!f) return null;
+  const p = doc.createElement('p');
+  p.className = 'b4u-friendly';
+  p.setAttribute('role', 'note');
+  p.style.cssText = 'margin:10px 0 0;max-width:430px;font:500 15px/1.35 system-ui,sans-serif;color:#eaf1f8;text-shadow:0 1px 8px rgba(0,0,0,.8);overflow-wrap:anywhere';
+  renderFriendly(p, f);
+  p.querySelector('b').style.color = '#ffc56b';
+  hl.after(p);
+  return p;
+}
+
+export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, token = getToken(), profile = getProfile()) {
   const st = passState(token);
   if (st.state === 'none' && signedOutReason() === 'device_removed') st.signedOut = 'device_removed';
   const entitled = st.state === 'paid' || st.state === 'trial';
@@ -70,8 +112,11 @@ export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, to
   if (!cfg || !cfg.PAID_UI_ON_FREE_PAGES) return { inert: true, entitled, cta, added: 0 };
   const added = [];
   const host = doc.getElementById('b4u-premium-previews') || doc.body;
-  const bar = passBar(doc, st);
+  const who = st.state === 'none' ? null : profile; // signed out or bumped: never a name
+  const bar = passBar(doc, st, who && who.display_name);
   if (bar) { host.appendChild(bar); added.push(bar); }
+  const line = entitled ? heroFriendly(doc, who) : null;
+  if (line) added.push(line);
   if (!entitled) {
     for (const f of PREMIUM_PREVIEWS) { const b = placeholderBox(doc, f, cta); host.appendChild(b); added.push(b); }
     if (cfg.PAYWALL_HIDES_FREE_FEATURES) {

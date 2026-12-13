@@ -13,6 +13,12 @@ export const DEVICE_HEADER = 'X-B4U-Device';
 // Set when the Worker answers 401 {error:'device_removed'}, so any page can say why.
 const SIGNED_OUT_KEY = 'b4u_pass_signed_out';
 export const DEVICE_REMOVED_MESSAGE = 'You were signed out because your pass was used on another device';
+// Signed-in name (worker/src/profile.js), cached so a page can show it before (or without) the next
+// Worker answer: {sub, display_name, screen_name, friendly}. display_name is the screen name, else the
+// Checkout name, else a masked email ("ba…@example.com"); the full email is never stored here. Removed
+// whenever the token is removed (sign out, delete, device_removed, any 401), and ignored unless it
+// belongs to the stored token's account. Pages insert these values with textContent only.
+const PROFILE_KEY = 'b4u_profile_v1';
 
 export function b64urlDecode(s) {
   s = s.replace(/-/g, '+').replace(/_/g, '/');
@@ -37,6 +43,51 @@ export function getToken(store = globalThis.localStorage) {
 export function setToken(t, store = globalThis.localStorage) {
   try { t ? store.setItem(KEY, t) : store.removeItem(KEY); } catch (e) {}
   if (t) { try { store.removeItem(SIGNED_OUT_KEY); } catch (e) {} } // a fresh sign-in clears the notice
+  else clearProfile(store); // signed out: no name stays behind
+}
+
+const text = (v, max) => (typeof v === 'string' && v.trim() ? [...v.trim()].slice(0, max).join('') : null);
+/** Cache the Worker's `profile` answer for the account of the stored token. */
+export function setProfile(p, store = globalThis.localStorage) {
+  const pay = readPayload(getToken(store));
+  const display = p && text(p.display_name, 60);
+  if (!pay || !pay.sub || !display) return clearProfile(store);
+  const rec = { sub: pay.sub, display_name: display, screen_name: text(p.screen_name, 24), friendly: p.friendly !== false };
+  try { store.setItem(PROFILE_KEY, JSON.stringify(rec)); } catch (e) {}
+}
+export function clearProfile(store = globalThis.localStorage) {
+  try { store.removeItem(PROFILE_KEY); } catch (e) {}
+}
+/** The cached profile of the signed-in account, or null (signed out, bumped device, other account). */
+export function getProfile(store = globalThis.localStorage) {
+  try {
+    const pay = readPayload(getToken(store));
+    const p = JSON.parse(store.getItem(PROFILE_KEY));
+    if (!pay || !pay.sub || !p || p.sub !== pay.sub) return null;
+    const display = text(p.display_name, 60);
+    return display ? { display_name: display, screen_name: text(p.screen_name, 24), friendly: p.friendly !== false } : null;
+  } catch (e) { return null; }
+}
+/** Name to show for the signed-in person (screen name, Checkout name or masked email), or null. */
+export function signedInName(store = globalThis.localStorage) {
+  const p = getProfile(store);
+  return p ? p.display_name : null;
+}
+/** Put the signed-in name in front of a status note ("<name> · Web pass active"). Used for the note
+ *  that is already in the paid pages' top bar; does nothing when there is no name. textContent only. */
+export function prependName(el, store = globalThis.localStorage) {
+  const name = el && signedInName(store);
+  if (!name) return false;
+  const b = el.ownerDocument.createElement('b');
+  b.className = 'b4u-name';
+  b.textContent = name;
+  el.prepend(b, ' · ');
+  return true;
+}
+/** Take a Worker answer that may carry a token and a profile ({token, profile}). */
+export function keepSession(j, store = globalThis.localStorage) {
+  if (j && j.token) setToken(j.token, store);
+  if (j && j.profile) setProfile(j.profile, store);
 }
 
 function newDeviceId(c = globalThis.crypto) {
@@ -106,7 +157,7 @@ export async function refreshPass() {
   if (PAID_CONFIG.WORKER_BASE && getToken()) {
     try {
       const r = await authedFetch('/pass/refresh', { method: 'POST' });
-      if (r.ok) { const j = await r.json(); if (j.token) setToken(j.token); }
+      if (r.ok) keepSession(await r.json());
       else if (r.status === 401) noteAuthFailure(401, await r.json().catch(() => ({})));
     } catch (e) { /* offline: keep the cached token, the Worker still checks */ }
   }

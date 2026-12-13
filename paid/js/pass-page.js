@@ -1,11 +1,13 @@
 // paid/pass.html: start trial, sign in (magic link), confirm, buy (Worker-created Checkout Session),
 // claim after Stripe, manage/cancel (Stripe customer portal), request a refund, sign out, delete my data,
+// screen name + "Friendly messages" switch (POST /account/profile), the "Signed in as" line,
 // two-device limit notice ("signed out because your pass was used on another device") and the
 // "Not you? Sign out other devices" confirm page (#signout=<link> from the magic-link email).
 import { PAID_CONFIG } from './paid-config.js';
 import {
   getToken, setToken, passState, authedFetch, workerFetch, refreshPass, readPayload,
   noteAuthFailure, signedOutReason, clearSignedOut, DEVICE_REMOVED_MESSAGE,
+  getProfile, setProfile, keepSession,
 } from './pass.js';
 import { track } from './analytics.js';
 
@@ -49,6 +51,45 @@ export function render() {
   else if (st.state === 'paid') $('status-text').textContent = 'Your web pass is active.';
   else if (st.state === 'expired') $('status-text').textContent = 'Your trial or pass has ended.';
   if (st.state === 'expired') { $('signin-title').textContent = 'Get the web pass'; track('paywall_view', { state: st.state }); }
+  renderProfile(signedIn);
+}
+
+/** "Signed in as <name>" + the screen-name card. The name comes from the cached Worker profile
+ *  (pass.js getProfile: null when signed out or bumped) and is set with textContent only. The card
+ *  shows only once the Worker has answered with a profile, so an older Worker simply shows nothing. */
+function renderProfile(signedIn) {
+  const p = signedIn ? getProfile() : null;
+  $('who').hidden = !p;
+  $('who-name').textContent = p ? p.display_name : '';
+  $('profile-card').hidden = !p;
+  if (!p) { nameDirty = false; $('screen-name').value = ''; $('profile-msg').textContent = ''; return; }
+  if (!nameDirty) $('screen-name').value = p.screen_name || '';
+  $('screen-clear').hidden = !p.screen_name;
+  $('friendly').checked = p.friendly !== false;
+}
+
+let nameDirty = false; // typed but not saved: a re-render must not wipe it
+const pmsg = (t) => { $('profile-msg').textContent = t; };
+async function saveProfile(change, done) {
+  if (DEMO) return pmsg('Demo mode: the Worker is not deployed yet.');
+  for (const id of ['screen-save', 'screen-clear', 'friendly']) $(id).disabled = true;
+  let r;
+  try { r = await post('/account/profile', change, true); } catch (e) { r = { ok: false, status: 0, j: {} }; }
+  for (const id of ['screen-save', 'screen-clear', 'friendly']) $(id).disabled = false;
+  if (r.ok && r.j.profile) {
+    setProfile(r.j.profile);
+    if ('screen_name' in change) nameDirty = false;
+    render();
+    return pmsg(done);
+  }
+  render(); // also puts the switch back when the change was not saved
+  if (r.status === 401) return msg(r.j.error === 'device_removed' ? '' : 'Sign in with your email first.');
+  pmsg(r.j.message || (r.status === 429 ? 'Too many changes; try again in an hour.' : 'Could not save; try again.'));
+}
+function saveScreenName(e) {
+  e.preventDefault();
+  const v = $('screen-name').value.replace(/\s+/g, ' ').trim();
+  return v ? saveProfile({ screen_name: v }, 'Saved.') : saveProfile({ screen_name: null }, 'Screen name cleared.');
 }
 
 async function startEmail(e) {
@@ -69,7 +110,7 @@ async function confirm(nonce) {
   history.replaceState(null, '', location.pathname);
   $('confirm-card').hidden = true;
   if (!r.ok) return msg(r.status === 410 ? 'That link has expired. Enter your email again.' : 'Could not sign in; try again.');
-  setToken(r.j.token);
+  keepSession(r.j);
   track('trial_verified', { trial_started: !!r.j.trial_started });
   msg(r.j.trial_started ? 'Your 7-day free trial has started.' : r.j.had_trial && r.j.state === 'free' ? 'This email has already had its free trial.' : 'Signed in.');
   render();
@@ -107,7 +148,7 @@ async function claim(sessionId) {
   msg('Confirming your payment...');
   for (let i = 0; i < 6; i++) { // webhook may lag a few seconds; /claim also asks Stripe directly
     const r = await post('/claim', { session_id: sessionId }, true);
-    if (r.ok && r.j.token) { setToken(r.j.token); if (r.j.state === 'paid') { history.replaceState(null, '', location.pathname); msg('Thanks! Your web pass is active.'); return render(); } }
+    if (r.ok && r.j.token) { keepSession(r.j); if (r.j.state === 'paid') { history.replaceState(null, '', location.pathname); msg('Thanks! Your web pass is active.'); return render(); } }
     await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
   }
   msg('Payment received but not confirmed yet. Refresh this page in a minute, or sign in by email.');
@@ -132,7 +173,7 @@ async function requestRefund() {
   let r;
   try { r = await post('/refund', {}, true); } catch (e) { r = { ok: false, status: 0, j: {} }; }
   $('refund').disabled = false;
-  if (r.j.token) setToken(r.j.token);
+  if (r.j.token) keepSession(r.j);
   else if (r.status === 401) setToken(null);
   if (r.j.error === 'device_removed') { msg(''); render(); return; } // the signed-out card explains it
   msg(r.j.message || REFUND_MSG[r.j.error] || (r.ok ? 'Done.' : 'Could not send the refund request; try again, or email ' + PAID_CONFIG.SUPPORT_EMAIL + '.'));
@@ -170,6 +211,10 @@ async function main() {
   $('signout').addEventListener('click', () => { setToken(null); render(); });
   $('delete').addEventListener('click', del);
   $('signin-again').addEventListener('click', signInAgain);
+  $('profile-form').addEventListener('submit', saveScreenName);
+  $('screen-name').addEventListener('input', () => { nameDirty = true; });
+  $('screen-clear').addEventListener('click', () => saveProfile({ screen_name: null }, 'Screen name cleared.'));
+  $('friendly').addEventListener('change', () => saveProfile({ friendly: $('friendly').checked }, $('friendly').checked ? 'Friendly messages are on.' : 'Friendly messages are off.'));
   const hash = new URLSearchParams(location.hash.slice(1));
   const q = new URLSearchParams(location.search);
   if (hash.get('confirm')) {
