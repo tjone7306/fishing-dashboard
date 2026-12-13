@@ -23,6 +23,7 @@
 //   POST /plans/cancel {date}   (token)             -> cancel that day's plan
 //   GET  /plans/mine            (token)             -> your plans for today .. today+6
 //   GET  /plans/counts?date=    (token)             -> banded per-lake counts ("a few" below 3)
+//   /chat/*                                        -> 1:1 member chat (src/chat/, docs/chat-api.md; 404 unless SOCIAL_CHAT=on)
 //   scheduled (hourly cron)                        -> trial-ending reminders ~48 h before the end
 //                                                     (+ plan-count reconcile when SOCIAL_PLANS=on)
 // Every token-authenticated route also checks the X-B4U-Device header against the record's device
@@ -52,6 +53,10 @@ import {
   reconcilePlans, phxDate,
 } from './plans.js';
 import { cleanScreenName, profileOf, greetingName } from './profile.js';
+import { chatRoute, onScreenNameSaved, onAccountDeleted, chatCron } from './chat/routes.js';
+import { chatEnabled } from './chat/service.js';
+// 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
+export { ChatThread } from './chat/thread-do.js';
 
 export { CONFIG };
 const MAGIC_TTL_SEC = 15 * 60;
@@ -288,6 +293,7 @@ async function deleteMe(env, req) {
     return json(env, req, 409, { error: 'cancel_first' });
   }
   await purgePlans(env, acct, nowMs(env)); // "who's going" plans (none exist while SOCIAL_PLANS is off)
+  await onAccountDeleted(env, acct, nowMs(env)); // chat handle, settings, blocks, message bodies (no-op while SOCIAL_CHAT is off)
   await deleteAccount(env, acct);
   return json(env, req, 200, { deleted: true });
 }
@@ -321,6 +327,7 @@ async function saveProfile(env, req) {
     }
   }
   if (changed) await putAccount(env, acct, nowMs(env));
+  if (changed && 'screen_name' in b) await onScreenNameSaved(env, acct, nowMs(env)); // chat handle follows the name (no-op while chat is off)
   return json(env, req, 200, { ok: true, profile: profileOf(acct) });
 }
 
@@ -466,6 +473,7 @@ export default {
       env = await withE2EClock(env);
       if (p.startsWith('/__e2e/')) return await e2eRoute(env, req, p);
       if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
+      if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
         if (p === '/restore') return await authStart(env, req, 'signin');
@@ -493,5 +501,6 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(withE2EClock(env).then(runReminders));
     if (plansEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => reconcilePlans(e, nowMs(e))));
+    if (chatEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => chatCron(e, nowMs(e))));
   },
 };

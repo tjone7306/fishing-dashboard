@@ -26,4 +26,9 @@ export const PAID_CONFIG = {
   // "Who's going" plan counts (paid/js/plans.js, SOCIAL.md). false = no button, no chip, no Worker call.
   // Turn on only together with the Worker var SOCIAL_PLANS = "on".
   SOCIAL_PLANS: false,
+  // 1:1 member chat (paid/js/chat.js, docs/chat-api.md). false = no inbox button, no "Message" links,
+  // no chat request from any page. Turn on only together with the Worker var SOCIAL_CHAT = "on".
+  // CHAT RELEASE GATE (Tim, Dec 13 2026): keep false until BOTH the web client and the iOS chat client
+  // (SocialFlags.chat) work against docs/chat-api.md; web and app chat launch on the same day.
+  SOCIAL_CHAT: false,
 };
