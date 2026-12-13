@@ -25,6 +25,11 @@ FIREBASE_PROJECT_ID = ""
 FIREBASE_WEB_API_KEY = ""
 POSTHOG_HOST = "https://us.i.posthog.com"
 POSTHOG_PROJECT_KEY = ""
+# "Who's going" plan counts (src/plans.js, SOCIAL.md). OFF: every /plans/* route is a 404 and the cron
+# skips it. "on" enables it; keep paid/js/paid-config.js SOCIAL_PLANS in step.
+SOCIAL_PLANS = "off"
+SOCIAL_PLANS_TRIAL = "false"     # "true" = trial accounts may mark plans too (paid only by default)
+SOCIAL_PLANS_MIN_SHOW = "3"      # cold start: a lake shows nothing until this many members plan it
 
 [[kv_namespaces]]
 binding = "ACCOUNTS"
@@ -47,6 +52,13 @@ name = "RL_CHECKOUT"
 namespace_id = "1002"
   [ratelimits.simple]
   limit = 10
+  period = 60
+
+[[ratelimits]]
+name = "RL_PLANS"                 # "Planning to go" set/cancel, per account (only used when SOCIAL_PLANS=on)
+namespace_id = "1003"
+  [ratelimits.simple]
+  limit = 30
   period = 60
 
 [triggers]

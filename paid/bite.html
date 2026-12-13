@@ -33,7 +33,12 @@
   .lbl { font-size:10px; text-align:center; color:var(--muted); margin-top:2px; }
   .best { margin:4px 0; }
   .best b { color:var(--gold-2); }
-  #locked[hidden], #content[hidden] { display:none; }
+  #locked[hidden], #content[hidden], #going[hidden] { display:none; }
+  #going { margin:8px 0; }
+  #going button { font-size:13px; padding:6px 12px; border-radius:999px; margin:0; }
+  #going button.sel { background:var(--gold); color:#0a1420; border-color:var(--gold); font-weight:700; }
+  .going-chip { display:inline-block; font-size:11px; font-weight:600; color:var(--gold-2); border:1px solid rgba(245,180,76,.4); border-radius:999px; padding:0 7px; margin-left:4px; }
+  .going-note { font-size:12px; }
 </style>
 </head>
 <body>
@@ -56,6 +61,7 @@
       <h2>Best time to fish: <span id="lakename"></span></h2>
       <p class="muted astro" id="astro"></p>
       <div id="best"></div>
+      <div id="going" hidden></div>
       <div id="hours" aria-label="Hour by hour bite index"></div>
       <p class="muted">Hour-by-hour index (0&ndash;100): solunar windows, sunrise and sunset, wind and cloud from the hourly
         forecast. Gold bars are the best two-hour windows. A guide, not a guarantee.</p>

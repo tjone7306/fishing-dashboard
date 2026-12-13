@@ -17,7 +17,12 @@
 //                                                     24 h link from the magic-link email; POST only)
 //   POST /refund          (token)                  -> self-serve refund within 7 days (src/refund.js)
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
+//   POST /plans/set {lake, date} (token)            -> "Planning to go" (src/plans.js; 404 unless SOCIAL_PLANS=on)
+//   POST /plans/cancel {date}   (token)             -> cancel that day's plan
+//   GET  /plans/mine            (token)             -> your plans for today .. today+6
+//   GET  /plans/counts?date=    (token)             -> banded per-lake counts ("a few" below 3)
 //   scheduled (hourly cron)                        -> trial-ending reminders ~48 h before the end
+//                                                     (+ plan-count reconcile when SOCIAL_PLANS=on)
 // Every token-authenticated route also checks the X-B4U-Device header against the record's device
 // list (newest 2 sign-ins); a removed device gets 401 {error:'device_removed'}.
 // Abuse protection: Cloudflare Turnstile + rate limits keyed on the (HMAC'd) email and the route.
@@ -38,6 +43,10 @@ import {
   accountIdFromObject, subscriptionIdFromObject, stripeApi,
 } from './stripe.js';
 import { requestRefund } from './refund.js';
+import {
+  plansEnabled, planBlock, validDate, validLake, setPlan, cancelPlan, myPlans, bandedCounts, purgePlans,
+  reconcilePlans, phxDate,
+} from './plans.js';
 
 export { CONFIG };
 const MAGIC_TTL_SEC = 15 * 60;
@@ -270,6 +279,7 @@ async function deleteMe(env, req) {
   if (acct.subscription_id && entitlement(acct, nowMs(env)).state === 'paid' && !acct.cancel_at_period_end) {
     return json(env, req, 409, { error: 'cancel_first' });
   }
+  await purgePlans(env, acct, nowMs(env)); // "who's going" plans (none exist while SOCIAL_PLANS is off)
   await deleteAccount(env, acct);
   return json(env, req, 200, { deleted: true });
 }
@@ -357,6 +367,33 @@ export async function runReminders(env) {
   return { sent, skipped };
 }
 
+/** "Who's going" (src/plans.js). Same answer as an unknown route while SOCIAL_PLANS is not "on". */
+async function plansRoute(env, req, p, url) {
+  if (!plansEnabled(env)) return json(env, req, 404, { error: 'not_found' });
+  const write = req.method === 'POST' && (p === '/plans/set' || p === '/plans/cancel');
+  const read = req.method === 'GET' && (p === '/plans/mine' || p === '/plans/counts');
+  if (!write && !read) return json(env, req, 404, { error: 'not_found' });
+  const { acct, res } = await authAccount(env, req); // token + KV re-check + device check
+  if (res) return res;
+  const now = nowMs(env);
+  const ent = entitlement(acct, now);
+  if (read) {
+    if (ent.state === 'free') return json(env, req, 402, { error: 'pass_required' });
+    if (p === '/plans/mine') return json(env, req, 200, { plans: await myPlans(env, acct, now) });
+    const date = url.searchParams.get('date') || phxDate(now);
+    if (!validDate(date, now)) return json(env, req, 400, { error: 'bad_date' });
+    return json(env, req, 200, await bandedCounts(env, date));
+  }
+  const block = planBlock(acct, ent, env);
+  if (block) return json(env, req, block === 'pass_required' ? 402 : 403, { error: block });
+  if (await rateLimited(env, 'plans', acct.id, 30, 3600)) return json(env, req, 429, { error: 'rate_limited' });
+  const b = await body(req);
+  if (!validDate(b.date, now)) return json(env, req, 400, { error: 'bad_date' });
+  if (p === '/plans/cancel') return json(env, req, 200, await cancelPlan(env, acct, b.date));
+  if (!validLake(b.lake)) return json(env, req, 400, { error: 'bad_lake' });
+  return json(env, req, 200, await setPlan(env, acct, b.lake, b.date));
+}
+
 /** /__e2e/* (local end-to-end harness only; 404 unless e2eEnabled: E2E_TEST_CLOCK=true + a TEST key). */
 async function e2eRoute(env, req, p) {
   if (!e2eEnabled(env)) return json(env, req, 404, { error: 'not_found' });
@@ -388,6 +425,7 @@ export default {
     try {
       env = await withE2EClock(env);
       if (p.startsWith('/__e2e/')) return await e2eRoute(env, req, p);
+      if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
         if (p === '/restore') return await authStart(env, req, 'signin');
@@ -413,5 +451,6 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(withE2EClock(env).then(runReminders));
+    if (plansEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => reconcilePlans(e, nowMs(e))));
   },
 };
