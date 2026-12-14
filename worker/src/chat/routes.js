@@ -205,11 +205,22 @@ export async function onScreenNameSaved(env, acct, now) {
   if (await getHandle(env.CHAT_DB, acct.id)) await claimHandle(env.CHAT_DB, acct.id, acct.screen_name, now);
 }
 
-/** POST /account/delete: remove the account's chat data, close its sockets. No-op while chat is off. */
+/**
+ * POST /account/delete: remove the account's chat data, close its sockets. Runs whenever the chat database
+ * is bound, even while SOCIAL_CHAT is switched off (a pause must not leave a deleted member's messages,
+ * handle or blocks behind). A bound database without the chat tables (migration not applied yet) is skipped
+ * so it can never block a deletion; any other storage error still fails the deletion so it can be retried.
+ */
 export async function onAccountDeleted(env, acct, now) {
-  if (!S.chatEnabled(env) || !env.CHAT_DB) return;
-  const threads = await S.purgeChat(env, acct.id);
-  if (!env.CHAT_THREAD) return;
+  if (!env.CHAT_DB) return;
+  let threads;
+  try {
+    threads = await S.purgeChat(env, acct.id);
+  } catch (e) {
+    if (/no such table/i.test(String(e && e.message))) return;
+    throw e;
+  }
+  if (!S.chatEnabled(env) || !env.CHAT_THREAD) return;
   for (const id of threads) {
     const t = await env.CHAT_DB.prepare('SELECT * FROM chat_threads WHERE id = ?').bind(id).first();
     const to = {};

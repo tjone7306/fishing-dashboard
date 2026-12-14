@@ -309,7 +309,7 @@ async function deleteMe(env, req) {
     return json(env, req, 409, { error: 'cancel_first' });
   }
   await purgePlans(env, acct, nowMs(env)); // "who's going" plans (none exist while SOCIAL_PLANS is off)
-  await onAccountDeleted(env, acct, nowMs(env)); // chat handle, settings, blocks, message bodies (no-op while SOCIAL_CHAT is off)
+  await onAccountDeleted(env, acct, nowMs(env)); // chat handle, settings, blocks, message bodies (whenever CHAT_DB is bound, even with chat off)
   // App sessions, Sign in with Apple link (+ token revocation, a stub tonight), App Store link. The App Store
   // keeps billing the subscription until the person cancels it in iPhone Settings: the answer says so.
   const app = await purgeAppAccount(env, acct);

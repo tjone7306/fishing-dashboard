@@ -18,13 +18,15 @@ class Stmt {
   bind(...args) { return new Stmt(this.db, this.sql, args.map(toSql)); }
   _p() { return this.db.raw.prepare(this.sql); }
   async first(col) {
+    await this.db.tick();
     const r = this._p().get(...this.args);
     if (!r) return null;
     const o = { ...r };
     return col ? o[col] : o;
   }
-  async all() { return { results: this._p().all(...this.args).map((r) => ({ ...r })), success: true, meta: {} }; }
+  async all() { await this.db.tick(); return { results: this._p().all(...this.args).map((r) => ({ ...r })), success: true, meta: {} }; }
   async run() {
+    await this.db.tick();
     const r = this._p().run(...this.args);
     return { success: true, meta: { last_row_id: Number(r.lastInsertRowid), changes: r.changes } };
   }
@@ -42,7 +44,10 @@ export class FakeD1 {
     for (const m of MIGRATIONS) this.raw.exec(readFileSync(m, 'utf8'));
   }
   prepare(sql) { return new Stmt(this, sql); }
+  /** With db.jitter = true every query waits a random 0-2 ms, so parallel requests interleave like on real D1. */
+  tick() { return this.jitter ? new Promise((r) => setTimeout(r, Math.floor(Math.random() * 3))) : null; }
   async batch(stmts) {
+    await this.tick();
     this.raw.exec('BEGIN');
     try {
       const out = stmts.map((s) => s._sync());

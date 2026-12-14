@@ -326,6 +326,27 @@ describe('safety', () => {
     t.advance(61_000);
     expect((await post(t, tim, `/chat/threads/${thread.id}/messages`, { body: 'later' })).status).toBe(200);
   });
+  it('limits hold under parallel bursts (re-checked after the write): messages, lookups, threads', async () => {
+    const t = chatEnv();
+    const { tim, ann, thread } = await pair(t);
+    t.db.jitter = true; // interleave the parallel requests
+    const rs = await Promise.all(Array.from({ length: 30 }, (_, i) => post(t, tim, `/chat/threads/${thread.id}/messages`, { body: 'burst ' + i })));
+    const ok = rs.filter((r) => r.status === 200).length;
+    expect(ok).toBeLessThanOrEqual(LIMITS.msg[0].n); // a burst over the limit may even be refused whole
+    expect(rs.filter((r) => r.status === 429).length).toBe(30 - ok);
+    expect(t.db.raw.prepare('SELECT COUNT(*) AS n FROM chat_messages WHERE sender_id = ?').get(tim.id).n).toBe(ok);
+    const look = await Promise.all(Array.from({ length: LIMITS.lookup[0].n + 15 }, () => get(t, ann, '/chat/handles/lookup?handle=' + encodeURIComponent(tim.handle))));
+    expect(look.filter((r) => r.status === 200).length).toBeLessThanOrEqual(LIMITS.lookup[0].n);
+    expect(t.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_rl WHERE account_id = ? AND kind = 'lookup'").get(ann.id).n).toBeLessThanOrEqual(LIMITS.lookup[0].n);
+    // threads: a burst of new conversations
+    const others = [];
+    t.db.jitter = false;
+    for (let i = 0; i < LIMITS.thread[0].n + 4; i++) others.push(await member(t, `o${i}@example.com`, { name: 'Other' + i }));
+    t.db.jitter = true;
+    const ts = await Promise.all(others.map((o) => post(t, ann, '/chat/threads', { handle: o.handle })));
+    expect(ts.filter((r) => r.status === 200).length).toBeLessThanOrEqual(LIMITS.thread[0].n);
+    expect(t.db.raw.prepare('SELECT COUNT(*) AS n FROM chat_threads WHERE created_by = ?').get(ann.id).n).toBeLessThanOrEqual(LIMITS.thread[0].n);
+  });
   it('global pause: reading works, sending and new threads answer 503', async () => {
     const t = chatEnv();
     const { tim, thread } = await pair(t);
@@ -385,6 +406,29 @@ describe('safety', () => {
     expect(t.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE body LIKE '%secret%'").get().n).toBe(0);
     expect(t.db.raw.prepare('SELECT COUNT(*) AS n FROM chat_handles WHERE account_id = ?').get(tim.id).n).toBe(0);
     expect((await J(await get(t, ann, `/chat/threads/${thread.id}`))).thread).toMatchObject({ other: { gone: true }, can_send: false });
+  });
+});
+
+describe('account deletion while chat is switched off (A3)', () => {
+  it('chat data is still purged when SOCIAL_CHAT is off but the database is bound', async () => {
+    const t = chatEnv();
+    const { tim, ann, thread } = await pair(t);
+    await post(t, tim, `/chat/threads/${thread.id}/messages`, { body: 'my secret spot' });
+    await post(t, ann, '/chat/blocks', { handle: tim.handle });
+    t.env.SOCIAL_CHAT = 'off'; // Tim switches chat off for a while; members can still delete their accounts
+    expect((await post(t, tim, '/account/delete', { confirm: true })).status).toBe(200);
+    const n = (sql) => t.db.raw.prepare(sql).get(tim.id).n;
+    expect(n("SELECT COUNT(*) AS n FROM chat_messages WHERE sender_id = ? AND body != ''")).toBe(0);
+    expect(n('SELECT COUNT(*) AS n FROM chat_handles WHERE account_id = ?')).toBe(0);
+    expect(n('SELECT COUNT(*) AS n FROM chat_settings WHERE account_id = ?')).toBe(0);
+    expect(n('SELECT COUNT(*) AS n FROM chat_blocks WHERE blocked_id = ?')).toBe(0);
+  });
+  it('a bound database without the chat tables never blocks a deletion', async () => {
+    const t = chatEnv();
+    const tim = await member(t, 'tim@example.com', { name: 'Tim' });
+    t.env.SOCIAL_CHAT = 'off';
+    t.db.raw.exec('DROP TABLE chat_messages');
+    expect((await post(t, tim, '/account/delete', { confirm: true })).status).toBe(200);
   });
 });
 

@@ -83,20 +83,36 @@ async function oldestInWindow(env, kind, id, since) {
   if (q) return db(env).prepare(q).bind(id, since).first();
   return db(env).prepare('SELECT COUNT(*) AS n, MIN(at) AS first FROM chat_rl WHERE account_id = ? AND kind = ? AND at > ?').bind(id, kind, since).first();
 }
-/** Seconds to wait (0 = allowed). Kinds without their own table (lookup, ticket) record one event when allowed. */
-export async function retryAfter(env, kind, id, now) {
+/** Seconds to wait when `id` has `cmp` the limit of `kind` events (0 = under it). */
+async function waitFor(env, kind, id, now, over) {
   for (const { n, win } of LIMITS[kind]) {
     const r = await oldestInWindow(env, kind, id, now - win * 1000);
-    if (r && r.n >= n) return Math.max(1, Math.ceil(((r.first || now) + win * 1000 - now) / 1000));
-  }
-  if (kind === 'lookup' || kind === 'ticket') {
-    await db(env).batch([
-      db(env).prepare('INSERT INTO chat_rl (account_id, kind, at) VALUES (?, ?, ?)').bind(id, kind, now),
-      db(env).prepare('DELETE FROM chat_rl WHERE account_id = ? AND kind = ? AND at < ?').bind(id, kind, now - 86400e3),
-    ]);
+    if (r && (over ? r.n > n : r.n >= n)) return Math.max(1, Math.ceil(((r.first || now) + win * 1000 - now) / 1000));
   }
   return 0;
 }
+/**
+ * Seconds to wait (0 = allowed). A cheap check before the work; parallel requests can all pass it, so every
+ * caller re-checks with overLimit() AFTER writing its row and undoes the write when the window is over
+ * (requests racing at the edge may both be refused, never both allowed past the limit).
+ * Kinds without their own table (lookup, ticket) record one event here and undo it themselves.
+ */
+export async function retryAfter(env, kind, id, now) {
+  const pre = await waitFor(env, kind, id, now, false);
+  if (pre) return pre;
+  if (kind === 'lookup' || kind === 'ticket') {
+    const ins = await db(env).prepare('INSERT INTO chat_rl (account_id, kind, at) VALUES (?, ?, ?)').bind(id, kind, now).run();
+    const post = await waitFor(env, kind, id, now, true);
+    if (post) {
+      await db(env).prepare('DELETE FROM chat_rl WHERE rowid = ?').bind(ins.meta.last_row_id).run();
+      return post;
+    }
+    await db(env).prepare('DELETE FROM chat_rl WHERE account_id = ? AND kind = ? AND at < ?').bind(id, kind, now - 86400e3).run();
+  }
+  return 0;
+}
+/** After-write re-check for the kinds counted in their own table (msg, thread, report). */
+export const overLimit = (env, kind, id, now) => waitFor(env, kind, id, now, true);
 const limited = (secs) => fail('rate_limited', { retry_after: secs, message: 'Slow down a little. Try again in a moment.' });
 
 // ---------- reachability (blocks, settings, bans) ----------
@@ -275,6 +291,11 @@ export async function openThread(env, me, b, now) {
     if (!again) throw e;
     return { thread: await renderThread(env, me, again, now), created: false };
   }
+  const over = await overLimit(env, 'thread', me, now);
+  if (over) {
+    await db(env).prepare('DELETE FROM chat_threads WHERE id = ?').bind(id).run();
+    return limited(over);
+  }
   const row = await db(env).prepare('SELECT * FROM chat_threads WHERE id = ?').bind(id).first();
   return { thread: await renderThread(env, me, row, now), created: true };
 }
@@ -339,6 +360,11 @@ export async function sendMessage(env, acct, threadId, rawBody, rawClientId, now
     const dup = await db(env).prepare('SELECT * FROM chat_messages WHERE thread_id = ? AND sender_id = ? AND client_id = ?').bind(thread.id, me, clientId).first();
     if (!dup) throw e;
     return { row: dup, thread, handles, duplicate: true };
+  }
+  const over = await overLimit(env, 'msg', me, now);
+  if (over) {
+    await db(env).prepare('DELETE FROM chat_messages WHERE id = ?').bind(id).run();
+    return limited(over);
   }
   if (state === 'sent') await db(env).prepare('UPDATE chat_threads SET last_message_at = ? WHERE id = ?').bind(now, thread.id).run();
   const row = await db(env).prepare('SELECT * FROM chat_messages WHERE id = ?').bind(id).first();
@@ -437,6 +463,11 @@ export async function report(env, me, b, now) {
   const id = 'rp_' + randomId(12);
   await db(env).prepare('INSERT INTO chat_reports (id, reporter_id, reported_id, thread_id, message_id, reason, note, snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, me, other, thread.id, mid, b.reason, note, JSON.stringify(snapshot), now).run();
+  const over = await overLimit(env, 'report', me, now);
+  if (over) {
+    await db(env).prepare('DELETE FROM chat_reports WHERE id = ?').bind(id).run();
+    return limited(over);
+  }
   if (b.block === true) await db(env).prepare('INSERT OR IGNORE INTO chat_blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(me, other, now).run();
   return { ok: true, report_id: id, target: other, blocked: b.block === true };
 }
