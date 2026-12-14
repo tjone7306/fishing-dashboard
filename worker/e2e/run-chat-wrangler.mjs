@@ -27,7 +27,8 @@ try {
   dev = await unstable_dev(path.join(ROOT, 'src/index.js'), {
     config: path.join(ROOT, 'wrangler.toml'), local: true, persistTo: persist, ip: '127.0.0.1',
     vars: { ...E2E_TEST_ENV, RESEND_API_BASE: mock.url, TURNSTILE_API_BASE: mock.url, STRIPE_API_BASE: mock.url,
-      SOCIAL_CHAT: 'on', SOCIAL_CHAT_TRIAL: 'true', SOCIAL_APP_ACCOUNTS: 'on', HMAC_SECRET: 'e2e-local-hmac-not-real-0123456789' },
+      SOCIAL_CHAT: 'on', SOCIAL_CHAT_TRIAL: 'true', SOCIAL_APP_ACCOUNTS: 'on', HMAC_SECRET: 'e2e-local-hmac-not-real-0123456789',
+      CHAT_ADMIN_TOKEN: 'e2e-local-admin-not-real-0123456789' },
     logLevel: 'warn', experimental: { disableExperimentalWarning: true, testMode: true },
   });
   const base = `http://${dev.address}:${dev.port}`;
@@ -56,9 +57,14 @@ try {
     const tk = (await m.call('POST', `/chat/threads/${th.id}/ws-ticket`, {})).json;
     const ws = new WebSocket(tk.url.replace(/^wss?:\/\/[^/]+/, base.replace(/^http/, 'ws')));
     const frames = [];
+    const out = { ws, frames, closed: null };
     ws.addEventListener('message', (e) => frames.push(JSON.parse(e.data)));
+    ws.addEventListener('close', (e) => { out.closed = { code: e.code, reason: e.reason }; });
     await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
-    return { ws, frames, wait: async (pred) => { for (let i = 0; i < 50; i++) { const f = frames.find(pred); if (f) return f; await sleep(50); } return null; } };
+    out.wait = async (pred) => { for (let i = 0; i < 50; i++) { const f = frames.find(pred); if (f) return f; await sleep(50); } return null; };
+    // local workerd can take a few seconds to finish a server-initiated close handshake
+    out.waitClose = async () => { for (let i = 0; i < 300 && !out.closed; i++) await sleep(50); return out.closed; };
+    return out;
   }
   const st = await socket(tim);
   const sa = await socket(ann);
@@ -95,6 +101,63 @@ try {
   const unblock = await ann.call('POST', '/chat/blocks/remove', { handle: tim.handle });
   const appSend = await W('POST', `/chat/threads/${th.id}/messages`, { body: { body: 'from the app', client_id: 'c_e2e_app_0001' }, token: signed.token, headers: appDev });
   check(unblock.status === 200 && appSend.status === 200 && appSend.json.message.sender === tim.handle, 'app session sends in the same thread as the web member');
+
+  // ---- hardening (phase A3): authz, block both ways, ban switch, live sockets, limits, deletion ----
+  const eve = await member('eve.chat@example.com', 'Eve', 'devE2ECHATEVExxxxxxxxxxx');
+  const peek = await Promise.all([
+    eve.call('GET', `/chat/threads/${th.id}`), eve.call('GET', `/chat/threads/${th.id}/messages`),
+    eve.call('POST', `/chat/threads/${th.id}/messages`, { body: 'let me in' }), eve.call('POST', `/chat/threads/${th.id}/ws-ticket`, {}),
+    eve.call('POST', `/chat/threads/${th.id}/read`, { up_to: 1 }), eve.call('POST', '/chat/reports', { thread_id: th.id, reason: 'spam' }),
+  ]);
+  check(peek.every((r) => r.status === 404), 'a third member gets 404 on every route of a thread she is not in');
+
+  await ann.call('POST', '/chat/blocks', { handle: tim.handle });
+  const annSend = await ann.call('POST', `/chat/threads/${th.id}/messages`, { body: 'x' });
+  const timSend = await tim.call('POST', `/chat/threads/${th.id}/messages`, { body: 'x' });
+  const timLook = await tim.call('GET', '/chat/handles/lookup?handle=' + encodeURIComponent(ann.handle));
+  check(annSend.json.error === 'you_blocked' && timSend.json.error === 'cannot_message' && timLook.status === 404,
+    'block works both ways (blocker and blocked can\'t send; lookup hides the blocker)');
+  await ann.call('POST', '/chat/blocks/remove', { handle: tim.handle });
+
+  const admin = (p, body) => W('POST', p, { body, headers: { Authorization: 'Bearer e2e-local-admin-not-real-0123456789' } });
+  const sTim = await socket(tim);
+  await admin('/chat/admin/ban', { handle: tim.handle, reason: 'e2e' });
+  const banClose = await sTim.waitClose();
+  const banned = await tim.call('GET', '/chat/me');
+  check(banClose && banClose.code === 4003 && banned.status === 403 && banned.json.error === 'banned', `ban switch: open socket closed (${banClose && banClose.code}), chat answers 403 banned`);
+  await admin('/chat/admin/unban', { handle: tim.handle });
+  check((await tim.call('GET', '/chat/me')).status === 200, 'unban restores chat');
+
+  // Ann's browser is bumped off the two-device list while its socket is open: it stops receiving at once
+  const sAnn = await socket(ann);
+  let annNew;
+  for (const d of ['devE2EANNNEW1xxxxxxxxxxx', 'devE2EANNNEW2xxxxxxxxxxx']) {
+    await W('POST', '/auth/start', { body: { email: 'ann.chat@example.com', turnstile: 'ok', intent: 'signin' } });
+    const mails = (await (await fetch(mock.url + '/__mock/emails')).json()).filter((m) => m.to[0] === 'ann.chat@example.com');
+    const nonce = /#confirm=([A-Za-z0-9_-]+)/.exec(mails.at(-1).text)[1];
+    const headers = { 'X-B4U-Device': d };
+    const token = (await W('POST', '/auth/confirm', { body: { nonce }, headers })).json.token;
+    annNew = { token, headers, call: (meth, p, body) => W(meth, p, { body, token, headers }) };
+  }
+  await tim.call('POST', `/chat/threads/${th.id}/messages`, { body: 'are you still there?' });
+  const bumped = await sAnn.waitClose();
+  check(bumped && bumped.code === 4001 && !sAnn.frames.some((f) => f.type === 'message'), `a removed device's open socket is closed (${bumped && bumped.code} ${bumped && bumped.reason}) and gets nothing`);
+  check((await ann.call('GET', '/chat/me')).json.error === 'device_removed', 'the removed device gets device_removed over HTTP too');
+
+  const burst = await Promise.all(Array.from({ length: 30 }, (_, i) => tim.call('POST', `/chat/threads/${th.id}/messages`, { body: 'burst ' + i })));
+  const timTotal = (await annNew.call('GET', `/chat/threads/${th.id}/messages?limit=100`)).json.messages.filter((m) => m.sender === tim.handle).length;
+  check(burst.some((r) => r.status === 429) && timTotal <= 20, `parallel burst of 30 stays within 20 a minute in real D1 (${timTotal} stored)`);
+
+  const sTim2 = await socket(tim);
+  const del = await tim.call('POST', '/account/delete', { confirm: true });
+  const delClose = await sTim2.waitClose();
+  const after = (await annNew.call('GET', `/chat/threads/${th.id}/messages?limit=100`)).json.messages;
+  const gone = (await annNew.call('GET', `/chat/threads/${th.id}`)).json.thread;
+  check(del.status === 200 && delClose && delClose.code === 4001 && gone.other.gone === true
+    && after.filter((m) => m.sender === 'Former member').every((m) => m.body === '' && m.state === 'removed')
+    && !after.some((m) => m.sender === tim.handle),
+  'deletion: socket closed, messages blanked, the other side sees Former member');
+  check((await W('GET', '/chat/me', { token: signed.token, headers: appDev })).status === 401, "deletion ends the account's app session too");
 } catch (e) {
   console.error(e);
   failed++;
