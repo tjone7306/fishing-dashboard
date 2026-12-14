@@ -236,8 +236,11 @@ describe('device limit: the app is one of the 2 devices (flag on)', () => {
     expect(JSON.stringify(fromWeb)).not.toContain(s.dev);
     expect(JSON.stringify(fromWeb)).not.toContain(w.dev);
     expect(fromWeb.devices[0].handle).toMatch(/^[0-9a-f]{22}$/);
+    // aliases the iOS client decodes: id = handle, last_seen = last_sign_in, current = this_device
+    for (const d of fromWeb.devices) expect([d.id, d.last_seen, d.current]).toEqual([d.handle, d.last_sign_in, d.this_device]);
     const fromApp = await appCall(t, 'GET', '/app/devices', { token: s.token, dev: s.dev });
     expect(fromApp.devices.map((d) => [d.kind, d.this_device])).toEqual([['app', true], ['web', false]]);
+    expect(Object.keys(fromApp.devices[0]).sort()).toEqual(['current', 'handle', 'id', 'kind', 'label', 'last_seen', 'last_sign_in', 'this_device']);
   });
 
   it('third sign-in bumps the oldest: browser #1, app, then browser #2 bumps browser #1', async () => {
@@ -308,6 +311,17 @@ describe('device limit: the app is one of the 2 devices (flag on)', () => {
     expect((await call(t.env, req('GET', '/topo/manifest.json', { token: w.token, headers: { [DEVICE_HEADER]: w.dev } }))).status).toBe(401);
     // the app itself is untouched
     expect((await appCall(t, 'GET', '/app/entitlement', { token: s.token, dev: s.dev })).status).toBe(200);
+  });
+
+  it('remove accepts {device_id} as an alias of {handle} (iOS client)', async () => {
+    const t = await crossEnv();
+    const w = await webIn(t, 'alias@example.com');
+    const s = await appIn(t, 'alias@example.com');
+    const list = await appCall(t, 'GET', '/app/devices', { token: s.token, dev: s.dev });
+    const web = list.devices.find((d) => !d.current);
+    expect((await appCall(t, 'POST', '/app/devices/remove', { token: s.token, dev: s.dev, body: { device_id: web.id } })).status).toBe(200);
+    expect((await webCall(t, 'POST', '/pass/refresh', { token: w.token, dev: w.dev })).error).toBe('device_removed');
+    expect(await appCall(t, 'POST', '/app/devices/remove', { token: s.token, dev: s.dev, body: { device_id: 'nope' } })).toEqual({ status: 400, error: 'bad_handle' });
   });
 
   it('a second app install removes the first; a browser removes another browser', async () => {

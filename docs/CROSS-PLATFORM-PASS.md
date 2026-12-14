@@ -91,11 +91,14 @@ Flag off (or `SOCIAL_APP_ACCOUNTS` off): `404 {error:"not_found"}` for a signed-
 }
 ```
 
+- Each device also carries `id`, `last_seen` and `current`: exact aliases of `handle`, `last_sign_in` and
+  `this_device` (X2's iOS client, commit 098c9da, decodes those names; both sets are kept, tested).
+  `kind` is `"app"` or `"web"` (X2 documents `"ios"`; it only displays `label`, so either works).
 - Newest sign-in first, at most `max` (2). `handle` is an opaque 22-char id (HMAC of the device id; the
   raw device id is never shown to another device). `kind` is `"app"` when an app session lives on that
   device, else `"web"`. Labels: `"iPhone app"`, `"Web browser"`.
 
-### 3.3 `POST /app/devices/remove` `{ "handle": "<handle>" }`
+### 3.3 `POST /app/devices/remove` `{ "handle": "<handle>" }` (or `{ "device_id": "<id>" }`, alias)
 
 - `200 { "ok": true, "max": 2, "devices": [ … ] }`: the device is off the list; its web token gets
   `401 device_removed` on its next request, its app session gets `401 device_removed`.

@@ -79,7 +79,10 @@ export async function listDevices(env, acct, currentDev) {
   const devices = [];
   for (const d of [...list].sort((a, b) => (b.at || 0) - (a.at || 0))) {
     const kind = isAppDevice(acct, d.id) ? 'app' : 'web';
-    devices.push({ handle: await deviceHandle(env, d.id), kind, label: LABELS[kind], last_sign_in: d.at || null, this_device: d.id === currentDev });
+    const handle = await deviceHandle(env, d.id);
+    const at = d.at || null, mine = d.id === currentDev;
+    // id / last_seen / current: aliases of handle / last_sign_in / this_device (the iOS client, X2, decodes those).
+    devices.push({ handle, kind, label: LABELS[kind], last_sign_in: at, this_device: mine, id: handle, last_seen: at, current: mine });
   }
   return { max: MAX_DEVICES, devices };
 }
@@ -108,7 +111,7 @@ export async function devicesRoute(env, req, p, { out, body, acct, dev, save, pr
   if (req.method === 'GET' && p === listPath) return out(200, await listDevices(env, acct, dev));
   if (req.method === 'POST' && p === removePath) {
     const b = await body(req);
-    const r = await removeDevice(env, acct, b && b.handle, dev, pruneAppSessions);
+    const r = await removeDevice(env, acct, b && (b.handle !== undefined ? b.handle : b.device_id), dev, pruneAppSessions); // device_id: alias (X2)
     if (r.error) return out(r.status, { error: r.error });
     await save(acct);
     return out(200, { ok: true, ...(await listDevices(env, acct, dev)) });
