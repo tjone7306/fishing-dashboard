@@ -14,6 +14,7 @@ export const LIMITS = Object.freeze({
   lookup: [{ n: 60, win: 3600 }],
   report: [{ n: 20, win: 86400 }],
   ticket: [{ n: 60, win: 3600 }],
+  settings: [{ n: 10, win: 3600 }],       // who-can-message changes (each one notifies every open thread)
 });
 
 export const REPORT_REASONS = Object.freeze(['spam', 'harassment', 'hate', 'sexual', 'scam', 'underage', 'other']);

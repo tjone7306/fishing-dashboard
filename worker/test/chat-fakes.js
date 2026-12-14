@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { ChatThread } from '../src/chat/thread-do.js';
 
-const MIGRATIONS = ['0001_chat.sql', '0002_app.sql'].map((f) => new URL('../migrations/' + f, import.meta.url));
+const MIGRATIONS = ['0001_chat.sql', '0002_app.sql', '0003_chat_tickets.sql'].map((f) => new URL('../migrations/' + f, import.meta.url));
 
 function toSql(v) {
   if (v === undefined) throw new Error('D1_TYPE_ERROR: undefined bound'); // D1 refuses undefined too

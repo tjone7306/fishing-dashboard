@@ -57,7 +57,7 @@ try {
     const tk = (await m.call('POST', `/chat/threads/${th.id}/ws-ticket`, {})).json;
     const ws = new WebSocket(tk.url.replace(/^wss?:\/\/[^/]+/, base.replace(/^http/, 'ws')));
     const frames = [];
-    const out = { ws, frames, closed: null };
+    const out = { ws, frames, closed: null, url: tk.url };
     ws.addEventListener('message', (e) => frames.push(JSON.parse(e.data)));
     ws.addEventListener('close', (e) => { out.closed = { code: e.code, reason: e.reason }; });
     await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
@@ -69,6 +69,13 @@ try {
   const st = await socket(tim);
   const sa = await socket(ann);
   check(!!(await st.wait((f) => f.type === 'hello')), 'WebSocket upgrade through the Worker to the Durable Object, hello frame');
+  const replay = await new Promise((res) => {
+    const w = new WebSocket(st.url.replace(/^wss?:\/\/[^/]+/, base.replace(/^http/, 'ws')));
+    w.addEventListener('open', () => { w.close(); res('opened'); });
+    w.addEventListener('error', () => res('refused'));
+    setTimeout(() => res('timeout'), 5000);
+  });
+  check(replay === 'refused', `a used ticket can't open a second socket (${replay})`);
   st.ws.send(JSON.stringify({ type: 'send', body: 'Fish are up shallow', client_id: 'c_e2e_000001' }));
   const ack = await st.wait((f) => f.type === 'ack');
   check(ack && ack.message.state === 'sent' && ack.message.mine === true, 'ws send stored in D1 and acked');

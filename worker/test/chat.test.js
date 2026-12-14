@@ -11,6 +11,8 @@ import { cleanBody, cleanClientId } from '../src/chat/text.js';
 import { decide, moderate } from '../src/chat/moderation.js';
 import { signTicket, verifyTicket, registerAppSessionVerifier, socketCheck } from '../src/chat/auth.js';
 import { notifyThread } from '../src/chat/thread-do.js';
+import { afterAccountDeleted } from '../src/chat/routes.js';
+import { claimHandle as claim2 } from '../src/chat/handles.js';
 import { LIMITS } from '../src/chat/limits.js';
 
 const call = (env, r) => worker.fetch(r, env);
@@ -421,7 +423,8 @@ describe('account deletion while chat is switched off (A3)', () => {
     expect(n("SELECT COUNT(*) AS n FROM chat_messages WHERE sender_id = ? AND body != ''")).toBe(0);
     expect(n('SELECT COUNT(*) AS n FROM chat_handles WHERE account_id = ?')).toBe(0);
     expect(n('SELECT COUNT(*) AS n FROM chat_settings WHERE account_id = ?')).toBe(0);
-    expect(n('SELECT COUNT(*) AS n FROM chat_blocks WHERE blocked_id = ?')).toBe(0);
+    expect(n('SELECT COUNT(*) AS n FROM chat_blocks WHERE blocker_id = ?')).toBe(0);
+    expect(n('SELECT COUNT(*) AS n FROM chat_blocks WHERE blocked_id = ?')).toBe(1); // Ann's block on Tim is Ann's: kept
   });
   it('a bound database without the chat or app tables never blocks a deletion', async () => {
     const t = chatEnv();
@@ -552,5 +555,107 @@ describe('WebSocket via the ChatThread Durable Object', () => {
     new ChatThread({ setWebSocketAutoResponse: (p) => { set = p; } }, {});
     delete globalThis.WebSocketRequestResponsePair;
     expect(set).toMatchObject({ a: '{"type":"ping"}', b: '{"type":"pong"}' });
+  });
+});
+
+// ---------- independent review findings (phase A3) ----------
+describe('review fixes (A3): re-created accounts, enumeration, floods, replays, receipts, release', () => {
+  const ADMIN = 'admin-test-token-0123456789abcdef';
+  const admin = (t, p, b) => call(t.env, req('POST', p, { body: b, headers: { Authorization: 'Bearer ' + ADMIN } }));
+
+  it('delete + sign up again (same id): still blocked, and the old conversation is not reopened or readable', async () => {
+    const t = chatEnv();
+    const { tim, ann, thread } = await pair(t);
+    await post(t, ann, `/chat/threads/${thread.id}/messages`, { body: 'my spot is the north cove' });
+    await post(t, ann, '/chat/blocks', { thread_id: thread.id });
+    expect((await post(t, tim, '/account/delete', { confirm: true })).status).toBe(200);
+    const tim2 = await member(t, 'tim@example.com', { name: 'Tim' });
+    expect(tim2.id).toBe(tim.id); // ids come from the email
+    expect((await get(t, tim2, `/chat/threads/${thread.id}`)).status).toBe(404);
+    expect((await get(t, tim2, `/chat/threads/${thread.id}/messages`)).status).toBe(404);
+    const again = await J(await post(t, tim2, '/chat/threads', { handle: ann.handle }));
+    expect(again).toMatchObject({ status: 404, error: 'no_such_member' }); // Ann's block still holds
+    expect((await J(await get(t, ann, '/chat/blocks'))).blocked.map((b) => b.handle)).toEqual([tim2.handle]);
+    // Ann still has the old thread, with a former member
+    expect((await J(await get(t, ann, `/chat/threads/${thread.id}`))).thread.other).toMatchObject({ gone: true, handle: null });
+    // once Ann unblocks, a NEW thread starts; the old messages stay out of reach
+    await post(t, ann, '/chat/blocks/remove', { handle: tim2.handle });
+    const fresh = await J(await post(t, tim2, '/chat/threads', { handle: ann.handle }));
+    expect(fresh.created).toBe(true);
+    expect(fresh.thread.id).not.toBe(thread.id);
+    expect((await J(await get(t, tim2, `/chat/threads/${fresh.thread.id}/messages`))).messages).toEqual([]);
+  });
+
+  it('block / unblock by handle answer the same for unknown and hidden members, and count as lookups', async () => {
+    const t = chatEnv();
+    const { tim, ann } = await pair(t);
+    await post(t, ann, '/chat/settings', { who_can_message: 'nobody' });
+    const unknown = await J(await post(t, tim, '/chat/blocks/remove', { handle: 'Nobody#1000' }));
+    const hidden = await J(await post(t, tim, '/chat/blocks/remove', { handle: ann.handle }));
+    expect(unknown).toEqual({ status: 200, ok: true });
+    expect(hidden).toEqual({ status: 200, ok: true });
+    expect(await J(await post(t, tim, '/chat/blocks', { handle: 'Nobody#1000' }))).toEqual({ status: 200, ok: true });
+    expect(t.db.raw.prepare('SELECT COUNT(*) AS n FROM chat_blocks').get().n).toBe(0);
+    for (let i = 3; i < LIMITS.lookup[0].n; i++) await post(t, tim, '/chat/blocks/remove', { handle: `X#${1000 + i}` });
+    expect((await post(t, tim, '/chat/blocks/remove', { handle: 'X#9999' })).status).toBe(429);
+    expect((await post(t, tim, '/chat/blocks', { handle: 'X#9998' })).status).toBe(429);
+    expect((await post(t, tim, '/chat/blocks', { handle: 'bad' })).status).toBe(400);
+  });
+
+  it('who-can-message changes are limited (each one notifies threads)', async () => {
+    const t = chatEnv();
+    const { tim } = await pair(t);
+    const vals = ['nobody', 'anyone'];
+    for (let i = 0; i < LIMITS.settings[0].n; i++) expect((await post(t, tim, '/chat/settings', { who_can_message: vals[i % 2] })).status).toBe(200);
+    expect((await post(t, tim, '/chat/settings', { who_can_message: 'replied' })).status).toBe(429);
+    expect((await post(t, tim, '/chat/settings', { who_can_message: 'anyone' })).status).toBe(200); // no change: not counted
+  });
+
+  it('a WebSocket ticket works once; a replay of the same URL is refused', async () => {
+    const t = chatEnv();
+    const { tim, thread } = await pair(t);
+    const tk = await J(await post(t, tim, `/chat/threads/${thread.id}/ws-ticket`));
+    const u = new URL(tk.url);
+    const open = () => call(t.env, new Request(`https://b4ufish-pass.test-acct.workers.dev${u.pathname}${u.search}`, { headers: { Upgrade: 'websocket' } }));
+    expect((await open()).status).toBe(200);
+    expect(await J(await open())).toMatchObject({ status: 401, error: 'signin' });
+  });
+
+  it('no read receipts across a block (HTTP and WebSocket)', async () => {
+    const t = chatEnv();
+    const { tim, ann, thread } = await pair(t);
+    const m = await J(await post(t, ann, `/chat/threads/${thread.id}/messages`, { body: 'hi' }));
+    await connect(t, tim, thread.id);
+    const ca = await connect(t, ann, thread.id);
+    await post(t, tim, '/chat/blocks', { thread_id: thread.id });
+    const before = ca.frames().filter((f) => f.type === 'read').length;
+    await post(t, tim, `/chat/threads/${thread.id}/read`, { up_to: m.message.id });
+    await wsSend(t, thread.id, tim, { type: 'read', up_to: m.message.id });
+    expect(ca.frames().filter((f) => f.type === 'read').length).toBe(before);
+  });
+
+  it('a held message is not released into a conversation the recipient has since blocked', async () => {
+    const t = chatEnv({ SOCIAL_CHAT_MODERATION: 'on', CHAT_ADMIN_TOKEN: ADMIN }); // no key: every message held
+    const { tim, ann, thread } = await pair(t);
+    const held = await J(await post(t, tim, `/chat/threads/${thread.id}/messages`, { body: 'held one' }));
+    expect(held.message.state).toBe('held');
+    await post(t, ann, '/chat/blocks', { thread_id: thread.id });
+    const r = await J(await admin(t, '/chat/admin/release', { message_id: held.message.id }));
+    expect(r).toMatchObject({ status: 403, error: 'cannot_message' });
+    expect(t.db.raw.prepare('SELECT state FROM chat_messages WHERE id = ?').get(held.message.id).state).toBe('held');
+    await post(t, ann, '/chat/blocks/remove', { handle: tim.handle });
+    expect((await J(await admin(t, '/chat/admin/release', { message_id: held.message.id }))).state).toBe('sent');
+  });
+
+  it('a chat write that raced the deletion is purged by the second pass', async () => {
+    const t = chatEnv();
+    const { tim, thread } = await pair(t);
+    expect((await post(t, tim, '/account/delete', { confirm: true })).status).toBe(200);
+    // simulate a request that passed its auth check before the record was deleted
+    t.db.raw.prepare("INSERT INTO chat_messages (thread_id, sender_id, body, state, created_at) VALUES (?, ?, 'late', 'sent', 1)").run(thread.id, tim.id);
+    await claim2(t.db, tim.id, 'Tim', t.now);
+    await afterAccountDeleted(t.env, { id: tim.id });
+    expect(t.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE body = 'late' OR sender_id = ?").get(tim.id).n).toBe(0);
+    expect(t.db.raw.prepare('SELECT COUNT(*) AS n FROM chat_handles WHERE account_id = ?').get(tim.id).n).toBe(0);
   });
 });

@@ -100,7 +100,7 @@ async function waitFor(env, kind, id, now, over) {
 export async function retryAfter(env, kind, id, now) {
   const pre = await waitFor(env, kind, id, now, false);
   if (pre) return pre;
-  if (kind === 'lookup' || kind === 'ticket') {
+  if (kind === 'lookup' || kind === 'ticket' || kind === 'settings') {
     const ins = await db(env).prepare('INSERT INTO chat_rl (account_id, kind, at) VALUES (?, ?, ?)').bind(id, kind, now).run();
     const post = await waitFor(env, kind, id, now, true);
     if (post) {
@@ -406,28 +406,46 @@ export async function threadsBetween(env, x, y) {
   return (await db(env).prepare('SELECT * FROM chat_threads WHERE a_id = ? AND b_id = ?').bind(a, b).all()).results || [];
 }
 
-/** Resolve the other person from {thread_id} or {handle}. */
-async function targetOf(env, me, b) {
+/**
+ * Block by {thread_id} (a thread you are in) or by {handle}. By handle it counts against the lookup limit
+ * and answers ok whether or not the handle exists, so block / unblock can't be used to enumerate members
+ * (lookups hide members who don't take messages; these routes must not reveal them either).
+ */
+export async function block(env, me, b, now) {
+  let target = null;
   if (b.thread_id !== undefined) {
     const t = await loadThread(env, b.thread_id, me);
-    return t ? otherId(t, me) : null;
+    if (!t) return fail('not_found');
+    target = otherId(t, me);
+  } else {
+    const parsed = parseHandle(b.handle);
+    if (!parsed) return fail('bad_handle', { message: 'Handles look like Name#1234.' });
+    const wait = await retryAfter(env, 'lookup', me, now);
+    if (wait) return limited(wait);
+    const row = await findHandle(db(env), parsed);
+    if (!row || row.account_id === me) return { ok: true, target: null };
+    target = row.account_id;
   }
-  const row = await findHandle(db(env), parseHandle(b.handle));
-  return row && row.account_id !== me ? row.account_id : null;
-}
-
-export async function block(env, me, b, now) {
-  const target = await targetOf(env, me, b);
-  if (!target) return fail('not_found');
   await db(env).prepare('INSERT OR IGNORE INTO chat_blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(me, target, now).run();
   return { ok: true, target };
 }
 
-export async function unblock(env, me, b) {
-  const row = await findHandle(db(env), parseHandle(b.handle));
-  if (!row) return fail('not_found');
-  await db(env).prepare('DELETE FROM chat_blocks WHERE blocker_id = ? AND blocked_id = ?').bind(me, row.account_id).run();
-  return { ok: true, target: row.account_id };
+/** Unblock by handle. Only touches your own block rows; same answer whether or not the handle exists. */
+export async function unblock(env, me, b, now) {
+  const parsed = parseHandle(b.handle);
+  if (!parsed) return fail('bad_handle', { message: 'Handles look like Name#1234.' });
+  const wait = await retryAfter(env, 'lookup', me, now);
+  if (wait) return limited(wait);
+  const row = await findHandle(db(env), parsed);
+  if (!row) return { ok: true, target: null };
+  const r = await db(env).prepare('DELETE FROM chat_blocks WHERE blocker_id = ? AND blocked_id = ?').bind(me, row.account_id).run();
+  return { ok: true, target: r.meta && r.meta.changes ? row.account_id : null };
+}
+
+/** True when either of the two has blocked the other (read receipts are not sent then). */
+export async function blockedEither(env, x, y) {
+  return !!(await db(env).prepare('SELECT 1 AS x FROM chat_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1')
+    .bind(x, y, y, x).first());
 }
 
 export async function listBlocks(env, me) {
@@ -498,6 +516,11 @@ export async function moderateMessage(env, messageId, action, now) {
   if (!m) return fail('not_found');
   if (action === 'release') {
     if (m.state !== 'held') return fail('bad_request', { message: 'Only held messages can be released.' });
+    // A block, ban or "who can message me" change made while it was held wins over the release.
+    const t = await db(env).prepare('SELECT * FROM chat_threads WHERE id = ?').bind(m.thread_id).first();
+    if (!t) return fail('not_found');
+    const reach = await reachCode(env, m.sender_id, otherId(t, m.sender_id), t.id, now);
+    if (reach) return fail('cannot_message', { message: 'The recipient blocked the sender or no longer takes messages; the message stays held.' });
     await db(env).prepare("UPDATE chat_messages SET state = 'sent' WHERE id = ?").bind(m.id).run();
     await db(env).prepare('UPDATE chat_threads SET last_message_at = MAX(COALESCE(last_message_at, 0), ?) WHERE id = ?').bind(now, m.thread_id).run();
   } else {
@@ -514,20 +537,41 @@ export async function listReports(env, status) {
 
 // ---------- account deletion + housekeeping ----------
 /**
- * Delete the account's chat data (POST /account/delete): handle, settings, blocks both ways, rate
+ * Delete the account's chat data (POST /account/delete): handle, settings, the blocks it made, rate
  * counters; every message it sent becomes state 'removed' with an empty body (the other person keeps a
- * thread that reads "Former member"). Reports keep their snapshot until housekeeping (90 days).
+ * thread that reads "Former member"). Reports keep their snapshot until housekeeping (90 days); bans stay.
+ *
+ * Account ids are derived from the email (or Apple id), so the same person signing up again gets the
+ * same id. Therefore:
+ *  - blocks OTHER members placed on this account are kept (they are those members' data, an opaque id
+ *    only): someone who deleted and re-created their account is still blocked;
+ *  - in its threads and messages the id is replaced by a one-off tombstone ("gone_…"), so a re-created
+ *    account never gets back into, or reads, its old conversations: it starts fresh ones.
+ * Returns [{id, other}] for the threads it was in (other = the remaining member).
  */
 export async function purgeChat(env, id) {
   const d = db(env);
+  const threads = ((await d.prepare('SELECT id, a_id, b_id FROM chat_threads WHERE a_id = ? OR b_id = ?').bind(id, id).all()).results || [])
+    .map((t) => ({ id: t.id, other: otherId(t, id) }));
+  const tomb = 'gone_' + randomId(12);
   await d.batch([
-    d.prepare("UPDATE chat_messages SET body = '', state = 'removed' WHERE sender_id = ?").bind(id),
+    d.prepare("UPDATE chat_messages SET body = '', state = 'removed', client_id = NULL, sender_id = ? WHERE sender_id = ?").bind(tomb, id),
+    d.prepare('UPDATE chat_threads SET a_id = ? WHERE a_id = ?').bind(tomb, id),
+    d.prepare('UPDATE chat_threads SET b_id = ? WHERE b_id = ?').bind(tomb, id),
+    d.prepare('UPDATE chat_threads SET created_by = ? WHERE created_by = ?').bind(tomb, id),
     d.prepare('DELETE FROM chat_handles WHERE account_id = ?').bind(id),
     d.prepare('DELETE FROM chat_settings WHERE account_id = ?').bind(id),
-    d.prepare('DELETE FROM chat_blocks WHERE blocker_id = ? OR blocked_id = ?').bind(id, id),
+    d.prepare('DELETE FROM chat_blocks WHERE blocker_id = ?').bind(id),
     d.prepare('DELETE FROM chat_rl WHERE account_id = ?').bind(id),
   ]);
-  return (await d.prepare('SELECT id FROM chat_threads WHERE a_id = ? OR b_id = ?').bind(id, id).all()).results.map((r) => r.id);
+  return threads;
+}
+
+/** Single use for WebSocket tickets: true only for the first upgrade with nonce `n`. */
+export async function spendTicket(env, n, expMs) {
+  if (!n) return false;
+  const r = await db(env).prepare('INSERT OR IGNORE INTO chat_ticket_uses (n, exp) VALUES (?, ?)').bind(n, expMs).run();
+  return !!(r && r.meta && r.meta.changes === 1);
 }
 
 /** Hourly cron while chat is on: old reports and rate-limit rows. */
@@ -537,6 +581,7 @@ export async function housekeeping(env, now) {
     d.prepare('DELETE FROM chat_reports WHERE created_at < ?').bind(now - REPORT_KEEP_DAYS * 864e5),
     d.prepare('DELETE FROM chat_rl WHERE at < ?').bind(now - 86400e3),
     d.prepare('DELETE FROM chat_bans WHERE until IS NOT NULL AND until < ?').bind(now),
+    d.prepare('DELETE FROM chat_ticket_uses WHERE exp < ?').bind(now),
   ]);
 }
 

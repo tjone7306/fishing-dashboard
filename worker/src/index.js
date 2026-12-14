@@ -56,7 +56,7 @@ import {
   reconcilePlans, phxDate,
 } from './plans.js';
 import { cleanScreenName, profileOf, greetingName } from './profile.js';
-import { chatRoute, onScreenNameSaved, onAccountDeleted, chatCron } from './chat/routes.js';
+import { chatRoute, onScreenNameSaved, onAccountDeleted, afterAccountDeleted, chatCron } from './chat/routes.js';
 import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
 import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
@@ -315,6 +315,7 @@ async function deleteMe(env, req) {
   const app = await purgeAppAccount(env, acct);
   const appStoreActive = !!(acct.app_store && Number(acct.app_store.expires) > nowMs(env));
   await deleteAccount(env, acct);
+  await afterAccountDeleted(env, acct); // catches a chat write that raced the first purge
   return json(env, req, 200, { deleted: true, ...(appStoreActive ? { app_store_subscription_active: true } : {}), ...(acct.apple_sub ? { apple_revoke: app.siwa_revoke.status } : {}) });
 }
 

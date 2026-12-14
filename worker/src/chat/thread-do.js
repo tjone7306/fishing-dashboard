@@ -9,7 +9,7 @@
 //   POST https://chat-do/broadcast   {to: {<account id>: [frame, ...]}, close?: {account, code, reason}}
 import { getAccount } from '../store.js';
 import { socketCheck } from './auth.js';
-import { chatEnabled, sendMessage, messageFrames, markRead, loadThread, lastVisibleId, gateCode, STATUS } from './service.js';
+import { chatEnabled, sendMessage, messageFrames, markRead, loadThread, lastVisibleId, gateCode, blockedEither, STATUS } from './service.js';
 
 export const PING = '{"type":"ping"}';
 export const PONG = '{"type":"pong"}';
@@ -129,6 +129,7 @@ export class ChatThread {
         const r = await markRead(env, acct.id, thread, Number(f.up_to));
         if (r.error) return send(ws, errFrame(r));
         const other = thread.a_id === acct.id ? thread.b_id : thread.a_id;
+        if (await blockedEither(env, acct.id, other)) return; // no read receipts across a block
         await this.fanout({ to: { [other]: [{ type: 'read', up_to: r.up_to }] } });
         return;
       }

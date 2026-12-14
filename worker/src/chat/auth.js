@@ -94,7 +94,7 @@ const dec = new TextDecoder();
 
 /** `auth` = {dev, sid, exp} from chatPrincipal(): the socket stays tied to that sign-in (socketCheck). */
 export async function signTicket(env, acctId, threadId, nowMs, auth = {}) {
-  const p = { a: acctId, t: threadId, exp: Math.floor(nowMs / 1000) + TICKET_TTL_SEC, n: randomId(6) };
+  const p = { a: acctId, t: threadId, exp: Math.floor(nowMs / 1000) + TICKET_TTL_SEC, n: randomId(12) };
   if (auth.dev) p.d = auth.dev;
   if (auth.sid) p.s = auth.sid;
   if (auth.exp) p.x = auth.exp;
@@ -115,5 +115,5 @@ export async function verifyTicket(env, ticket, nowMs) {
   let p;
   try { p = JSON.parse(dec.decode(b64urlToBytes(parts[1]))); } catch (e) { return null; }
   if (!p || typeof p.a !== 'string' || typeof p.t !== 'string' || !(p.exp > nowMs / 1000)) return null;
-  return { a: p.a, t: p.t, d: typeof p.d === 'string' ? p.d : null, s: typeof p.s === 'string' ? p.s : null, x: Number(p.x) || null };
+  return { n: typeof p.n === 'string' ? p.n : null, exp: p.exp, a: p.a, t: p.t, d: typeof p.d === 'string' ? p.d : null, s: typeof p.s === 'string' ? p.s : null, x: Number(p.x) || null };
 }

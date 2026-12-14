@@ -9,6 +9,7 @@ import { MAX_BODY } from './limits.js';
 import * as S from './service.js';
 import { notifyThread } from './thread-do.js';
 
+const NOTIFY_MAX = 30; // threads told live about one settings change / deletion (subrequest budget)
 const THREAD_PATH = /^\/chat\/threads\/(th_[A-Za-z0-9_-]{16,32})(?:\/(messages|read|ws-ticket))?$/;
 
 /** Frames telling both members of `thread` its new state (block, unblock, ban, deletion). */
@@ -40,6 +41,8 @@ export async function chatRoute(env, req, p, url, h) {
   if (p === '/chat/ws' && req.method === 'GET') {
     const t = await verifyTicket(env, url.searchParams.get('ticket'), now);
     if (!t) return err('signin');
+    // Single use: the ticket travels in the URL (and so in logs); a replay within its 60 s is refused.
+    if (!(await S.spendTicket(env, t.n, t.exp * 1000))) return err('signin');
     if ((req.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') return json(env, req, 426, { error: 'bad_request', message: 'WebSocket upgrade expected.' });
     const acct = await getAccount(env, t.a);
     if (!acct) return err('signin');
@@ -79,10 +82,17 @@ export async function chatRoute(env, req, p, url, h) {
   if (p === '/chat/settings' && req.method === 'POST') {
     const b = await body(req);
     const before = await S.getSettings(env, me);
+    const changing = 'who_can_message' in b && b.who_can_message !== before.who_can_message;
+    if (changing) { // each change notifies open threads: limited so it can't be used to flood
+      const wait = await S.retryAfter(env, 'settings', me, now);
+      if (wait) return send(S.fail('rate_limited', { retry_after: wait }));
+    }
     const r = await S.saveSettings(env, me, b, now);
     if (!r.error && before.who_can_message !== r.settings.who_can_message) {
-      // can_send may have changed in every open thread of mine: tell those sockets.
-      const ts = (await env.CHAT_DB.prepare('SELECT * FROM chat_threads WHERE a_id = ? OR b_id = ?').bind(me, me).all()).results || [];
+      // can_send may have changed in my threads: tell the open sockets of the most recent ones (others
+      // see the new state the next time they load the thread).
+      const ts = (await env.CHAT_DB.prepare(`SELECT * FROM chat_threads WHERE a_id = ?1 OR b_id = ?1
+        ORDER BY COALESCE(last_message_at, created_at) DESC LIMIT ?2`).bind(me, NOTIFY_MAX).all()).results || [];
       for (const t of ts) await notifyThread(env, t.id, { to: await threadFrames(env, t, now) });
     }
     return send(r);
@@ -108,12 +118,12 @@ export async function chatRoute(env, req, p, url, h) {
   if (p === '/chat/blocks' && req.method === 'GET') return json(env, req, 200, await S.listBlocks(env, me));
   if (p === '/chat/blocks' && req.method === 'POST') {
     const r = await S.block(env, me, await body(req), now);
-    if (!r.error) await notifyPair(env, me, r.target, now);
+    if (!r.error && r.target) await notifyPair(env, me, r.target, now);
     return send(r.error ? r : { ok: true });
   }
   if (p === '/chat/blocks/remove' && req.method === 'POST') {
-    const r = await S.unblock(env, me, await body(req));
-    if (!r.error) await notifyPair(env, me, r.target, now);
+    const r = await S.unblock(env, me, await body(req), now);
+    if (!r.error && r.target) await notifyPair(env, me, r.target, now);
     return send(r.error ? r : { ok: true });
   }
   if (p === '/chat/reports' && req.method === 'POST') {
@@ -141,7 +151,9 @@ export async function chatRoute(env, req, p, url, h) {
       const b = await body(req);
       const r = await S.markRead(env, me, thread, b.up_to);
       if (r.error) return send(r);
-      await notifyThread(env, thread.id, { to: { [S.otherId(thread, me)]: [{ type: 'read', up_to: r.up_to }] } });
+      const other = S.otherId(thread, me);
+      // No read receipts across a block (they would tell a blocked member when the blocker is active).
+      if (!(await S.blockedEither(env, me, other))) await notifyThread(env, thread.id, { to: { [other]: [{ type: 'read', up_to: r.up_to }] } });
       return json(env, req, 200, { ok: true, unread: r.unread });
     }
     if (sub === 'ws-ticket' && req.method === 'POST') {
@@ -221,13 +233,25 @@ export async function onAccountDeleted(env, acct, now) {
     throw e;
   }
   if (!S.chatEnabled(env) || !env.CHAT_THREAD) return;
-  for (const id of threads) {
-    const t = await env.CHAT_DB.prepare('SELECT * FROM chat_threads WHERE id = ?').bind(id).first();
-    const to = {};
-    const other = S.otherId(t, acct.id);
-    if (await getAccount(env, other).catch(() => null)) to[other] = [{ type: 'thread', thread: await S.renderThread(env, other, t, now) }];
-    await notifyThread(env, id, { to, close: { account: acct.id, code: 4001, reason: 'deleted' } });
+  // Best effort, never fails the deletion: close the deleted member's sockets and tell the other side.
+  // Sockets beyond NOTIFY_MAX threads close at their next frame anyway (socketCheck: no account).
+  for (const { id, other } of threads.slice(0, NOTIFY_MAX)) {
+    try {
+      const t = await env.CHAT_DB.prepare('SELECT * FROM chat_threads WHERE id = ?').bind(id).first();
+      const to = {};
+      if (t && (await getAccount(env, other).catch(() => null))) to[other] = [{ type: 'thread', thread: await S.renderThread(env, other, t, now) }];
+      await notifyThread(env, id, { to, close: { account: acct.id, code: 4001, reason: 'deleted' } });
+    } catch (e) { /* the purge itself is done */ }
   }
+}
+
+/**
+ * After the account record is gone: purge once more, for a chat request that was already past its auth
+ * check while the first purge ran (it could have written a message or claimed a handle in between).
+ */
+export async function afterAccountDeleted(env, acct) {
+  if (!env.CHAT_DB) return;
+  try { await S.purgeChat(env, acct.id); } catch (e) { /* first purge succeeded; nothing more to do */ }
 }
 
 /** Hourly cron while chat is on. */
