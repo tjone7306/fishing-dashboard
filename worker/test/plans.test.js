@@ -81,10 +81,10 @@ describe('flag off (the default)', () => {
       expect((await going(t2, m2, 'saguaro')).status).toBe(404);
     }
   });
-  it('wrangler.toml ships it off', async () => {
+  it('wrangler.toml ships it on (Tim OK Dec 13 2026 8:55 PM)', async () => {
     const { readFileSync } = await import('node:fs');
     const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-    expect(toml).toMatch(/^SOCIAL_PLANS = "off"/m);
+    expect(toml).toMatch(/^SOCIAL_PLANS = "on"/m);
     expect(toml).toMatch(/^SOCIAL_PLANS_TRIAL = "true"/m); // trials count (Tim, Dec 13)
   });
   it('the cron skips plan reconcile', async () => {

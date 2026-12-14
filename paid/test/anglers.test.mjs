@@ -17,6 +17,7 @@ globalThis.__B4U_ANGLERS_NO_AUTORUN = true;
 const A = await import('../js/anglers.js');
 const { PAID_CONFIG } = await import('../js/paid-config.js');
 const ON = { ...PAID_CONFIG, SOCIAL_PLANS: true };
+const OFF = { ...PAID_CONFIG, SOCIAL_PLANS: false };
 
 // 2026-12-13 is a Sunday; 12-14 Mon .. 12-19 Sat.
 const pub = (days, today = '2026-12-13') => ({ v: 1, today, days });
@@ -55,7 +56,7 @@ test('loadPublic: flag off makes no request; on = one anonymous GET, cached; bad
   let calls = [];
   const f = async (url, init) => { calls.push([url, init]); return { ok: true, json: async () => pub({}) }; };
   A._resetCache();
-  assert.equal(await A.loadPublic(PAID_CONFIG, f), null);
+  assert.equal(await A.loadPublic(OFF, f), null);
   assert.equal(calls.length, 0);
   const j = await A.loadPublic(ON, f);
   await A.loadPublic(ON, f);
