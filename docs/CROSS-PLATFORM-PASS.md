@@ -211,4 +211,18 @@ unknown route). Written to Apple's documented v2 format and tested with a fake c
 - Should a web 7-day trial also unlock the app's paid features? (Default: no.)
 - Approve web checkout being refused while an App Store subscription is active.
 - Approve the one-account terms/privacy/FAQ wording before the flag goes on.
-- App Store Server Notifications v2: approve building the live route (needs the URL set in App Store Connect).
+- App Store Server Notifications v2: the stub is built (section 8, flag off); approve testing it against Apple
+  (set the URL in App Store Connect, send a test notification) before turning it on.
+- Known edge left as is: "Planning to go" (`plans.js planBlock`) still refuses an account whose Stripe payment was
+  refunded/disputed (`revoked`) even if an App Store subscription is active; chat and 3D follow the rule above.
+- For X2 / CoS at merge: the iOS client reads `paid_until` as "already includes the Worker's billing grace". True
+  for the web side (Stripe +7 days); with this flag on the App Store side has NO grace (ends on Apple's
+  `expiresDate`), so the app's own 7-day offline grace is the only extra. Fine as built; just don't add more.
+
+## 11. Status (X1, Dec 13 2026)
+
+Branch `web/cross-pass`, all flags off. Tests: `worker/test/cross.test.js` (36: flag-off parity for 4 flag
+values, entitlement, mixed web+app device limit, removal both ways, refunds/expiry/idempotency/ownership, ASN
+stub) and `paid/test/cross-pass.test.mjs` (14, fake DOM; jsdom isn't installed in this worktree). Suites at the
+last commit: worker 233/233, paid 121 pass / 1 fail (bite-model data test, pre-existing on main), python 41/45
+(4 stale-daily-data failures, pre-existing on main). `paid/pass.html`, `paid/terms.html`, `privacy/` unchanged.
