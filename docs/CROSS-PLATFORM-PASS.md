@@ -237,19 +237,26 @@ Account: found by `originalTransactionId` (KV `ast:<id>`, written by link-transa
 
 | Type | Effect on the linked account |
 |---|---|
-| `DID_RENEW`, `SUBSCRIBED`, `OFFER_REDEEMED`, `DID_CHANGE_RENEWAL_PREF` | new verified `expiresDate` (`applyRenewal`): never shorter; clears grace / billing retry / expired; an older period arriving late = `no_change`; an expired or revoked transaction never extends |
-| `DID_CHANGE_RENEWAL_STATUS` | `app_store.auto_renew` from `autoRenewStatus` (`app.will_renew` in 3.1); access unchanged |
+| `DID_RENEW`, `SUBSCRIBED`, `OFFER_REDEEMED`, `DID_CHANGE_RENEWAL_PREF`, `RENEWAL_EXTENDED` | new verified `expiresDate` (`applyRenewal`): never shorter; clears grace / billing retry / expired; an older period arriving late = `no_change`; an expired or revoked transaction never extends |
+| `DID_CHANGE_RENEWAL_STATUS` | `app_store.auto_renew` from `autoRenewStatus` (`app.will_renew` in 3.1); access unchanged. Every type updates it, but only from renewal info signed no earlier than the last one used (`app_store.renewal_signed`), so a late retry can't flip it back |
 | `DID_FAIL_TO_RENEW` | subtype `GRACE_PERIOD` with a verified `gracePeriodExpiresDate` later than the expiry: access runs to it (`app.grace_until`). Otherwise billing retry noted; access still ends on `expiresDate` |
 | `GRACE_PERIOD_EXPIRED` | grace dropped; access back to `expiresDate` (past) |
 | `EXPIRED` | current period over: `app_paid_until = min(expiresDate, now)`, `app_store.expired {at, subtype}`; a late EXPIRED for an older period after a resubscribe = `no_change` |
 | `REFUND`, `REVOKE` | membership ends now (`applyLapse`, same as a refunded link): app and website both lose it; the transaction id is remembered so the pre-refund JWS can't restore it; a refund of an OLDER period doesn't cancel a current paid renewal |
 | `REFUND_REVERSED` | the id is forgotten as revoked and the period restored |
-| anything else (`TEST`, `PRICE_INCREASE`, `CONSUMPTION_REQUEST`, `RENEWAL_EXTENDED`, ...) | 200 `ignored_type` |
+| anything else (`TEST`, `PRICE_INCREASE`, `CONSUMPTION_REQUEST`, `RENEWAL_EXTENSION` (Apple's mass-extension summary; each account's own `RENEWAL_EXTENDED` follows), ...) | 200 `ignored_type` |
 
 Idempotent per `notificationUUID` (KV `asn:<uuid>`, 30-day TTL, case-insensitive; written after the change is
 saved, and every handler is safe to run twice). A duplicate gets `200 {ok:true, duplicate:true}`. Answers: 200
 `{ok, result}` (`applied`, `no_change`, `not_linked`, `ignored_*`) for anything handled or ignored (Apple
 retries other statuses); 400 for a bad signature or body (not remembered, so a good retry is handled).
+Known limits (independent review, Dec 13): (a) KV has no compare-and-swap, so a notification racing another write
+of the same account (e.g. a link-transaction at the same moment) can lose one update while Apple got its 200; the
+app re-sends its transaction on every launch, which re-verifies and repairs refunds and renewals, so the window
+closes on the next launch. A D1-backed record would fix it for good (not in this phase). (b) A wrong
+`APP_BUNDLE_ID` / `APP_APPLE_ID` answers 200 `ignored_other_app`, so Apple won't resend those; check them before
+setting the URL (launch step 5). (c) `app.trial` uses `offerDiscountType: "FREE_TRIAL"` (any intro offer when the
+field is absent); a paid intro price would unlock both but not be marked as a trial.
 Not done: no App Store Server API calls (Get Transaction History, Get Subscription Status); no rate limit on the
 route (it does three ECDSA checks before touching any account).
 

@@ -41,8 +41,8 @@ export function appEntitlement(acct, now) {
 
 /** link-transaction (flag on): carry the trial marker of THIS transaction and the last known auto-renew status. */
 export function linkExtras(s, prev, tx) {
-  if (tx.offer_type === 1) s.trial = true;
-  if (prev && typeof prev.auto_renew === 'boolean') s.auto_renew = prev.auto_renew;
+  if (tx.free_trial) s.trial = true;
+  if (prev && typeof prev.auto_renew === 'boolean') { s.auto_renew = prev.auto_renew; if (prev.renewal_signed) s.renewal_signed = prev.renewal_signed; }
 }
 
 export const CHECKOUT_REFUSED_APP = "You already have B4UFish through the App Store, so you're all set.";
@@ -196,7 +196,7 @@ export function applyRenewal(acct, tx, now, { restore = false } = {}) {
   delete s.grace_until;
   delete s.billing_retry;
   delete s.expired;
-  if (tx.offer_type === 1) s.trial = true; else delete s.trial;
+  if (tx.free_trial) s.trial = true; else delete s.trial;
   Object.assign(s, { last_transaction_id: tx.transaction_id, expires, checked_at: now, environment: tx.environment });
   acct.app_paid_until = expires;
   return true;

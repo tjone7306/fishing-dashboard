@@ -79,7 +79,12 @@ export async function verifyTransaction(env, jws, now, { lenient = false } = {})
     original_transaction_id: orig, transaction_id: String(p.transactionId || ''), product_id: p.productId,
     expires, environment: envName, app_account_token: aat,
   };
-  if (lenient) tx.offer_type = p.offerType === undefined ? null : Number(p.offerType); // 1 = introductory offer (the 7-day trial)
+  // offer_type 1 = introductory offer; free_trial: it is the free trial (offerDiscountType FREE_TRIAL; older payloads
+  // without that field: any intro offer, since B4UFish's only intro offer is the 7-day free trial).
+  if (lenient) {
+    tx.offer_type = p.offerType === undefined ? null : Number(p.offerType);
+    tx.free_trial = tx.offer_type === 1 && (p.offerDiscountType === undefined || p.offerDiscountType === 'FREE_TRIAL');
+  }
   if (!lenient) return { tx };
   const revoked = !!p.revocationDate;
   if (revoked) { tx.revocation_date = Number(p.revocationDate) || now; tx.revocation_reason = p.revocationReason === undefined ? null : Number(p.revocationReason); }

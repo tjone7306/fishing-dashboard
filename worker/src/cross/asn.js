@@ -15,7 +15,7 @@
 // Unknown subscription -> 200 {result:'not_linked'}, nothing stored, nothing logged about it.
 //
 //   SUBSCRIBED, DID_RENEW, OFFER_REDEEMED,       new verified expiresDate (applyRenewal: never shortens, clears
-//   DID_CHANGE_RENEWAL_PREF                      grace / billing retry / expired; an older period is no_change)
+//   DID_CHANGE_RENEWAL_PREF, RENEWAL_EXTENDED    grace / billing retry / expired; an older period is no_change)
 //   DID_CHANGE_RENEWAL_STATUS                    app_store.auto_renew from renewal info autoRenewStatus (access
 //                                                unchanged; the app/pass page can say "won't renew")
 //   DID_FAIL_TO_RENEW                            subtype GRACE_PERIOD: access continues to the verified
@@ -27,8 +27,12 @@
 //                                                (never later), grace dropped, app_store.expired {at, subtype}
 //   REFUND, REVOKE                               membership ends now (applyLapse), as a refunded link does
 //   REFUND_REVERSED                              the transaction is no longer remembered as revoked; restored
-//   anything else (TEST, CONSUMPTION_REQUEST,    acknowledged, no change
-//   PRICE_INCREASE, RENEWAL_EXTENDED, ...)
+//   anything else (TEST, CONSUMPTION_REQUEST,    acknowledged, no change (RENEWAL_EXTENSION, Apple's mass
+//   PRICE_INCREASE, RENEWAL_EXTENSION, ...)      extension summary, has no transaction; each account's own
+//                                                RENEWAL_EXTENDED follows)
+// Known limits (docs section 8): KV has no compare-and-swap, so a notification racing another write of the same
+// account can lose one update (the app re-links on every launch, which re-verifies and repairs refunds/renewals);
+// a wrong APP_BUNDLE_ID / APP_APPLE_ID answers 200 ignored_other_app, so Apple won't resend those.
 // Idempotent per notificationUUID (KV asn:<uuid>, 30 days; written after the change is saved, so a crash in
 // between lets Apple's retry finish the job and every handler is safe to run twice). Answers 200 when handled,
 // ignored or a duplicate (Apple retries anything else); 400 for a bad signature or body.
@@ -39,7 +43,7 @@ import { crossEnabled, applyLapse, applyRenewal } from './pass.js';
 
 export const ASN_PATH = '/app-store/notifications';
 export const asnEnabled = (env) => crossEnabled(env);
-const RENEWAL = new Set(['DID_RENEW', 'SUBSCRIBED', 'OFFER_REDEEMED', 'DID_CHANGE_RENEWAL_PREF']);
+const RENEWAL = new Set(['DID_RENEW', 'SUBSCRIBED', 'OFFER_REDEEMED', 'DID_CHANGE_RENEWAL_PREF', 'RENEWAL_EXTENDED']);
 const REVOKE = new Set(['REFUND', 'REVOKE']);
 export const HANDLED = new Set([...RENEWAL, ...REVOKE, 'REFUND_REVERSED', 'DID_CHANGE_RENEWAL_STATUS', 'DID_FAIL_TO_RENEW',
   'GRACE_PERIOD_EXPIRED', 'EXPIRED']);
@@ -60,6 +64,7 @@ async function renewalInfo(env, d, orig, now) {
     info: {
       auto_renew: p.autoRenewStatus === 1 ? true : p.autoRenewStatus === 0 ? false : null,
       grace_until: Number.isFinite(grace) && grace > 0 ? grace : null,
+      signed: Number(p.signedDate) || 0,
     },
   };
 }
@@ -98,7 +103,12 @@ export async function handleNotification(env, body, now) {
   if (!acct || !acct.app_store || acct.app_store.original_transaction_id !== tx.original_transaction_id) return done('not_linked');
   const s = acct.app_store;
   let changed = false;
-  if (ri.info && ri.info.auto_renew !== null && s.auto_renew !== ri.info.auto_renew) { s.auto_renew = ri.info.auto_renew; changed = true; }
+  // Auto-renew status: only from renewal info signed after the one we last used (a late retry can't flip it back).
+  if (ri.info && ri.info.auto_renew !== null && ri.info.signed >= (Number(s.renewal_signed) || 0)) {
+    if (s.auto_renew !== ri.info.auto_renew || s.renewal_signed !== ri.info.signed) changed = true;
+    s.auto_renew = ri.info.auto_renew;
+    s.renewal_signed = ri.info.signed;
+  }
   if (REVOKE.has(type)) {
     if (!tx.revocation_date) tx.revocation_date = now;
     changed = applyLapse(acct, tx, true, now).changed || changed;

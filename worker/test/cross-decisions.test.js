@@ -28,7 +28,7 @@ async function linked(t, email, over = {}) {
 describe('DECISIONS 1: the App Store 7-day trial unlocks both', () => {
   it('trial transaction (offerType 1): app + website unlocked, app.trial true; ends on Apple\'s date', async () => {
     const t = await crossEnv();
-    const s = await linked(t, 'trial1@example.com', { offerType: 1, expiresDate: t.now + 7 * DAY });
+    const s = await linked(t, 'trial1@example.com', { offerType: 1, offerDiscountType: 'FREE_TRIAL', expiresDate: t.now + 7 * DAY });
     const e = await entitlementOf(t, s);
     expect(e).toMatchObject({ active: true, source: 'app', paid_until: t.now + 7 * DAY, app: { active: true, trial: true, until: t.now + 7 * DAY } });
     const w = await webIn(t, 'trial1@example.com');
@@ -36,6 +36,12 @@ describe('DECISIONS 1: the App Store 7-day trial unlocks both', () => {
     t.advance(7 * DAY + 1000);
     expect(await entitlementOf(t, s)).toMatchObject({ active: false, source: 'none', app: { active: false, trial: false } });
     expect(await webState(t, w, 'trial1@example.com')).not.toBe('paid');
+  });
+
+  it('a PAID introductory offer (offerDiscountType PAY_UP_FRONT) unlocks both but is not marked as the trial', async () => {
+    const t = await crossEnv();
+    const s = await linked(t, 'intro@example.com', { offerType: 1, offerDiscountType: 'PAY_UP_FRONT' });
+    expect(await entitlementOf(t, s)).toMatchObject({ active: true, app: { trial: false } });
   });
 
   it('a trial that converts (DID_RENEW without offerType) drops the trial marker', async () => {
@@ -222,10 +228,10 @@ describe('DECISIONS 3: App Store Server Notifications v2 (POST /app-store/notifi
       expect(await t.env.ACCOUNTS.get('ast:2000000777777777')).toBeNull();
       expect(t.env.ACCOUNTS.m.size).toBe(keysBefore + 1); // only the asn:<uuid> marker
     });
-    it('types we do not act on (TEST, PRICE_INCREASE, CONSUMPTION_REQUEST, RENEWAL_EXTENDED): 200 ignored_type', async () => {
+    it('types we do not act on (TEST, PRICE_INCREASE, CONSUMPTION_REQUEST, RENEWAL_EXTENSION): 200 ignored_type', async () => {
       const t = await crossEnv();
       await linked(t, 'v6@example.com');
-      for (const type of ['TEST', 'PRICE_INCREASE', 'CONSUMPTION_REQUEST', 'RENEWAL_EXTENDED', 'SOMETHING_NEW']) {
+      for (const type of ['TEST', 'PRICE_INCREASE', 'CONSUMPTION_REQUEST', 'RENEWAL_EXTENSION', 'SOMETHING_NEW']) {
         expect((await notify(t, type)).r, type).toEqual({ status: 200, ok: true, result: 'ignored_type' });
       }
     });
@@ -264,7 +270,7 @@ describe('DECISIONS 3: App Store Server Notifications v2 (POST /app-store/notifi
       const s = await linked(t, 'renew@example.com');
       const w = await webIn(t, 'renew@example.com');
       let exp = t.now + 364 * DAY;
-      for (const [i, type] of ['DID_RENEW', 'SUBSCRIBED', 'OFFER_REDEEMED', 'DID_CHANGE_RENEWAL_PREF'].entries()) {
+      for (const [i, type] of ['DID_RENEW', 'SUBSCRIBED', 'OFFER_REDEEMED', 'DID_CHANGE_RENEWAL_PREF', 'RENEWAL_EXTENDED'].entries()) {
         exp += 30 * DAY;
         expect((await notify(t, type, { tx: { transactionId: '20000003000000' + i, expiresDate: exp } })).r.result, type).toBe('applied');
         expect((await acctOf(t, 'renew@example.com')).app_paid_until).toBe(exp);
@@ -293,6 +299,9 @@ describe('DECISIONS 3: App Store Server Notifications v2 (POST /app-store/notifi
       expect(await entitlementOf(t, s)).toMatchObject({ active: true, paid_until: t.now + 364 * DAY, app: { will_renew: false } });
       expect((await notify(t, 'DID_CHANGE_RENEWAL_STATUS', { subtype: 'AUTO_RENEW_DISABLED', renewal: { autoRenewStatus: 0 } })).r.result).toBe('no_change');
       expect((await notify(t, 'DID_CHANGE_RENEWAL_STATUS', { subtype: 'AUTO_RENEW_ENABLED', renewal: { autoRenewStatus: 1 } })).r.result).toBe('applied');
+      expect((await entitlementOf(t, s)).app.will_renew).toBe(true);
+      // a late retry of an OLDER notification (renewal info signed earlier) can't flip it back
+      expect((await notify(t, 'DID_RENEW', { renewal: { autoRenewStatus: 0, signedDate: t.now - 60 * 60e3 }, tx: { expiresDate: t.now + 364 * DAY } })).r.result).toBe('no_change');
       expect((await entitlementOf(t, s)).app.will_renew).toBe(true);
       // a re-link of the same subscription keeps the status
       await linkTx(t, s);
