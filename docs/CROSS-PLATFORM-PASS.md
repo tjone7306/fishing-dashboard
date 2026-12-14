@@ -152,6 +152,8 @@ Flag-on answers:
   this subscription was linked to this account, the App Store membership is cleared at once.
 - `402 {error:"subscription_expired", entitlement}`: verified but past `expiresDate`. The record keeps the
   link (so a later renewal relinks) and the membership ends on the expiry date.
+  Always trust the `entitlement` in the body, not the status: during Apple's billing grace period (section 8)
+  or with an active web pass, a 402 for the lapsed transaction still comes with `entitlement.active: true`.
 - `409 {error:"linked_to_other_account"}`: this `originalTransactionId` already belongs to another
   live b4u.fish account (unchanged).
 - Other `400` errors unchanged (`bad_transaction`, `bad_signature`, `wrong_app`, `wrong_product`,
