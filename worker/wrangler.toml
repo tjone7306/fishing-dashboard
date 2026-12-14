@@ -48,6 +48,19 @@ APP_STORE_PRODUCT_IDS = "com.tim.lakeglance.yearly"
 APPLE_SIWA_AUDIENCES = "com.tim.lakeglance"   # identity token "aud"; add the web Services ID here if web SIWA comes later
 APP_STORE_ALLOW_SANDBOX = "false" # "true" = accept Sandbox/Xcode transactions (TestFlight testing only; they are free)
 APPLE_SIWA_REVOKE = "off"         # account deletion revokes SIWA tokens (stub tonight; needs APPLE_TEAM_ID, APPLE_SIWA_KEY_ID, APPLE_SIWA_CLIENT_ID + secret)
+# Gear and boat marketplace (src/market/, docs/SOCIAL-MARKET.md). OFF: every /market/* route is a 404 (no auth,
+# no D1) and the hourly cron skips it. Free listings, local pickup only, no payments; b4u.fish is not a party to
+# sales. Uses the CHAT_DB database (migration 0400_market_listings.sql). "Message seller" is chat, so it also
+# needs SOCIAL_CHAT = "on" (CHAT RELEASE GATE above). Keep paid/js/paid-config.js SOCIAL_MARKET in step.
+SOCIAL_MARKET = "off"
+SOCIAL_MARKET_TRIAL = "false"       # "true" = trial accounts may list too (they can always browse)
+SOCIAL_MARKET_MODERATION = "off"    # "on" = OpenAI moderation (OPENAI_API_KEY) before a listing goes live; unclear = in review
+SOCIAL_MARKET_PHOTOS = "off"        # "on" + a photo provider from catch photos (C3); off = text-only listings
+SOCIAL_MARKET_PAUSED = "false"      # kill switch: "true" = no new listings / edits (browsing, sold, remove, delete still work)
+SOCIAL_MARKET_MAX_ACTIVE = "10"     # live + in-review listings per seller
+# Expiry: lazy on every read, plus marketSweep() on the existing hourly cron below (no new trigger).
+# Proposed only if the hourly cron is ever removed (do not add without Tim):
+# crons = ["17 * * * *", "7 11 * * *"]   # 11:07 UTC daily = 4:07 AM Arizona marketplace sweep
 
 [[kv_namespaces]]
 binding = "ACCOUNTS"

@@ -31,4 +31,9 @@ export const PAID_CONFIG = {
   // CHAT RELEASE GATE (Tim, Dec 13 2026): keep false until BOTH the web client and the iOS chat client
   // (SocialFlags.chat) work against docs/chat-api.md; web and app chat launch on the same day.
   SOCIAL_CHAT: false,
+  // Gear and boat marketplace (paid/js/market*.js, docs/SOCIAL-MARKET.md). false = no Marketplace button,
+  // no lake-page "Gear for sale near here" strip, no /market request from any page. Turn on only together
+  // with the Worker var SOCIAL_MARKET = "on". "Message seller" is chat, so it also waits for SOCIAL_CHAT
+  // (CHAT RELEASE GATE above); until then listings say "Messaging opens soon".
+  SOCIAL_MARKET: false,
 };

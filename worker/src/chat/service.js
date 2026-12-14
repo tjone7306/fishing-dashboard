@@ -265,29 +265,49 @@ export async function lookupMember(env, me, raw, now) {
   return { row };
 }
 
+// ---------- marketplace listing threads (docs/SOCIAL-MARKET.md section 5) ----------
+// The marketplace (src/market/) registers a resolver; chat itself knows nothing about listings. Without one,
+// or while it is not enabled (SOCIAL_MARKET off), a listing_id gets exactly the old answer.
+// resolver = { enabled(env) -> bool, check(env, {listingId, buyerId, sellerId, now}) -> null | fail() }
+let LISTING_RESOLVER = null;
+export function registerListingResolver(r) {
+  LISTING_RESOLVER = r && typeof r.enabled === 'function' && typeof r.check === 'function' ? r : null;
+}
+const LISTING_KEY = /^ml_[A-Za-z0-9_-]{10,40}$/;
+
 export async function openThread(env, me, b, now) {
-  if (b.listing_id !== undefined && b.listing_id !== null) return fail('bad_request', { message: 'Listing threads are not available yet.' });
+  let key = ''; // '' = a plain DM (the only kind before the marketplace)
+  if (b.listing_id !== undefined && b.listing_id !== null) {
+    if (!LISTING_RESOLVER || !LISTING_RESOLVER.enabled(env)) return fail('bad_request', { message: 'Listing threads are not available yet.' });
+    if (typeof b.listing_id !== 'string' || !LISTING_KEY.test(b.listing_id)) return fail('bad_request', { message: 'Unknown listing.' });
+    key = b.listing_id;
+  }
   const parsed = parseHandle(b.handle);
   if (!parsed) return fail('bad_handle', { message: 'Handles look like Name#1234.' });
   const target = await findHandle(db(env), parsed);
   if (!target || target.account_id === me) return fail('no_such_member');
   const [a, bb] = pairOf(me, target.account_id);
-  const existing = await db(env).prepare("SELECT * FROM chat_threads WHERE a_id = ? AND b_id = ? AND listing_key = ''").bind(a, bb).first();
+  const existing = await db(env).prepare('SELECT * FROM chat_threads WHERE a_id = ? AND b_id = ? AND listing_key = ?').bind(a, bb, key).first();
   if (existing) {
     // An existing thread always opens (to read it), even when sending is no longer possible.
     if (await isBanned(env, target.account_id, now)) return fail('no_such_member');
     return { thread: await renderThread(env, me, existing, now), created: false };
   }
   if (await reachCode(env, me, target.account_id, null, now)) return fail('no_such_member');
+  if (key) {
+    // New listing thread: the listing must be live, not yours, and the handle must be its seller.
+    const bad = await LISTING_RESOLVER.check(env, { listingId: key, buyerId: me, sellerId: target.account_id, now });
+    if (bad) return bad;
+  }
   if (chatPaused(env)) return fail('chat_paused');
   const wait = await retryAfter(env, 'thread', me, now);
   if (wait) return limited(wait);
   const id = 'th_' + randomId(15);
   try {
-    await db(env).prepare("INSERT INTO chat_threads (id, a_id, b_id, listing_key, created_by, created_at) VALUES (?, ?, ?, '', ?, ?)")
-      .bind(id, a, bb, me, now).run();
+    await db(env).prepare('INSERT INTO chat_threads (id, a_id, b_id, listing_key, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, a, bb, key, me, now).run();
   } catch (e) {
-    const again = await db(env).prepare("SELECT * FROM chat_threads WHERE a_id = ? AND b_id = ? AND listing_key = ''").bind(a, bb).first();
+    const again = await db(env).prepare('SELECT * FROM chat_threads WHERE a_id = ? AND b_id = ? AND listing_key = ?').bind(a, bb, key).first();
     if (!again) throw e;
     return { thread: await renderThread(env, me, again, now), created: false };
   }

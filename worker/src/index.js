@@ -61,6 +61,7 @@ import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
 import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
 import { appHousekeeping } from './app/store.js';
+import { marketRoute, onMarketAccountDeleted, marketCron, marketEnabled } from './market/routes.js'; // gear marketplace (docs/SOCIAL-MARKET.md; 404 unless SOCIAL_MARKET=on)
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
 
@@ -314,8 +315,10 @@ async function deleteMe(env, req) {
   // keeps billing the subscription until the person cancels it in iPhone Settings: the answer says so.
   const app = await purgeAppAccount(env, acct);
   const appStoreActive = !!(acct.app_store && Number(acct.app_store.expires) > nowMs(env));
+  await onMarketAccountDeleted(env, acct); // marketplace listings, terms, reports filed (whenever CHAT_DB is bound, even with the market off)
   await deleteAccount(env, acct);
   await afterAccountDeleted(env, acct); // catches a chat write that raced the first purge
+  await onMarketAccountDeleted(env, acct).catch(() => {}); // and a listing created while the first purge ran
   return json(env, req, 200, { deleted: true, ...(appStoreActive ? { app_store_subscription_active: true } : {}), ...(acct.apple_sub ? { apple_revoke: app.siwa_revoke.status } : {}) });
 }
 
@@ -496,6 +499,7 @@ export default {
       if (p.startsWith('/__e2e/')) return await e2eRoute(env, req, p);
       if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
       if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
+      if (p.startsWith('/market/')) return await marketRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
       if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
@@ -525,6 +529,7 @@ export default {
     ctx.waitUntil(withE2EClock(env).then(runReminders));
     if (plansEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => reconcilePlans(e, nowMs(e))));
     if (chatEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => chatCron(e, nowMs(e))));
+    if (marketEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => marketCron(e, nowMs(e))));
     if (appAccountsEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => appHousekeeping(e, nowMs(e))));
   },
 };
