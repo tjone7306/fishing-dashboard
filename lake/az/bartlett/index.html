@@ -13,12 +13,16 @@
 <meta property="og:description" content="Current water level, bass & catfish patterns, and upcoming tournaments for Bartlett Lake, AZ. Updated daily." />
 <meta property="og:url" content="https://b4u.fish/lake/az/bartlett/" />
 <meta property="og:image" content="https://b4u.fish/og-b4u-v2.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Bartlett Lake Fishing Report & Water Level" />
 <meta name="twitter:description" content="Water level, bass & catfish patterns, and upcoming tournaments for Bartlett Lake, AZ. Updated daily." />
 <meta name="twitter:image" content="https://b4u.fish/og-b4u-v2.png" />
 <meta name="twitter:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard" />
-<link rel="icon" href="https://b4u.fish/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon-b4u.png" />
 <style>
   :root{
     --bg:#0a1420; --surface:#13202e; --surface-2:#18293a;
@@ -30,8 +34,11 @@
   body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.6;font-size:16px;-webkit-font-smoothing:antialiased}
   a{color:var(--accent);text-decoration:none}
   a:hover,a:focus{text-decoration:underline}
-  .wrap{max-width:760px;margin:0 auto;padding:20px 16px 64px}
-  .crumb{font-size:.82rem;color:var(--muted);margin-bottom:14px}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  main{display:block}
+  .wrap{max-width:760px;margin:0 auto;padding:8px 16px 64px}
+  .crumb{font-size:.85rem;color:var(--muted);margin-bottom:2px}
+  .crumb a{display:inline-block;padding:12px 2px}
   h1{font-size:1.7rem;font-weight:700;letter-spacing:-.3px;margin:0 0 6px}
   .state{display:inline-block;font-size:.78rem;text-transform:uppercase;letter-spacing:1px;color:var(--accent);background:rgba(94,180,231,.12);border:1px solid rgba(94,180,231,.25);border-radius:999px;padding:3px 10px;margin-bottom:14px}
   .lead{font-size:1.05rem;color:var(--text)}
@@ -40,24 +47,28 @@
   p{margin:0 0 12px}
   .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:16px 0}
   .live{background:linear-gradient(135deg,rgba(94,180,231,.12),rgba(79,194,122,.08));border:1px solid rgba(94,180,231,.3)}
-  .live .btn{display:inline-block;margin-top:8px;background:var(--accent);color:#06121d;font-weight:700;padding:9px 16px;border-radius:10px}
+  .live .btn{display:inline-block;margin-top:8px;background:var(--accent);color:#06121d;font-weight:700;padding:10px 16px;border-radius:10px}
   .live .btn:hover{text-decoration:none;filter:brightness(1.05)}
   .facts{list-style:none;padding:0;margin:0}
   .facts li{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06)}
   .facts li:last-child{border-bottom:0}
-  .facts .k{color:var(--muted)}
-  .facts .v{font-weight:600;text-align:right}
+  .facts .k{color:var(--muted);flex:0 0 auto;max-width:48%}
+  .facts .v{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+  @media(max-width:520px){.tourneys li{display:block}.tourneys .k{display:block;max-width:none;font-size:.85rem}.tourneys .v{display:block;text-align:left}}
+  .map-note{margin:6px 4px;font-size:.78rem;color:var(--muted);line-height:1.5}
   ul.bul{margin:0 0 12px;padding-left:20px}
   ul.bul li{margin:4px 0}
-  details{border-top:1px solid var(--border);padding:12px 0}
-  details summary{cursor:pointer;font-weight:600;list-style:none}
+  details{border-top:1px solid var(--border)}
+  details summary{cursor:pointer;font-weight:600;list-style:none;padding:12px 0;min-height:44px}
   details summary::-webkit-details-marker{display:none}
   details summary::before{content:"+ ";color:var(--accent);font-weight:700}
   details[open] summary::before{content:"– "}
-  details p{margin-top:8px;color:var(--muted)}
+  details p{margin:0 0 14px;color:var(--muted)}
   .siblings{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-  .siblings a{background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:6px 12px;font-size:.9rem}
-  footer{margin-top:36px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}
+  .siblings a{display:inline-flex;align-items:center;min-height:44px;background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:6px 14px;font-size:.9rem}
+  footer{margin-top:36px;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}
+  .foot-nav{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 4px}
+  .foot-nav a{display:inline-block;padding:12px 0}
 </style>
 <script type="application/ld+json">
 {
@@ -103,15 +114,17 @@
 <body>
 <div class="wrap">
 
-  <nav class="crumb"><a href="https://b4u.fish/">b4u.fish</a> › Arizona Lakes › Bartlett Lake</nav>
+  <nav class="crumb" aria-label="Breadcrumb"><!--lake-crumb--><a href="https://b4u.fish/">b4u.fish</a> › <a href="https://b4u.fish/lake/az/">Arizona Lakes</a> › <span aria-current="page">Bartlett Lake</span><!--/lake-crumb--></nav>
+
+  <main>
 
   <span class="state">Maricopa County, Arizona</span>
   <h1>Bartlett Lake Fishing Report &amp; Water Level</h1>
   <p class="lead">Bartlett is the Valley's premier largemouth lake — a Verde River reservoir with long, fishy shoreline and a reputation for numbers. Here's what to know before you launch — plus live conditions updated every day.</p>
 
   <div class="card" id="map-card" style="padding:10px 10px 6px">
-    <img src="map.svg" alt="Bartlett Lake structure map with current water level, boat ramps, and seasonal fishing zones" style="width:100%;height:auto;border-radius:8px;display:block" loading="lazy"/>
-    <p style="margin:6px 4px;font-size:.72rem;color:var(--muted);line-height:1.5">Waterline reflects the latest level reading (stylized — not for navigation). Fish zones are <b>general seasonal areas</b>, not exact spots, compiled from <a href="https://www.azgfd.com/fishing/" rel="noopener">AZGFD species lists &amp; lake guides</a> and published Arizona fishing reports. Water data: SRP/DWR, CAP, USACE.</p>
+    <img src="map.svg" alt="Bartlett Lake structure map with current water level, boat ramps, and seasonal fishing zones" width="900" height="1120" style="width:100%;height:auto;border-radius:8px;display:block" decoding="async"/>
+    <p class="map-note">Waterline reflects the latest level reading (stylized — not for navigation). Fish zones are <b>general seasonal areas</b>, not exact spots, compiled from <a href="https://www.azgfd.com/fishing/" rel="noopener">AZGFD species lists &amp; lake guides</a> and published Arizona fishing reports. Water data: SRP/DWR, CAP, USACE.</p>
   </div>
 
   
@@ -131,7 +144,7 @@
     <a class="btn" href="https://b4u.fish/">View live Bartlett conditions →</a>
   </div>
 
-  <!--upcoming-tournaments--><div class="card" data-upcoming-tournaments><strong>Upcoming tournaments</strong><ul class="facts" style="margin:10px 0 0"><li><span class="k">Wed, Dec 16, 2026</span><span class="v">Midweek Bass Anglers Grudge Match — Bartlett Lake, open to non-members · Ramp TBA</span></li><li><span class="k">Sat, Jan 9, 2027</span><span class="v">Arizona Bass Federation Qualifier #2 — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Sat, Feb 13, 2027</span><span class="v">American Bass Association Central Arizona Event 3 — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Sat, Feb 20, 2027</span><span class="v">Arizona Kayak Bass Nation AOY Event #3 — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Sat, Mar 20, 2027</span><span class="v">Arizona B.A.S.S. Nation Qualifier #3 — Bartlett Lake · Ramp Jojoba</span></li><li><span class="k">Sat, Apr 24, 2027</span><span class="v">Roostertales Bass Club — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Wed, Jun 16, 2027</span><span class="v">Midweek Bass Anglers — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Sat, Sep 11, 2027</span><span class="v">Arizona Kayak Bass Nation Team Event — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Wed, Dec 15, 2027</span><span class="v">Midweek Bass Anglers Grudge Match — Bartlett Lake · Ramp TBA</span></li></ul></div><!--/upcoming-tournaments-->
+  <!--upcoming-tournaments--><div class="card" data-upcoming-tournaments><strong>Upcoming tournaments</strong><ul class="facts tourneys" style="margin:10px 0 0"><li><span class="k">Wed, Dec 16, 2026</span><span class="v">Midweek Bass Anglers Grudge Match — Bartlett Lake, open to non-members · Ramp TBA</span></li><li><span class="k">Sat, Jan 9, 2027</span><span class="v">Arizona Bass Federation Qualifier #2 — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Sat, Feb 13, 2027</span><span class="v">American Bass Association Central Arizona Event 3 — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Sat, Feb 20, 2027</span><span class="v">Arizona Kayak Bass Nation AOY Event #3 — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Sat, Mar 20, 2027</span><span class="v">Arizona B.A.S.S. Nation Qualifier #3 — Bartlett Lake · Ramp Jojoba</span></li><li><span class="k">Sat, Apr 24, 2027</span><span class="v">Roostertales Bass Club — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Wed, Jun 16, 2027</span><span class="v">Midweek Bass Anglers — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Sat, Sep 11, 2027</span><span class="v">Arizona Kayak Bass Nation Team Event — Bartlett Lake · Ramp TBA</span></li><li><span class="k">Wed, Dec 15, 2027</span><span class="v">Midweek Bass Anglers Grudge Match — Bartlett Lake · Ramp TBA</span></li></ul></div><!--/upcoming-tournaments-->
 
   <h2>About Bartlett Lake</h2>
   <p>The only major lake on the Verde River side of the system, Bartlett sits northeast of Carefree behind Bartlett Dam. Its sprawling, brushy shoreline and warm water make it one of the most productive largemouth fisheries near Phoenix, with strong catfish action to match. Levels are SRP-managed and swing with Verde runoff and demand.</p>
@@ -172,17 +185,21 @@
   <details><summary>What fish are in Bartlett Lake?</summary><p>Largemouth bass, flathead and channel catfish, crappie, sunfish, and white bass.</p></details>
   <details><summary>How do I get there from Phoenix?</summary><p>Cave Creek Road to Bartlett Dam Road, then east to the lake — about an hour to 90 minutes.</p></details>
 
-  <h2>Other Phoenix-area lakes</h2>
-  <div class="siblings">
+  <h2>Other Arizona lakes</h2>
+  <nav class="siblings" aria-label="Other Arizona lakes"><!--lake-siblings-->
     <a href="https://b4u.fish/lake/az/lake-pleasant/">Lake Pleasant</a>
     <a href="https://b4u.fish/lake/az/roosevelt/">Roosevelt</a>
     <a href="https://b4u.fish/lake/az/apache/">Apache</a>
     <a href="https://b4u.fish/lake/az/canyon/">Canyon</a>
     <a href="https://b4u.fish/lake/az/saguaro/">Saguaro</a>
     <a href="https://b4u.fish/lake/az/alamo/">Alamo</a>
-  </div>
+    <a href="https://b4u.fish/lake/az/">All Arizona lakes</a>
+  <!--/lake-siblings--></nav>
+
+  </main>
 
   <footer>
+    <!--lake-footer-nav--><p class="foot-nav"><a href="https://b4u.fish/">Live dashboard</a> <a href="https://b4u.fish/lake/az/">All Arizona lakes</a> <a href="https://b4u.fish/privacy/">Privacy</a></p><!--/lake-footer-nav-->
     <p>Live data on the <a href="https://b4u.fish/">b4u.fish dashboard</a> is sourced from SRP/DWR reservoir reports, NWS Phoenix, and USNO moon data. Conditions change daily — always confirm park status before you go.</p>
   </footer>
 

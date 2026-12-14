@@ -1059,7 +1059,8 @@ def guide_tournaments_html(events):
     return (
         '<div class="card" data-upcoming-tournaments>'
         "<strong>Upcoming tournaments</strong>"
-        f'<ul class="facts" style="margin:10px 0 0">{"".join(items)}</ul>'
+        # "tourneys": on narrow phones the guide CSS stacks the date above the event name
+        f'<ul class="facts tourneys" style="margin:10px 0 0">{"".join(items)}</ul>'
         "</div>"
     )
 
@@ -1150,6 +1151,74 @@ def relabel_alamo_guide():
     if g2 != g:
         p.write_text(g2, encoding="utf-8")
 
+
+
+# Shared navigation on the lake guides (lake/az/<slug>/index.html): breadcrumb, "Other Arizona
+# lakes" links and footer links. Rendered from this one table on every refresh, so the seven guides
+# cannot drift apart and a new lake only has to be added here. (slug, full name, short link label)
+GUIDE_NAV = [
+    ("lake-pleasant", "Lake Pleasant", "Lake Pleasant"),
+    ("roosevelt", "Roosevelt Lake", "Roosevelt"),
+    ("apache", "Apache Lake", "Apache"),
+    ("canyon", "Canyon Lake", "Canyon"),
+    ("saguaro", "Saguaro Lake", "Saguaro"),
+    ("bartlett", "Bartlett Lake", "Bartlett"),
+    ("alamo", "Alamo Lake", "Alamo"),
+]
+SITE_URL = "https://b4u.fish"
+assert [s for s, _, _ in GUIDE_NAV] == [GUIDE[k] for k in LAKES7]
+
+
+def guide_crumb_html(name):
+    return (f'<a href="{SITE_URL}/">b4u.fish</a> › <a href="{SITE_URL}/lake/az/">Arizona Lakes</a> › '
+            f'<span aria-current="page">{_esc(name)}</span>')
+
+
+def guide_siblings_html(slug):
+    links = [f'    <a href="{SITE_URL}/lake/az/{s}/">{_esc(label)}</a>\n' for s, _, label in GUIDE_NAV if s != slug]
+    links.append(f'    <a href="{SITE_URL}/lake/az/">All Arizona lakes</a>\n')
+    return "\n" + "".join(links) + "  "
+
+
+def guide_footer_nav_html():
+    return (f'<p class="foot-nav"><a href="{SITE_URL}/">Live dashboard</a> '
+            f'<a href="{SITE_URL}/lake/az/">All Arizona lakes</a> '
+            f'<a href="{SITE_URL}/privacy/">Privacy</a></p>')
+
+
+def _sync_map_size(g, slug):
+    """Keep the map <img> width/height equal to map.svg's viewBox (reserves the space before the
+    image loads; the generator can change the SVG's height)."""
+    svg = ROOT / "lake" / "az" / slug / "map.svg"
+    if not svg.is_file():
+        return g
+    m = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg.read_text(encoding="utf-8")[:400])
+    if not m:
+        return g
+    w, hgt = int(round(float(m.group(1)))), int(round(float(m.group(2))))
+    return re.sub(r'(<img src="map\.svg" alt="[^"]*")(?: width="\d+" height="\d+")?',
+                  rf'\g<1> width="{w}" height="{hgt}"', g, count=1)
+
+
+def ensure_guide_chrome():
+    """Re-render the shared breadcrumb / sibling links / footer links on every lake guide and sync
+    the map image size. Best effort: a missing marker only logs a warning, it never aborts."""
+    for slug, name, _label in GUIDE_NAV:
+        p = ROOT / "lake" / "az" / slug / "index.html"
+        try:
+            g = p.read_text(encoding="utf-8")
+            g2 = g
+            for block, body in (("lake-crumb", guide_crumb_html(name)),
+                                ("lake-siblings", guide_siblings_html(slug)),
+                                ("lake-footer-nav", guide_footer_nav_html())):
+                g2, found = set_block(g2, block, body)
+                if not found:
+                    log(f"WARN {slug} guide: <!--{block}--> marker not found; shared nav not refreshed")
+            g2 = _sync_map_size(g2, slug)
+            if g2 != g:
+                p.write_text(g2, encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            log(f"WARN {slug} guide: shared nav not refreshed: {e}")
 
 
 PAGEVIEWS_BEACON = (
@@ -1290,7 +1359,7 @@ APPS_TOOLKIT_HTML = """\
   .atk-cta{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;margin-top:6px;background:#000;color:#fff;border:1px solid rgba(255,255,255,.22);padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:700;transition:transform .12s ease,border-color .12s ease}
   .atk-cta:hover,.atk-cta:focus{transform:translateY(-1px);border-color:rgba(255,255,255,.5);color:#fff;text-decoration:none}
   .atk-cta svg{width:18px;height:21px;fill:#fff}
-  .atk-cta .small{font-size:.62rem;opacity:.85;line-height:1;letter-spacing:.3px}
+  .atk-cta .small{font-size:.69rem;opacity:.85;line-height:1;letter-spacing:.3px}
   .atk-cta .big{font-size:.95rem;font-weight:800;line-height:1.1;margin-top:1px}
   .atk-soon{margin-top:6px;color:var(--muted);font-size:.82rem;font-weight:600}
 </style>
@@ -1300,7 +1369,7 @@ APPS_TOOLKIT_HTML = """\
   <div class="atk-grid">
     <article class="atk-card">
       <div class="atk-head">
-        <img class="atk-icon" src="icon-b4u-192.png" alt="" width="52" height="52">
+        <img class="atk-icon" src="icon-b4u-192.png" alt="" width="52" height="52" loading="lazy" decoding="async">
         <h3 class="atk-name">B4UFish</h3>
       </div>
       <p class="atk-desc">Phoenix-area lake levels, weather, and bite conditions.</p>
@@ -1308,7 +1377,7 @@ APPS_TOOLKIT_HTML = """\
     </article>
     <article class="atk-card">
       <div class="atk-head">
-        <img class="atk-icon" src="icon-192.png" alt="" width="52" height="52">
+        <img class="atk-icon" src="icon-192.png" alt="" width="52" height="52" loading="lazy" decoding="async">
         <h3 class="atk-name">LimitLock</h3>
       </div>
       <p class="atk-desc">Bass tournament culling &mdash; log catches and see which fish to cull.</p>
@@ -1322,7 +1391,7 @@ APPS_TOOLKIT_HTML = """\
     </article>
     <article class="atk-card">
       <div class="atk-head">
-        <img class="atk-icon" src="https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/05/3e/e3/053ee3e5-9158-864c-ccd4-f507d5cd87de/AppIcon-0-0-1x_U007epad-0-1-85-220.png/192x192bb.png" alt="" width="52" height="52">
+        <img class="atk-icon" src="https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/05/3e/e3/053ee3e5-9158-864c-ccd4-f507d5cd87de/AppIcon-0-0-1x_U007epad-0-1-85-220.png/192x192bb.png" alt="" width="52" height="52" loading="lazy" decoding="async">
         <h3 class="atk-name">Live BMS</h3>
       </div>
       <p class="atk-desc">Monitor boat and lithium batteries on iPhone and Apple Watch.</p>
@@ -1627,6 +1696,8 @@ def main():
                     (ROOT / "lake/az" / GUIDE[k] / "map.svg").write_text(svg, encoding="utf-8")
     except ImportError:
         log("WARN shapely not installed; maps unchanged")
+    # Shared breadcrumb / sibling links / footer links + map image size (after the maps are written).
+    ensure_guide_chrome()
 
     # lakes.json (stable contract; only additive fields). The page no longer carries the app-only
     # data, so the emitter gets it from this run: the full bite-score block and the card flows
