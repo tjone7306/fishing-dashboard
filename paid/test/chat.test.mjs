@@ -263,7 +263,7 @@ test('UI: inbox -> thread; member text is never HTML; send; Escape closes and fo
   assert.equal(panel.getAttribute('role'), 'dialog');
   assert.equal(panel.getAttribute('aria-modal'), 'true');
   const row = d.querySelector('.b4u-chat-trow');
-  assert.equal(row.getAttribute('aria-label'), 'Ann, 3 unread');
+  assert.match(row.getAttribute('aria-label'), /^Ann, 3 unread\. <img src=x onerror=alert\(1\)>\. \S/); // name, unread, preview, time
   assert.equal(d.querySelector('.b4u-chat-tprev').textContent, '<img src=x onerror=alert(1)>');
   assert.equal(d.querySelectorAll('#b4u-chat img').length, 0);
   row.click();
@@ -400,4 +400,81 @@ test('chat CSS only targets chat-made elements', () => {
   for (const sel of chat.match(/^[^{}@/\n][^{}]*(?=\{)/gm) || []) {
     for (const part of sel.split(',')) assert.match(part.trim(), /b4u-chat|^(from|to)$|^\.(mine|theirs)/, part);
   }
+});
+
+// ---------- polish (phase A3) ----------
+test('dayLabel: Today, Yesterday, weekday + date, year only when not this year', () => {
+  const now = Date.UTC(2026, 11, 13, 19);
+  assert.equal(C.dayLabel(now - 3600e3, now, 'UTC'), 'Today');
+  assert.equal(C.dayLabel(now - 864e5, now, 'UTC'), 'Yesterday');
+  assert.equal(C.dayLabel(Date.UTC(2026, 11, 5, 12), now, 'UTC'), 'Sat, Dec 5');
+  assert.equal(C.dayLabel(Date.UTC(2025, 6, 4, 12), now, 'UTC'), 'Fri, Jul 4, 2025');
+  assert.equal(C.dayKey(Date.UTC(2026, 11, 13, 1), 'UTC'), C.dayKey(Date.UTC(2026, 11, 13, 23), 'UTC'));
+});
+
+test('UI polish: day separators; the log is not re-read; a new incoming message is announced once', { skip: !JSDOM }, async () => {
+  const old = { id: 5, thread_id: THREAD.id, mine: false, sender: 'Ann#1234', body: 'last week', created_at: Date.UTC(2026, 11, 5, 18), state: 'sent' };
+  const today = { id: 10, thread_id: THREAD.id, mine: false, sender: 'Ann#1234', body: 'today', created_at: Date.UTC(2026, 11, 13, 18), state: 'sent' };
+  const { d, ui } = await mounted('paid/bite.html', { messages: async () => ok({ messages: [old, today], has_more: false }) });
+  await ui.open();
+  await ui.showThread(THREAD);
+  await settle();
+  const log = d.querySelector('.b4u-chat-log');
+  assert.equal(log.getAttribute('aria-live'), 'off');
+  const days = [...d.querySelectorAll('.b4u-chat-day')].map((x) => x.textContent);
+  assert.equal(days.length, 2);
+  assert.equal(days[1], 'Today');
+  const status = d.querySelector('.b4u-chat-sheet > .b4u-chat-sr[role="status"]');
+  assert.equal(status.textContent, '', 'the first page is not announced');
+  ui.renderMessages([old, today, { ...today, id: 11, body: 'bass on the point' }]);
+  assert.equal(status.textContent, 'Ann: bass on the point');
+  ui.renderMessages([old, today, { ...today, id: 11, body: 'bass on the point' }, { ...today, id: 12, mine: true, body: 'nice' }]);
+  assert.equal(status.textContent, 'Ann: bass on the point', 'my own messages are not announced');
+});
+
+test('UI polish: empty inbox shows my handle with Copy; a failed load offers Try again', { skip: !JSDOM }, async () => {
+  let fail = true;
+  const { d, ui, log } = await mounted('paid/bite.html', { threads: async () => (fail ? no(503, 'chat_unavailable') : ok({ threads: [], has_more: false, next_before: null })) });
+  await ui.open();
+  await settle();
+  const again = d.querySelector('.b4u-chat-again');
+  assert.ok(again, 'Try again button');
+  fail = false;
+  again.click();
+  await settle();
+  assert.equal(log.filter((l) => l[0] === 'threads').length, 2);
+  const empty = d.querySelector('.b4u-chat-welcome');
+  assert.match(empty.textContent, /No conversations yet/);
+  assert.match(empty.textContent, /Tim#4821/);
+  assert.equal(empty.querySelector('.b4u-chat-copy').getAttribute('aria-label'), 'Copy your handle Tim#4821');
+  assert.equal(d.activeElement, d.getElementById('b4u-chat-to'), 'focus goes to the handle box');
+});
+
+test('UI polish: thread menu arrow keys; cancelling a report returns focus to the composer', { skip: !JSDOM }, async () => {
+  const { d, ui } = await mounted();
+  await ui.open();
+  await ui.showThread(THREAD);
+  await settle();
+  ui.toggleMenu(true);
+  const items = [...d.querySelectorAll('.b4u-chat-menu [role="menuitem"]')];
+  assert.equal(d.activeElement, items[0]);
+  const key = (k) => d.activeElement.dispatchEvent(new d.defaultView.KeyboardEvent('keydown', { key: k, bubbles: true }));
+  key('ArrowDown');
+  assert.equal(d.activeElement, items[1]);
+  key('ArrowDown');
+  assert.equal(d.activeElement, items[0], 'wraps');
+  key('End');
+  assert.equal(d.activeElement, items[1]);
+  items[1].click(); // Report
+  const cancel = [...d.querySelectorAll('.b4u-chat-report button')].find((b) => b.textContent === 'Cancel');
+  cancel.click();
+  assert.equal(d.querySelector('.b4u-chat-report'), null);
+  assert.equal(d.activeElement, d.getElementById('b4u-chat-text'));
+});
+
+test('CSS polish: no iOS focus zoom, safe areas, 44 px touch targets', () => {
+  const css = read('paid/css/paid.css');
+  assert.match(css, /\.b4u-chat-compose textarea, \.b4u-chat-new input \{ font-size: max\(16px, 1em\); \}/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+  assert.match(css, /@media \(pointer: coarse\) \{\s*\.b4u-chat-icon \{ min-width: 44px; min-height: 44px;/);
 });

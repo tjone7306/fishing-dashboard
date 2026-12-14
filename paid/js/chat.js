@@ -13,7 +13,7 @@
 import { PAID_CONFIG } from './paid-config.js';
 import {
   chatOn, chatSignedIn, chatApi, errorText, sendBlockText, splitHandle, looksLikeHandle, shortTime, unreadLabel,
-  newClientId, charCount, LiveThread, REASONS, SAFETY_NOTE, MAX_LENGTH, UNREAD_POLL_MS,
+  newClientId, charCount, LiveThread, REASONS, SAFETY_NOTE, MAX_LENGTH, UNREAD_POLL_MS, dayLabel, dayKey,
 } from './chat-core.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -319,10 +319,22 @@ export class ChatUI {
     const r = await this.api.threads();
     if (this.view !== 'inbox') return;
     list.textContent = '';
-    if (!r.ok) { list.append(el(d, 'li', { class: 'b4u-chat-err', text: errorText(r) })); return; }
+    if (!r.ok) {
+      list.append(el(d, 'li', { class: 'b4u-chat-empty' }, el(d, 'p', { class: 'b4u-chat-err', role: 'alert', text: errorText(r) }),
+        el(d, 'button', { type: 'button', class: 'b4u-chat-again', onclick: () => this.showInbox() }, 'Try again')));
+      return;
+    }
     this.threads = r.body.threads || [];
     if (!this.threads.length) {
-      list.append(el(d, 'li', { class: 'muted b4u-chat-empty', text: 'No conversations yet. Ask a fishing friend for their handle, or share yours.' }));
+      const empty = el(d, 'li', { class: 'b4u-chat-empty b4u-chat-welcome' },
+        el(d, 'span', { class: 'b4u-chat-avatar', 'aria-hidden': 'true' }, icon(d, ICON_CHAT)),
+        el(d, 'b', { text: 'No conversations yet' }),
+        el(d, 'span', { class: 'muted', text: 'Ask a fishing friend for their handle and type it above, or share yours so they can message you.' }));
+      if (this.me.handle) {
+        empty.append(el(d, 'span', { class: 'b4u-chat-mine' }, 'Your handle: ', el(d, 'b', { class: 'b4u-name', text: this.me.handle }), ' ',
+          el(d, 'button', { type: 'button', class: 'b4u-chat-copy', 'aria-label': `Copy your handle ${this.me.handle}`, onclick: () => this.copyHandle() }, 'Copy')));
+      }
+      list.append(empty);
     }
     const now = this.o.now();
     for (const t of this.threads) list.append(this.threadRow(t, now));
@@ -332,7 +344,7 @@ export class ChatUI {
     const d = this.doc;
     const lm = t.last_message;
     const preview = !lm ? 'No messages yet' : lm.state === 'removed' ? 'Message removed' : (lm.mine ? 'You: ' : '') + (lm.state === 'held' ? 'Held for review' : lm.body);
-    const label = `${t.other.display_name}${t.unread ? `, ${t.unread} unread` : ''}`;
+    const label = `${t.other.display_name}${t.unread ? `, ${t.unread} unread` : ''}. ${preview}. ${shortTime(t.updated_at, now)}`;
     return el(d, 'li', {}, el(d, 'button', { type: 'button', class: 'b4u-chat-trow' + (t.unread ? ' unread' : ''), 'aria-label': label, onclick: () => this.showThread(t) },
       el(d, 'span', { class: 'b4u-chat-avatar', 'aria-hidden': 'true', text: initial(t.other.display_name) }),
       el(d, 'span', { class: 'b4u-chat-tmain' },
@@ -365,7 +377,9 @@ export class ChatUI {
       await this.live.loadOlder();
       if (top) top.scrollIntoView({ block: 'start' });
     } }, 'Load earlier messages');
-    this.list = el(d, 'ol', { class: 'b4u-chat-log', role: 'log', 'aria-live': 'polite', 'aria-label': `Conversation with ${t.other.display_name}` });
+    // The list is re-drawn on every update, so it is not a live region itself (a screen reader would re-read
+    // it all); renderMessages() announces each new incoming message once through the panel's status line.
+    this.list = el(d, 'ol', { class: 'b4u-chat-log', role: 'log', 'aria-live': 'off', 'aria-label': `Conversation with ${t.other.display_name}`, tabindex: '0' });
     this.conn = el(d, 'p', { class: 'b4u-chat-conn muted', role: 'status' });
     this.ta = el(d, 'textarea', { id: 'b4u-chat-text', rows: '2', maxlength: String(MAX_LENGTH), placeholder: 'Write a message', 'aria-label': `Message ${t.other.display_name}`, 'aria-describedby': 'b4u-chat-count' });
     this.count = el(d, 'span', { id: 'b4u-chat-count', class: 'b4u-chat-count muted', 'aria-live': 'off' });
@@ -407,7 +421,13 @@ export class ChatUI {
     const now = this.o.now();
     let lastMineId = 0;
     for (const m of ms) if (m.mine && m.id) lastMineId = m.id;
+    let day = null;
     for (const m of ms) {
+      const k = m.created_at ? dayKey(m.created_at) : day;
+      if (k && k !== day) {
+        day = k;
+        this.list.append(el(d, 'li', { class: 'b4u-chat-day' }, el(d, 'span', { text: dayLabel(m.created_at, now) })));
+      }
       const cls = ['b4u-chat-msg-row', m.mine ? 'mine' : 'theirs', m.state].join(' ');
       const body = m.state === 'removed' ? el(d, 'span', { class: 'b4u-chat-removed', text: 'Message removed' }) : el(d, 'span', { class: 'b4u-chat-text', text: m.body });
       const meta = [];
@@ -427,9 +447,14 @@ export class ChatUI {
       }
       this.list.append(li);
     }
-    if (!ms.length) this.list.append(el(d, 'li', { class: 'muted b4u-chat-empty', text: this.thread.can_send ? 'Say hello. Keep it about fishing, and keep personal details to yourself.' : 'No messages.' }));
+    if (!ms.length) this.list.append(el(d, 'li', { class: 'muted b4u-chat-empty', text: this.thread.can_send ? `Say hello to ${this.thread.other.display_name}. Keep it about fishing, and keep personal details to yourself.` : 'No messages yet.' }));
     this.older.hidden = !this.live || !this.live.hasOlder;
     const newest = ms.reduce((mx, m) => (m.id > mx ? m.id : mx), 0);
+    if (prevLast) {
+      const fresh = ms.filter((m) => !m.mine && m.id > prevLast && m.state === 'sent');
+      if (fresh.length === 1) this.say(`${this.thread.other.display_name}: ${fresh[0].body}`);
+      else if (fresh.length > 1) this.say(`${fresh.length} new messages from ${this.thread.other.display_name}`);
+    }
     this.lastRenderedId = newest;
     if (atBottom || newest > prevLast) this.list.scrollTop = this.list.scrollHeight;
     if (this.doc.visibilityState !== 'hidden' && this.live) {
@@ -437,6 +462,9 @@ export class ChatUI {
     }
   }
   updateCount() {
+    // Grow with the text up to about six lines, then scroll inside.
+    this.ta.style.height = 'auto';
+    if (this.ta.scrollHeight) this.ta.style.height = Math.min(this.ta.scrollHeight + 2, 150) + 'px';
     const n = charCount(this.ta.value);
     this.count.textContent = n > MAX_LENGTH - 200 ? `${n}/${MAX_LENGTH}` : '';
     this.sendBtn.disabled = this.ta.disabled || !this.ta.value.trim() || n > MAX_LENGTH;
@@ -449,6 +477,11 @@ export class ChatUI {
     const r = await this.live.send(text, newClientId());
     if (r && r.ok === false) this.say(errorText(r.res));
     this.ta.focus();
+  }
+  /** After a report form closes: back to the composer, else the menu button. */
+  refocus() {
+    const f = this.ta && !this.ta.disabled && this.doc.contains(this.ta) ? this.ta : this.menuBtn && !this.menuBtn.hidden ? this.menuBtn : this.btn;
+    try { f.focus(); } catch (e) {}
   }
   stopLive() {
     if (this.live) this.live.stop();
@@ -467,6 +500,17 @@ export class ChatUI {
     const item = (text, fn) => el(d, 'button', { type: 'button', role: 'menuitem', onclick: () => { this.toggleMenu(false); fn(); } }, text);
     this.menu.append(t.blocked_by_me ? item('Unblock', () => this.doUnblock()) : item('Block', () => this.doBlock()),
       item('Report', () => this.showReport(null)));
+    if (!this.menuKeys) {
+      this.menuKeys = true;
+      this.menu.addEventListener('keydown', (e) => {
+        const items = [...this.menu.querySelectorAll('[role="menuitem"]')];
+        const i = items.indexOf(this.doc.activeElement);
+        const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
+        if (to === undefined || !items.length) return;
+        e.preventDefault();
+        items[(to + items.length) % items.length].focus();
+      });
+    }
     this.menu.querySelector('button').focus();
   }
   async doBlock() {
@@ -509,12 +553,13 @@ export class ChatUI {
       const r = await this.api.report(b);
       if (!r.ok) { err.textContent = errorText(r); return; }
       form.remove();
+      this.refocus();
       this.say('Thanks. Your report was sent to the b4u.fish team. The other member is not told.');
       if (b.block) { const x = await this.api.thread(t.id); if (x.ok) { this.thread = x.body.thread; this.applyThread(this.thread); } }
     } }, fs, el(d, 'label', { for: 'b4u-chat-rnote', class: 'muted', text: 'Details' }), note,
     t.blocked_by_me ? null : el(d, 'label', { class: 'switch', for: 'b4u-chat-rblock' }, blk, ' Also block this member'),
     el(d, 'p', { class: 'muted', text: 'We get a copy of the recent messages in this conversation so we can review it.' }),
-    el(d, 'div', {}, el(d, 'button', { type: 'submit', class: 'primary', text: 'Send report' }), el(d, 'button', { type: 'button', text: 'Cancel', onclick: () => form.remove() })), err);
+    el(d, 'div', {}, el(d, 'button', { type: 'submit', class: 'primary', text: 'Send report' }), el(d, 'button', { type: 'button', text: 'Cancel', onclick: () => { form.remove(); this.refocus(); } })), err);
     this.body.prepend(form);
     const first = form.querySelector('input');
     if (first) first.focus();

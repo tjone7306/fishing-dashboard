@@ -108,6 +108,17 @@ export function shortTime(ms, now = Date.now(), tz) {
   if (now - ms < 6 * 864e5) return d.toLocaleDateString('en-US', { ...opt, weekday: 'short' });
   return d.toLocaleDateString('en-US', { ...opt, month: 'short', day: 'numeric' });
 }
+/** Day separator in a conversation: "Today", "Yesterday", "Sat, Dec 12" (", 2025" when not this year). */
+export function dayLabel(ms, now = Date.now(), tz) {
+  const opt = tz ? { timeZone: tz } : {};
+  const day = (x) => new Date(x).toLocaleDateString('en-US', { ...opt, year: 'numeric', month: 'numeric', day: 'numeric' });
+  if (day(ms) === day(now)) return 'Today';
+  if (day(ms) === day(now - 864e5)) return 'Yesterday';
+  const year = (x) => new Date(x).toLocaleDateString('en-US', { ...opt, year: 'numeric' });
+  return new Date(ms).toLocaleDateString('en-US', { ...opt, weekday: 'short', month: 'short', day: 'numeric', ...(year(ms) !== year(now) ? { year: 'numeric' } : {}) });
+}
+/** Calendar-day key for grouping (same rules as dayLabel). */
+export const dayKey = (ms, tz) => new Date(ms).toLocaleDateString('en-US', { ...(tz ? { timeZone: tz } : {}), year: 'numeric', month: 'numeric', day: 'numeric' });
 export const unreadLabel = (n) => (n > 0 ? (n > 99 ? '99+' : String(n)) : '');
 
 export function newClientId(c = globalThis.crypto) {
