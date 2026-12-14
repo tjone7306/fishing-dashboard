@@ -8,10 +8,11 @@ import { DEVICE_HEADER } from '../src/devices.js';
 import { makeEnv, req } from './helpers.js';
 import { FakeD1 } from './chat-fakes.js';
 import { FakeMediaD1, FakeMediaR2, fakeModerationApis } from './media-fakes.js';
-import { jpegWithMetadata, plainJpeg, pngWithMetadata, webpWithMetadata, heicWithMetadata, VIDEOS, OTHERS, has, bytes } from './media-fixtures.js';
+import { jpegWithMetadata, plainJpeg, pngWithMetadata, webpWithMetadata, heicWithMetadata, VIDEOS, OTHERS, has, bytes, pngChunk } from './media-fixtures.js';
 import { decide, classifyOpenAI, parseGrok, moderatePhoto } from '../src/media/moderation.js';
 import { housekeeping, isFriend } from '../src/media/service.js';
 import { MAX_BYTES } from '../src/media/limits.js';
+import { stripMetadata } from '../src/media/strip.js';
 
 const call = (env, r) => worker.fetch(r, env);
 const ADMIN = 'admin-token-for-tests-only-0123456789';
@@ -237,14 +238,28 @@ describe('create + upload', () => {
       expect(row(t, p.id).mime).toBe(mime);
     }
   });
-  it('keep_location opt-in stores the file as uploaded, but moderation still only sees stripped bytes', async () => {
+  it('keep_location opt-in stores the stripped file plus the GPS tags only; moderation sees no metadata', async () => {
     const t = mediaEnv();
     const m = await member(t, 'keep@example.com');
     const src = jpegWithMetadata();
     const p = await addPhoto(t, m, { keep_location: true }, src);
     expect(p.photo.keep_location).toBe(true);
-    expect(t.r2.bytes('p/' + p.id)).toEqual(src);
-    expect(has(b64decode(t.api.openai[0].body.input[0].image_url.url), 'GPS')).toBe(false);
+    const stored = t.r2.bytes('p/' + p.id);
+    expect(stored).toEqual(stripMetadata(src, 'image/jpeg', { keepGps: true }));
+    expect(stored.length).toBeGreaterThan(stripMetadata(src, 'image/jpeg').length); // the GPS tags are in
+    for (const s of ['xmpmeta', 'COMMENT', 'IPTC', 'SECRET']) expect(has(stored, s), s).toBe(false); // nothing else
+    const sent = b64decode(t.api.openai[0].body.input[0].image_url.url);
+    expect(sent).toEqual(stripMetadata(src, 'image/jpeg'));
+  });
+  it('animated PNG / WebP are refused with a plain reason and nothing is stored', async () => {
+    const t = mediaEnv();
+    const m = await member(t, 'anim@example.com');
+    const apng = bytes(pngWithMetadata().subarray(0, 33), pngChunk('acTL', [0, 0, 0, 2, 0, 0, 0, 0]), pngWithMetadata().subarray(33));
+    const c = await newPhoto(t, m);
+    const u = await J(await upload(t, m, c.photo.id, apng));
+    expect(u).toMatchObject({ status: 415, error: 'animated_not_supported' });
+    expect(t.r2.objects.size).toBe(0);
+    expect(t.api.openai.length).toBe(0);
   });
   it('refuses video: by declared type at create and by magic bytes at upload (every container)', async () => {
     const t = mediaEnv();
@@ -359,6 +374,7 @@ describe('visibility matrix', () => {
     const owner = await member(t, 'owner@example.com', { name: 'Owner' });
     const friend = await member(t, 'friend@example.com', { name: 'Friend' });
     const stranger = await member(t, 'stranger@example.com', { name: 'Stranger' });
+    t.env.SOCIAL_CHAT = 'on'; // "friends" = chat contacts, only while chat is on
     makeFriends(t, owner, friend);
     return { t, owner, friend, stranger };
   }
@@ -402,6 +418,10 @@ describe('visibility matrix', () => {
     const a = await member(t, 'fa@example.com', { name: 'Fa' });
     const b = await member(t, 'fb@example.com', { name: 'Fb' });
     const c = await member(t, 'fc@example.com', { name: 'Fc' });
+    makeFriends(t, a, b);
+    expect(await isFriend(t.env, a.id, b.id)).toBe(false); // chat off: friends behaves as private
+    t.env.SOCIAL_CHAT = 'on';
+    t.db.raw.prepare('DELETE FROM chat_messages').run(); t.db.raw.prepare('DELETE FROM chat_threads').run();
     expect(await isFriend(t.env, a.id, b.id)).toBe(false);
     makeFriends(t, a, c, { both: false });
     expect(await isFriend(t.env, a.id, c.id)).toBe(false);
@@ -411,7 +431,7 @@ describe('visibility matrix', () => {
     t.db.raw.prepare('INSERT INTO chat_blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)').run(b.id, a.id, t.now);
     expect(await isFriend(t.env, a.id, b.id)).toBe(false);
     expect(await isFriend(t.env, null, b.id)).toBe(false);
-    expect(await isFriend({ CHAT_DB: { prepare() { throw new Error('no such table: chat_threads'); } } }, a.id, b.id)).toBe(false);
+    expect(await isFriend({ SOCIAL_CHAT: 'on', CHAT_DB: { prepare() { throw new Error('no such table: chat_threads'); } } }, a.id, b.id)).toBe(false);
   });
   it('a bad token is treated as signed out (public only)', async () => {
     const { t, owner } = await world();
@@ -424,7 +444,7 @@ describe('visibility matrix', () => {
     const pub = await addPhoto(t, owner, { visibility: 'public' }, pngWithMetadata());
     const r = await call(t.env, req('GET', `/media/photos/${pub.id}/image`));
     expect(r.headers.get('Content-Type')).toBe('image/png');
-    expect(r.headers.get('Cache-Control')).toBe('public, max-age=300');
+    expect(r.headers.get('Cache-Control')).toBe('public, max-age=60');
     expect(r.headers.get('X-Content-Type-Options')).toBe('nosniff');
     const priv = await addPhoto(t, owner, { visibility: 'private' });
     const r2 = await get(t, owner, `/media/photos/${priv.id}/image`);
@@ -644,6 +664,34 @@ describe('owner changes', () => {
     expect(r.photos[0].created_at).toBeGreaterThan(r.photos[2].created_at);
     expect(r.photos.every((x) => x.state === 'approved' && x.by === m.handle)).toBe(true);
   });
+  it('list mine pages through photos with the same timestamp without skipping any', async () => {
+    const t = mediaEnv();
+    const m = await member(t, 'ties@example.com');
+    for (let i = 0; i < 30; i++) {
+      t.db.raw.prepare("INSERT INTO media_photos (id, owner_id, lake, visibility, state, created_at) VALUES (?, ?, 'saguaro', 'private', 'approved', ?)")
+        .run('ph_tie' + String(i).padStart(16, '0'), m.id, t.now);
+    }
+    const p1 = await J(await get(t, m, '/media/photos'));
+    expect(p1.photos.length).toBe(24);
+    const p2 = await J(await get(t, m, '/media/photos?cursor=' + encodeURIComponent(p1.next_cursor)));
+    expect(new Set([...p1.photos, ...p2.photos].map((x) => x.id)).size).toBe(30);
+    expect(p2.next_cursor).toBe(null);
+    expect((await J(await get(t, m, '/media/photos?cursor=123'))).status).toBe(400);
+  });
+  it('a decision made while moderation runs wins (admin reject, owner delete): no overwrite, no 500', async () => {
+    let during = null;
+    const t = mediaEnv({}, { openai: () => { during && during(); return { scores: { sexual: 0.01 } }; } });
+    const m = await member(t, 'race@example.com');
+    const c1 = await newPhoto(t, m);
+    during = () => t.db.raw.prepare("UPDATE media_photos SET state = 'rejected', r2_key = NULL WHERE id = ?").run(c1.photo.id);
+    const u1 = await J(await upload(t, m, c1.photo.id, plainJpeg()));
+    expect(u1.photo.state).toBe('rejected');
+    expect(row(t, c1.photo.id).state).toBe('rejected');
+    const c2 = await newPhoto(t, m);
+    during = () => t.db.raw.prepare('DELETE FROM media_photos WHERE id = ?').run(c2.photo.id);
+    const u2 = await J(await upload(t, m, c2.photo.id, plainJpeg()));
+    expect(u2).toMatchObject({ status: 404, error: 'not_found' });
+  });
 });
 
 // ------------------------------------------------------------------------------------------------
@@ -711,6 +759,8 @@ describe('reports, appeals, admin', () => {
     expect((await J(await call(t.env, req('POST', '/media/admin/decide', { token: ADMIN, body: { photo_id: rej.id, action: 'approve' } })))).status).toBe(400);
     expect((await J(await call(t.env, req('POST', '/media/admin/decide', { token: ADMIN, body: { photo_id: rej.id, action: 'clear_strike' } })))).ok).toBe(true);
     expect((await J(await get(t, m, '/media/me'))).strikes).toBe(0);
+    const q2 = await J(await call(t.env, req('GET', '/media/admin/queue', { token: ADMIN })));
+    expect(q2.photos.map((x) => x.id)).toEqual([]); // the decided appeals left the queue
     const no = await J(await call(t.env, req('POST', '/media/admin/decide', { token: ADMIN, body: { photo_id: held.id, action: 'reject' } })));
     expect(no.photo.state).toBe('rejected');
     expect(t.r2.objects.has('p/' + held.id)).toBe(false);

@@ -33,8 +33,9 @@ There is no follow graph. The only relationship that exists is the 1:1 chat (doc
 a **friend** of an owner when they share a plain chat thread (listing_key '') in which **both** sent at least
 one delivered message, and **neither has blocked the other**. Anything else (no thread, one-sided thread,
 a block either way, chat tables missing, any error) = not a friend: `friends` then behaves exactly like
-`private` (fails closed). While SOCIAL_CHAT is off nobody has chat contacts, so `friends` is effectively
-private and the web UI hides that option (`PAID_CONFIG.SOCIAL_CHAT` false).
+`private` (fails closed). While the Worker's SOCIAL_CHAT is not "on", nobody counts as a friend (old
+threads included), so `friends` is exactly private, and the web UI hides that option
+(`PAID_CONFIG.SOCIAL_CHAT` false).
 
 ## 3. Who can post
 
@@ -64,20 +65,30 @@ uses CSS `object-fit` on the stored image; images are capped at 10 MB).
 
 ### 4a. Metadata stripper (worker/src/media/strip.js, plain JS, no dependencies)
 
-- **JPEG**: walks the segments; keeps SOI, APP0 (JFIF), APP2 `ICC_PROFILE`, APP14 (Adobe), DQT, DHT, DRI,
-  SOFn, SOS + entropy-coded data, EOI. Drops APP1 (Exif, XMP), APP2 MPF (multi-picture), APP3-13, APP15,
-  COM, and anything after EOI (some phones append a second JPEG with its own EXIF). Progressive JPEGs (many
-  SOS) are handled. If the original Exif has an Orientation other than 1, a minimal new Exif segment with
-  only that tag is written back.
-- **PNG**: allow-list of chunks (IHDR, PLTE, IDAT, IEND, tRNS, cHRM, gAMA, iCCP, sBIT, sRGB, bKGD, pHYs,
-  acTL, fcTL, fdAT); drops eXIf, tEXt, zTXt, iTXt, tIME and anything unknown; nothing after IEND.
+- **JPEG**: walks the segments; keeps SOI, APP0 JFIF (rebuilt with a zero-size thumbnail), APP2
+  `ICC_PROFILE`, APP14 (Adobe), DQT, DHT, DAC, DRI, SOFn, SOS + entropy-coded data, EOI. Drops APP1 (Exif,
+  XMP), APP0 JFXX (thumbnail-only, itself a JPEG that can carry Exif), APP2 MPF (multi-picture), APP3-13,
+  APP15, COM, the rare JPG/DNL/DHP/EXP/JPGn segments, and anything after EOI (some phones append a second
+  JPEG with its own EXIF). Progressive JPEGs (many SOS) are handled. If the original Exif has an Orientation
+  other than 1, a minimal new Exif segment with only that tag is written back.
+- **PNG**: allow-list of chunks (IHDR, PLTE, IDAT, IEND, tRNS, cHRM, gAMA, iCCP, sBIT, sRGB, bKGD, pHYs);
+  drops eXIf, tEXt, zTXt, iTXt, tIME and anything unknown; nothing after IEND.
 - **WebP**: RIFF chunks; drops EXIF and XMP (and unknown chunks), clears the EXIF/XMP bits in VP8X and
   rewrites the RIFF size.
-- **HEIC/HEIF**: the Exif and XMP *items* (found through `meta`/`iinf`/`iloc`) are overwritten with zeros in
-  place, so no offsets change and the picture is untouched. Rotation lives in the `irot` property, so it
-  survives.
+- **Animated PNG (APNG) and animated WebP are refused** (`animated_not_supported`, 415): moderation judges
+  one still frame while browsers play the others. Photos only.
+- **HEIC/HEIF**: the Exif and XMP *items* and every thumbnail item (`iref` type `thmb`), found through
+  `meta`/`iinf`/`iloc`/`iref`, are overwritten with zeros in place, so no offsets change and the picture is
+  untouched. Rotation lives in the `irot` property, so it survives. Files with more than one `meta`, a
+  duplicate `iinf`/`iloc`/`iref`, a top-level `moov` (movie track), iloc field sizes other than 0/4/8,
+  more than 1,000 extents in total, or an open-ended (length 0) metadata extent are refused, so a crafted
+  file can't exhaust the Worker's memory or CPU. HEIF image sequences (`msf1`) count as video.
 - Any file the stripper can't parse is **refused** (`unreadable_image`), never stored unstripped.
-- With `keep_location: true` the file is stored as uploaded (after the type sniff).
+- With `keep_location: true` the stored file is still the stripped one; for JPEG the rebuilt Exif segment
+  also carries the GPS tags (GPS IFD only: at most 32 tags of at most 64 bytes, no thumbnail, no other
+  metadata). PNG, WebP and HEIC never keep the location (Safari converts HEIC to JPEG before upload).
+  Moderation always gets the fully stripped bytes, so what anyone can download is what moderation saw plus
+  a few location numbers.
 
 ## 5. Moderation pipeline (worker/src/media/moderation.js)
 
@@ -157,7 +168,7 @@ approved  --reports >= threshold--> held   approved --admin reject--> rejected
 Visibility rule for "get one" and "image" (anything else is a 404, never 403, so ids don't leak):
 owner -> always the record (image unless rejected or `urgent`); others -> only when `approved` AND
 (`public`, or `friends` and a chat contact), and the owner is not banned from photos; a `public` photo
-needs no sign-in. Public images are served with `Cache-Control: public, max-age=300`, others `private,
+needs no sign-in. Public images are served with `Cache-Control: public, max-age=60` (so a photo that is hidden, made private or whose owner is banned leaves shared caches within a minute), others `private,
 no-store`; always `X-Content-Type-Options: nosniff` and the sniffed type.
 
 `/account/delete` deletes every photo row and R2 object of the account, its strikes and its upload
@@ -177,7 +188,7 @@ counters, whenever the bindings exist, even while SOCIAL_MEDIA is off (same rule
 The photos live in the same D1 database as chat (handles, blocks, bans and reports are shared).
 
 - `media_photos(id 'ph_…', owner_id, lake, species, length_in, caught_on, visibility, keep_location,
-  state, mod_note, urgent, r2_key, mime, bytes, report_count, appeal_note, appeal_at,
+  state, mod_note, urgent, r2_key, mime, bytes, report_count, appeal_note, appeal_at, appeal_done (an admin decided after the appeal; it leaves the queue),
   created_at, uploaded_at, decided_at)` with indexes (owner, created), (lake, state, visibility, decided).
 - `media_strikes(account_id, photo_id, at)`; `media_bans(account_id, until, reason, created_at)`;
   `media_rl(account_id, kind, at)`.
@@ -268,11 +279,27 @@ bucket exists (same as chat's placeholder D1 id), so create it (step 1) before t
 
 | suite | what | count |
 |---|---|---|
+| `worker/test/media-review.test.js` | regressions for the independent review: APNG / animated WebP refused, keep_location stores GPS tags only, crafted HEIC iloc refused in milliseconds, HEIF sequences / `moov` = video, JPEG JFIF thumbnail / JFXX / odd segments dropped, HEIC thumbnails zeroed | 11 |
 | `worker/test/media-strip.test.js` | magic-byte sniffing (4 photo types, 12 video containers refused by name, others), JPEG / PNG / WebP / HEIC strippers with fixtures built in code (Exif+GPS, XMP, IPTC, MPF, comments, trailing images, progressive scans, orientation kept, CRCs, idempotence, broken files refused) | 20 |
-| `worker/test/media.test.js` | flag off (every route 404, bindings untouched, deletion still works), who can post, create + upload, video refused at both steps, size cap, quotas incl. parallel creates, visibility matrix (owner / friend / other / signed out x private / friends / public x every state), friends = two-way chat thread without a block, gallery, moderation state machine (decision table, OpenAI + Grok fakes, sample rate, errors, HEIC, minors, manual mode), strikes -> ban, owner changes, reports -> auto-hold, appeals, admin, deletion + housekeeping | 50 (+8 pipeline cases) |
+| `worker/test/media.test.js` | flag off (every route 404, bindings untouched, deletion still works), who can post, create + upload, video refused at both steps, size cap, quotas incl. parallel creates, visibility matrix (owner / friend / other / signed out x private / friends / public x every state), friends = two-way chat thread without a block, gallery, moderation state machine (decision table, OpenAI + Grok fakes, sample rate, errors, HEIC, minors, manual mode), strikes -> ban, owner changes, reports -> auto-hold, appeals, admin, deletion + housekeeping | 53 (+8 pipeline cases) |
 | `paid/test/media.test.mjs` | flag off (no import, no DOM change, no request), photos-only client, words, field checks, HEIC re-encode, API wire format, lake-card gallery, Add-your-catch dialog, report, pass-page card (jsdom) | 20 |
 | `worker/e2e/run-media-wrangler.mjs` (`npm run e2e:media`) | local `wrangler dev`: real local D1 (all migrations) + local R2, OpenAI/xAI mock on 127.0.0.1: strip -> store -> moderate -> gallery, private 404s, reject deletes from R2, held -> admin approve, video + size refused, 3 reports auto-hold, account deletion removes every object | 19 |
 
 Photo reports appear in the chat admin list (`GET /chat/admin/reports`) with `thread_id` = the photo id
 (`ph_...`) and a snapshot of the photo's details; review the image itself with
 `GET /media/admin/photos/<id>/image`.
+
+## 14. Independent review (Dec 13 2026) and what changed
+
+A separate reviewer found no access/visibility bypass and no XSS, and found these, all fixed with tests:
+1. (high) Animated PNG/WebP: moderation sees one frame, browsers play the rest. Now refused.
+2. (medium) keep_location stored the original file (trailing images, thumbnails, extra chunks went out
+   unmoderated). Now the stripped file plus GPS tags only.
+3. (medium) A ~12 KB crafted HEIC `iloc` could run the Worker out of memory. Now bounded and refused.
+4. (medium) HEIF sequences (`msf1`) and HEIF with a `moov` track were accepted. Now refused as video.
+5-6. (low) JPEG JFIF/JFXX thumbnails and odd segments, HEIC thumbnail items survived. Now removed.
+7. (low) A moderation result could overwrite an admin decision or a delete made meanwhile (or 500). Now
+   only a still-`pending` photo takes the result.
+8. (low) "Your photos" paging could skip photos with the same timestamp. Now a `created_at_id` cursor.
+9. (low) "Clear strike" left the photo in the admin queue. Now `appeal_done` takes decided appeals out.
+10. (choice) Public image cache cut from 5 minutes to 60 s; `friends` counts only while chat is on.

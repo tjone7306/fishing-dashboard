@@ -21,7 +21,7 @@ const db = (env) => env.CHAT_DB;
 
 export const STATUS = {
   bad_request: 400, bad_lake: 400, bad_visibility: 400, bad_species: 400, bad_length: 400, bad_date: 400,
-  bad_reason: 400, bad_cursor: 400, unsupported_type: 415, video_not_supported: 415, unreadable_image: 422,
+  bad_reason: 400, bad_cursor: 400, unsupported_type: 415, video_not_supported: 415, animated_not_supported: 415, unreadable_image: 422,
   signin: 401, device_removed: 401, pass_required: 402, paid_only: 403, banned: 403, age_required: 403,
   handle_required: 409, screen_name_required: 409, handle_unavailable: 409, already_uploaded: 409,
   already_appealed: 409, cannot_appeal: 409, not_found: 404, too_large: 413, quota_full: 429,
@@ -29,6 +29,7 @@ export const STATUS = {
 };
 export const MESSAGES = {
   video_not_supported: "Videos aren't supported. Share a photo instead (JPEG, PNG, WebP or HEIC).",
+  animated_not_supported: "Animated images aren't supported. Share a still photo instead.",
   unsupported_type: 'That file type isn\'t supported. Use a JPEG, PNG, WebP or HEIC photo.',
   unreadable_image: "We couldn't read that photo. Try saving it as a JPEG and uploading again.",
   too_large: 'That photo is over 10 MB. Try a smaller one.',
@@ -161,6 +162,7 @@ function cleanFields(b, now, partial = false) {
  */
 export async function isFriend(env, x, y) {
   if (!x || !y || x === y) return false;
+  if (!env || env.SOCIAL_CHAT !== 'on') return false; // chat off: "friends" behaves as private
   try {
     const [a, c] = x < y ? [x, y] : [y, x];
     const t = await db(env).prepare("SELECT id FROM chat_threads WHERE a_id = ? AND b_id = ? AND listing_key = ''").bind(a, c).first();
@@ -286,15 +288,17 @@ export async function uploadPhoto(env, acct, id, req, now, opts = {}) {
   const kind = sniff(r.bytes);
   if (kind.kind === 'video') return fail('video_not_supported');
   if (kind.kind !== 'image') return fail('unsupported_type');
-  let bytes = r.bytes;
-  let strippedBytes;
+  let bytes, strippedBytes;
   try {
-    strippedBytes = stripMetadata(bytes, kind.mime); // always validated; kept only without keep_location
+    strippedBytes = stripMetadata(r.bytes, kind.mime);
+    // The stored file is always the stripped one. With keep_location the rebuilt Exif also carries the
+    // GPS tags (JPEG only): nothing else of the original (no thumbnails, extra images or trailing data)
+    // is ever stored, so what is served is what moderation saw, plus a few location numbers.
+    bytes = row.keep_location ? stripMetadata(r.bytes, kind.mime, { keepGps: true }) : strippedBytes;
   } catch (e) {
-    if (e instanceof StripError) return fail('unreadable_image');
+    if (e instanceof StripError) return fail(e.code === 'animated' ? 'animated_not_supported' : 'unreadable_image');
     throw e;
   }
-  if (!row.keep_location) bytes = strippedBytes;
   const use = await usage(env, acct.id);
   if (use.bytes + bytes.length > MAX_TOTAL_BYTES) return fail('quota_full');
   const key = 'p/' + row.id;
@@ -312,20 +316,32 @@ export async function uploadPhoto(env, acct, id, req, now, opts = {}) {
   if (!(await loadPhoto(env, row.id))) { await env.MEDIA.delete(key); return fail('not_found'); }
   // Moderation sees exactly what was stored, minus metadata even when the owner kept the location.
   const m = await moderatePhoto(env, strippedBytes, kind.mime, opts);
-  const out = await applyDecision(env, row.id, m.state, { note: m.note, urgent: m.urgent }, now);
-  return { photo: render(out, 'owner', null) };
+  // Only a photo still 'pending' takes the result: an admin decision or a delete meanwhile wins.
+  const out = await applyDecision(env, row.id, m.state, { note: m.note, urgent: m.urgent, from: 'pending' }, now);
+  const cur = out || (await loadPhoto(env, row.id));
+  if (!cur) return fail('not_found');
+  return { photo: render(cur, 'owner', null) };
 }
 
-/** Moves a photo to approved / held / rejected. Rejection deletes the R2 object and adds a strike. */
-export async function applyDecision(env, id, state, { note = null, urgent = false } = {}, now) {
+/**
+ * Moves a photo to approved / held / rejected. Rejection deletes the R2 object and adds a strike.
+ * `from`: only when the row is in that state (null = from any state). Returns the new row, or null when
+ * the row is gone or no longer in `from`. `resolve`: an admin decision also closes an open appeal.
+ */
+export async function applyDecision(env, id, state, { note = null, urgent = false, from = null, resolve = false } = {}, now) {
   const row = await loadPhoto(env, id);
-  if (!row) return null;
+  if (!row || (from && row.state !== from)) return null;
+  const guard = from ? ' AND state = ?' : '';
+  const g = from ? [from] : [];
+  const done = resolve ? ', appeal_done = 1' : '';
   if (state === 'rejected') {
+    const u = await db(env).prepare(`UPDATE media_photos SET state = 'rejected', r2_key = NULL, urgent = 0, mod_note = ?, decided_at = ?${done} WHERE id = ?${guard}`).bind(note, now, id, ...g).run();
+    if (!u.meta || u.meta.changes !== 1) return null;
     if (row.r2_key) await env.MEDIA.delete(row.r2_key);
-    await db(env).prepare("UPDATE media_photos SET state = 'rejected', r2_key = NULL, urgent = 0, mod_note = ?, decided_at = ? WHERE id = ?").bind(note, now, id).run();
     await addStrike(env, row.owner_id, id, now);
   } else {
-    await db(env).prepare('UPDATE media_photos SET state = ?, urgent = ?, mod_note = ?, decided_at = ? WHERE id = ?').bind(state, urgent ? 1 : 0, note, now, id).run();
+    const u = await db(env).prepare(`UPDATE media_photos SET state = ?, urgent = ?, mod_note = ?, decided_at = ?${done} WHERE id = ?${guard}`).bind(state, urgent ? 1 : 0, note, now, id, ...g).run();
+    if (!u.meta || u.meta.changes !== 1) return null;
   }
   return loadPhoto(env, id);
 }
@@ -347,18 +363,23 @@ export async function strikeCount(env, accountId, now) {
 }
 
 // ---------- reading ----------
+const CURSOR = /^(\d{1,15})_(ph_[A-Za-z0-9_-]{16,32})$/;
 export async function listMine(env, me, q) {
-  const cur = q.cursor ? Number(q.cursor) : null;
-  if (q.cursor && !(cur > 0)) return fail('bad_cursor');
-  const r = await db(env).prepare(`SELECT * FROM media_photos WHERE owner_id = ? AND state != 'awaiting_upload' AND (? IS NULL OR created_at < ?)
-    ORDER BY created_at DESC, id DESC LIMIT ?`).bind(me, cur, cur, PAGE + 1).all();
+  let cur = null, cid = null;
+  if (q.cursor) {
+    const m = CURSOR.exec(String(q.cursor));
+    if (!m) return fail('bad_cursor');
+    cur = Number(m[1]); cid = m[2];
+  }
+  const r = await db(env).prepare(`SELECT * FROM media_photos WHERE owner_id = ? AND state != 'awaiting_upload'
+      AND (? IS NULL OR created_at < ? OR (created_at = ? AND id < ?))
+    ORDER BY created_at DESC, id DESC LIMIT ?`).bind(me, cur, cur, cur, cid, PAGE + 1).all();
   const rows = r.results || [];
   const h = await getHandle(db(env), me);
   const page = rows.slice(0, PAGE);
-  return { photos: page.map((x) => render(x, 'owner', formatHandle(h))), next_cursor: rows.length > PAGE ? String(page[page.length - 1].created_at) : null };
+  return { photos: page.map((x) => render(x, 'owner', formatHandle(h))), next_cursor: rows.length > PAGE ? `${page[page.length - 1].created_at}_${page[page.length - 1].id}` : null };
 }
 
-const CURSOR = /^(\d{1,15})_(ph_[A-Za-z0-9_-]{16,32})$/;
 /** Public lake gallery: approved + public, owners not banned, newest decision first. */
 export async function gallery(env, lake, q, now) {
   if (!PLAN_LAKES.includes(lake)) return fail('not_found');
@@ -481,7 +502,7 @@ export async function reportPhoto(env, me, id, b, now) {
 
 // ---------- admin ----------
 export async function adminQueue(env) {
-  const r = await db(env).prepare(`SELECT * FROM media_photos WHERE state = 'held' OR (state = 'rejected' AND appeal_at IS NOT NULL)
+  const r = await db(env).prepare(`SELECT * FROM media_photos WHERE state = 'held' OR (state = 'rejected' AND appeal_at IS NOT NULL AND appeal_done = 0)
     ORDER BY urgent DESC, created_at ASC LIMIT 100`).all();
   const rows = r.results || [];
   const handles = await handlesFor(env, rows.map((x) => x.owner_id));
@@ -492,15 +513,17 @@ export async function adminDecide(env, b, now) {
   if (!row) return fail('not_found');
   if (b.action === 'approve') {
     if (row.state !== 'held' || !row.r2_key) return fail('bad_request', { message: 'Only held photos can be approved.' });
-    return { ok: true, photo: await applyDecision(env, row.id, 'approved', { note: 'admin' }, now).then((x) => render(x, 'owner', null)) };
+    const x = await applyDecision(env, row.id, 'approved', { note: 'admin', from: 'held', resolve: true }, now);
+    return x ? { ok: true, photo: render(x, 'owner', null) } : fail('bad_request');
   }
   if (b.action === 'reject') {
     if (row.state === 'rejected' || row.state === 'awaiting_upload') return fail('bad_request');
-    return { ok: true, photo: await applyDecision(env, row.id, 'rejected', { note: 'admin' }, now).then((x) => render(x, 'owner', null)) };
+    const x = await applyDecision(env, row.id, 'rejected', { note: 'admin', from: row.state, resolve: true }, now);
+    return x ? { ok: true, photo: render(x, 'owner', null) } : fail('bad_request');
   }
   if (b.action === 'clear_strike') {
     await db(env).prepare('DELETE FROM media_strikes WHERE photo_id = ?').bind(row.id).run();
-    await db(env).prepare('UPDATE media_photos SET appeal_at = COALESCE(appeal_at, ?), mod_note = ? WHERE id = ?').bind(now, 'strike_cleared', row.id).run();
+    await db(env).prepare('UPDATE media_photos SET appeal_done = 1, mod_note = ? WHERE id = ?').bind('strike_cleared', row.id).run();
     return { ok: true };
   }
   return fail('bad_request');

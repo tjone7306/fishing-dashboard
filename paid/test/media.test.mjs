@@ -153,6 +153,7 @@ test('captions and alt text', () => {
 test('errorText maps the Worker codes, 401 says sign in', () => {
   assert.match(C.errorText(no(415, 'video_not_supported')), /Videos aren't supported/);
   assert.match(C.errorText(no(429, 'rate_limited')), /Try again tomorrow/);
+  assert.match(C.errorText(no(415, 'animated_not_supported')), /Animated images aren't supported/);
   assert.match(C.errorText(no(401, 'signin')), /Sign in again/);
   assert.match(C.errorText(no(500, 'weird', { message: 'From the Worker.' })), /From the Worker/);
   assert.match(C.errorText({ ok: false, status: 0, body: { error: 'offline' } }), /offline/);

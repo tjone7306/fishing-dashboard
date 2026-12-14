@@ -19,7 +19,7 @@ const be32 = (n) => [(n >>> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]
 const le32 = (n) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
 
 // ---------------- JPEG
-const seg = (marker, payload) => { const p = bytes(payload); return bytes([0xff, marker], be16(p.length + 2), p); };
+export const seg = (marker, payload) => { const p = bytes(payload); return bytes([0xff, marker], be16(p.length + 2), p); };
 
 /** TIFF/Exif payload with Orientation + a GPS IFD pointer and a GPS latitude ref + maker-ish text. */
 export function exifPayload({ orientation = 6, little = false } = {}) {
@@ -97,7 +97,7 @@ export function pngWithMetadata() {
 }
 
 // ---------------- WebP
-const riffChunk = (type, data) => { const d = bytes(data); return bytes(type, le32(d.length), d, d.length & 1 ? [0] : []); };
+export const riffChunk = (type, data) => { const d = bytes(data); return bytes(type, le32(d.length), d, d.length & 1 ? [0] : []); };
 export function webpWithMetadata() {
   const body = bytes('WEBP',
     riffChunk('VP8X', [0x2c, 0, 0, 0, 1, 0, 0, 1, 0, 0]), // ICC + EXIF + XMP flags
@@ -110,8 +110,8 @@ export function webpWithMetadata() {
 }
 
 // ---------------- HEIC (ISO-BMFF)
-const box = (type, ...payload) => { const p = bytes(...payload); return bytes(be32(p.length + 8), type, p); };
-const fullBox = (type, version, ...payload) => box(type, [version, 0, 0, 0], ...payload);
+export const box = (type, ...payload) => { const p = bytes(...payload); return bytes(be32(p.length + 8), type, p); };
+export const fullBox = (type, version, ...payload) => box(type, [version, 0, 0, 0], ...payload);
 /**
  * ftyp heic + meta(hdlr, pinf, iinf[hvc1, Exif, mime XMP], iloc v0 4/4/0) + mdat holding the three items.
  * Returns {file, ranges: {image, exif, xmp}} with absolute offsets.

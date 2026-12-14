@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS media_photos (
   report_count  INTEGER NOT NULL DEFAULT 0,          -- distinct reporters
   appeal_note   TEXT,
   appeal_at     INTEGER,
+  appeal_done   INTEGER NOT NULL DEFAULT 0,          -- 1 = an admin decided after the appeal (leaves the queue)
   created_at    INTEGER NOT NULL,
   uploaded_at   INTEGER,
   decided_at    INTEGER                              -- last moderation decision (gallery order)

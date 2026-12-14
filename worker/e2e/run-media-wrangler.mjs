@@ -90,7 +90,7 @@ try {
   const img = await fetch(`${base}/media/photos/${c.photo.id}/image`);
   const stored = new Uint8Array(await img.arrayBuffer());
   check(img.status === 200 && img.headers.get('content-type') === 'image/jpeg' && img.headers.get('x-content-type-options') === 'nosniff'
-    && img.headers.get('cache-control') === 'public, max-age=300', 'public image served from local R2 with nosniff + public cache');
+    && img.headers.get('cache-control') === 'public, max-age=60', 'public image served from local R2 with nosniff + public cache');
   check(stored.length < src.length && !has(stored, 'GPS') && stored[0] === 0xff && stored[1] === 0xd8, `stored file has no Exif GPS / XMP (${src.length} -> ${stored.length} bytes)`);
   const gal = (await W('GET', '/media/lakes/saguaro/photos')).json;
   check(gal.photos.length === 1 && gal.photos[0].by === tim.handle && !JSON.stringify(gal).includes('owner'), 'signed-out lake gallery shows it with the handle');

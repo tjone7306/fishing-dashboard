@@ -5,12 +5,12 @@
 export const ACCEPTED = Object.freeze(['image/jpeg', 'image/png', 'image/webp', 'image/heic']);
 
 // ISO-BMFF brands. HEIF still images (Apple writes heic + mif1); AVIF (also mif1) is not accepted.
-const HEIF_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'mif1', 'msf1']);
+const HEIF_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'mif1']);
 const HEIF_EXCLUDE = new Set(['avif', 'avis']);
 // Movie brands: MP4, QuickTime MOV, 3GP, M4V, DASH, HEVC/AVC sequences, F4V, etc.
 const VIDEO_BRANDS = new Set([
   'isom', 'iso2', 'iso4', 'iso5', 'iso6', 'mp41', 'mp42', 'mp71', 'avc1', 'qt  ', 'M4V ', 'M4VH', 'M4VP',
-  'dash', 'f4v ', 'mmp4', 'hevc', 'hevx', '3gp4', '3gp5', '3gp6', '3gp7', '3g2a', '3g2b', '3g2c', 'msnv', 'XAVC',
+  'msf1', 'hevs', 'avcs', 'dash', 'f4v ', 'mmp4', 'hevc', 'hevx', '3gp4', '3gp5', '3gp6', '3gp7', '3g2a', '3g2b', '3g2c', 'msnv', 'XAVC',
 ]);
 
 const ascii = (b, o, n) => String.fromCharCode(...b.subarray(o, o + n));
@@ -25,6 +25,20 @@ function ftyp(b) {
   const compat = [];
   for (let o = 16; o + 4 <= end; o += 4) compat.push(ascii(b, o, 4));
   return { major: ascii(b, 8, 4), compat };
+}
+
+/** True when a top-level `moov` box (a movie track) is present: an image file never has one. */
+function hasMovieBox(b) {
+  let i = 0;
+  for (let n = 0; n < 64 && i + 8 <= b.length; n++) {
+    let size = u32(b, i);
+    const type = ascii(b, i + 4, 4);
+    if (type === 'moov') return true;
+    if (size === 1) { if (i + 16 > b.length || u32(b, i + 8) !== 0) return false; size = u32(b, i + 12); }
+    if (size === 0 || size < 8) return false;
+    i += size;
+  }
+  return false;
 }
 
 /**
@@ -45,6 +59,7 @@ export function sniff(bytes) {
   if (f) {
     const all = [f.major, ...f.compat];
     if (all.some((x) => HEIF_EXCLUDE.has(x))) return { kind: 'other' };
+    if (hasMovieBox(b)) return { kind: 'video', format: 'mp4/mov' };
     // A HEIF still image names a HEIF brand as major (heic/mif1...). A movie with a HEVC track names
     // a video major brand (qt, isom, mp42...), even if it lists heic-ish brands as compatible.
     if (HEIF_BRANDS.has(f.major)) return { kind: 'image', mime: 'image/heic' };

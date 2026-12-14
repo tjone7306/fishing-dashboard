@@ -1,13 +1,15 @@
 // Photo metadata stripper (docs/SOCIAL-MEDIA.md section 4a). Plain JS, no dependencies.
-// Removes EXIF (incl. GPS), XMP, IPTC, comments, maker notes, MPF extra images and trailing data, keeping
+// Removes EXIF (incl. GPS), XMP, IPTC, comments, maker notes, MPF extra images, thumbnails and trailing data, keeping
 // only what is needed to draw the picture correctly (ICC colour profile, JFIF/Adobe markers, PNG colour
 // chunks, the JPEG orientation). Anything that can't be parsed throws StripError: the caller refuses the
 // upload rather than storing a file that might still carry a location.
 
 export class StripError extends Error {
-  constructor(msg) { super(msg); this.name = 'StripError'; }
+  constructor(msg, code = 'unreadable') { super(msg); this.name = 'StripError'; this.code = code; }
 }
 const bad = (m) => { throw new StripError(m); };
+// Animated PNG / WebP are refused: moderation judges one still frame, browsers play the others.
+const animated = () => { throw new StripError('animated image', 'animated'); };
 
 const ascii = (b, o, n) => String.fromCharCode(...b.subarray(o, o + n));
 const be16 = (b, o) => (b[o] << 8) | b[o + 1];
@@ -60,18 +62,105 @@ export function orientationSegment(v) {
   return new Uint8Array([0xff, 0xe1, len >> 8, len & 0xff, ...payload]);
 }
 
-// Kept segments (besides SOFn/DHT/DQT/DRI/SOS/EOI): APP0 JFIF/JFXX, APP2 ICC_PROFILE, APP14 Adobe.
-function keepApp(marker, payload) {
-  if (marker === 0xe0) return ascii(payload, 0, 5) === 'JFIF\0' || ascii(payload, 0, 5) === 'JFXX\0';
-  if (marker === 0xe2) return ascii(payload, 0, 12) === 'ICC_PROFILE\0';
-  if (marker === 0xee) return ascii(payload, 0, 5) === 'Adobe';
+// ---- Exif rebuild: orientation + (opt-in) GPS tags only. Values are copied in the source byte order.
+const TYPE_SIZE = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+/** {le, entries:[{tag, type, count, value}]} of the GPS IFD, or null. Bounded: <= 32 tags, <= 64 bytes each. */
+export function gpsTiff(t) {
+  try {
+    if (t.length < 8) return null;
+    const le = ascii(t, 0, 2) === 'II';
+    if (!le && ascii(t, 0, 2) !== 'MM') return null;
+    const r16 = (o) => (le ? t[o] | (t[o + 1] << 8) : (t[o] << 8) | t[o + 1]);
+    const r32 = (o) => (le ? le32(t, o) : be32(t, o));
+    const ifdEntries = (ifd) => {
+      if (ifd + 2 > t.length) return [];
+      const n = Math.min(r16(ifd), 64);
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const e = ifd + 2 + i * 12;
+        if (e + 12 > t.length) break;
+        out.push({ tag: r16(e), type: r16(e + 2), count: r32(e + 4), at: e + 8 });
+      }
+      return out;
+    };
+    const ptr = ifdEntries(r32(4)).find((x) => x.tag === 0x8825);
+    if (!ptr) return null;
+    const entries = [];
+    for (const x of ifdEntries(r32(ptr.at))) {
+      const size = TYPE_SIZE[x.type];
+      if (!size || x.tag > 0x1f) continue; // GPS tags are 0x00-0x1F
+      const n = size * x.count;
+      if (n === 0 || n > 64) continue;
+      const off = n <= 4 ? x.at : r32(x.at);
+      if (off + n > t.length) continue;
+      entries.push({ tag: x.tag, type: x.type, count: x.count, value: t.slice(off, off + n) });
+      if (entries.length >= 32) break;
+    }
+    return entries.length ? { le, entries } : null;
+  } catch (e) { return null; }
+}
+/** A TIFF block with IFD0 = [Orientation?, GPS pointer?] and the GPS IFD. */
+export function exifTiff(orientation, gps) {
+  const le = gps ? gps.le : false;
+  const w16 = (a, o, v) => { if (le) { a[o] = v & 255; a[o + 1] = v >> 8 & 255; } else { a[o] = v >> 8 & 255; a[o + 1] = v & 255; } };
+  const w32 = (a, o, v) => { if (le) { a[o] = v & 255; a[o + 1] = v >> 8 & 255; a[o + 2] = v >> 16 & 255; a[o + 3] = v >>> 24; } else { a[o] = v >>> 24; a[o + 1] = v >> 16 & 255; a[o + 2] = v >> 8 & 255; a[o + 3] = v & 255; } };
+  const ifd0 = [];
+  if (orientation !== 1) ifd0.push({ tag: 0x0112, type: 3, count: 1, short: orientation });
+  if (gps) ifd0.push({ tag: 0x8825, type: 4, count: 1, gps: true });
+  const ifd0Size = 2 + ifd0.length * 12 + 4;
+  const gpsAt = 8 + ifd0Size;
+  const gEntries = gps ? gps.entries : [];
+  const gSize = gps ? 2 + gEntries.length * 12 + 4 : 0;
+  let extra = gpsAt + gSize;
+  const big = gEntries.filter((e) => e.value.length > 4);
+  const total = extra + big.reduce((s, e) => s + e.value.length + (e.value.length & 1), 0);
+  const a = new Uint8Array(total);
+  a[0] = le ? 0x49 : 0x4d; a[1] = a[0]; w16(a, 2, 42); w32(a, 4, 8);
+  w16(a, 8, ifd0.length);
+  ifd0.forEach((e, i) => {
+    const o = 10 + i * 12;
+    w16(a, o, e.tag); w16(a, o + 2, e.type); w32(a, o + 4, e.count);
+    if (e.gps) w32(a, o + 8, gpsAt); else w16(a, o + 8, e.short);
+  });
+  if (gps) {
+    w16(a, gpsAt, gEntries.length);
+    gEntries.forEach((e, i) => {
+      const o = gpsAt + 2 + i * 12;
+      w16(a, o, e.tag); w16(a, o + 2, e.type); w32(a, o + 4, e.count);
+      if (e.value.length <= 4) a.set(e.value, o + 8);
+      else { w32(a, o + 8, extra); a.set(e.value, extra); extra += e.value.length + (e.value.length & 1); }
+    });
+  }
+  return a;
+}
+const app1 = (tiff) => {
+  const len = tiff.length + 8;
+  if (len > 0xffff) bad('exif too large');
+  return concat([new Uint8Array([0xff, 0xe1, len >> 8, len & 255, 0x45, 0x78, 0x69, 0x66, 0, 0]), tiff]);
+};
+
+// Kept APP segments: APP0 JFIF (rebuilt without its thumbnail), APP2 ICC_PROFILE, APP14 Adobe.
+// JFXX (an APP0 extension that only carries a thumbnail, itself a JPEG that can hold Exif) is dropped.
+function keptApp(marker, payload) {
+  if (marker === 0xe0 && payload.length >= 9 && ascii(payload, 0, 5) === 'JFIF\0') {
+    const p = payload.slice(0, 14);
+    const full = new Uint8Array(14); full.set(p);
+    full[12] = 0; full[13] = 0; // Xthumbnail = Ythumbnail = 0: no thumbnail pixels
+    return new Uint8Array([0xff, 0xe0, 0, 16, ...full]);
+  }
+  if (marker === 0xe2 && ascii(payload, 0, 12) === 'ICC_PROFILE\0') return true;
+  if (marker === 0xee && ascii(payload, 0, 5) === 'Adobe') return true;
   return false;
 }
+// Non-APP segments kept: SOF0-3, 5-7, 9-11, 13-15, DHT, DAC, DQT, DRI, SOS. Everything else (JPG C8,
+// DNL, DHP, EXP, JPGn F0-FD...) is dropped: none is needed to draw a baseline/progressive photo.
+const JPEG_KEEP = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf, 0xc4, 0xcc, 0xdb, 0xdd, 0xda]);
 
-export function stripJpeg(b) {
+export function stripJpeg(b, { keepGps = false } = {}) {
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) bad('not a jpeg');
   const out = [b.subarray(0, 2)];
   let orientation = 1;
+  let gpsExif = null;
   let sawFrame = false, sawScan = false, wroteOrientation = false;
   let i = 2;
   for (;;) {
@@ -96,15 +185,22 @@ export function stripJpeg(b) {
     i += len;
     const isApp = m >= 0xe0 && m <= 0xef;
     if (isApp || m === 0xfe) {
-      if (m === 0xe1 && orientation === 1) orientation = exifOrientation(payload);
-      if (isApp && keepApp(m, payload)) out.push(seg);
-      continue; // dropped: Exif, XMP, MPF, IPTC/Photoshop, comments, maker APPn
+      if (m === 0xe1 && ascii(payload, 0, 6) === 'Exif\0\0') {
+        if (orientation === 1) orientation = exifOrientation(payload);
+        if (keepGps && !gpsExif) gpsExif = gpsTiff(payload.subarray(6));
+      }
+      const k = isApp ? keptApp(m, payload) : false;
+      if (k === true) out.push(seg);
+      else if (k) out.push(k);
+      continue; // dropped: Exif, XMP, MPF, IPTC/Photoshop, comments, JFXX, maker APPn
     }
-    // Write the rebuilt orientation just before the first non-APP segment.
+    // Write the rebuilt Exif (orientation, plus the GPS tags when the owner kept the location) just
+    // before the first non-APP segment.
     if (!wroteOrientation) {
       wroteOrientation = true;
-      if (orientation !== 1) out.push(orientationSegment(orientation));
+      if (orientation !== 1 || gpsExif) out.push(app1(exifTiff(orientation, gpsExif)));
     }
+    if (!JPEG_KEEP.has(m)) continue;
     if ((m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)) sawFrame = true;
     out.push(seg);
     if (m === 0xda) { // SOS: copy entropy-coded data up to the next real marker
@@ -129,7 +225,8 @@ export function stripJpeg(b) {
 
 // ---------------------------------------------------------------- PNG
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'bKGD', 'pHYs', 'acTL', 'fcTL', 'fdAT']);
+const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'bKGD', 'pHYs']);
+const PNG_ANIM = new Set(['acTL', 'fcTL', 'fdAT']);
 
 export function stripPng(b) {
   for (let k = 0; k < 8; k++) if (b[k] !== PNG_SIG[k]) bad('not a png');
@@ -145,6 +242,7 @@ export function stripPng(b) {
     if (first && type !== 'IHDR') bad('png without IHDR');
     first = false;
     if (type === 'IDAT') sawData = true;
+    if (PNG_ANIM.has(type)) animated();
     if (PNG_KEEP.has(type)) out.push(b.subarray(i, end));
     i = end;
     if (type === 'IEND') break; // drop anything after IEND
@@ -154,7 +252,7 @@ export function stripPng(b) {
 }
 
 // ---------------------------------------------------------------- WebP
-const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP']);
+const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ICCP']);
 
 export function stripWebp(b) {
   if (b.length < 20 || ascii(b, 0, 4) !== 'RIFF' || ascii(b, 8, 4) !== 'WEBP') bad('not a webp');
@@ -166,8 +264,9 @@ export function stripWebp(b) {
     const len = le32(b, i + 4);
     const end = i + 8 + len + (len & 1);
     if (i + 8 + len > b.length) bad('webp chunk length');
+    if (type === 'ANIM' || type === 'ANMF' || (type === 'VP8X' && len >= 1 && (b[i + 8] & 0x02))) animated();
     if (WEBP_KEEP.has(type)) {
-      if (type === 'VP8 ' || type === 'VP8L' || type === 'ANMF') sawImage = true;
+      if (type === 'VP8 ' || type === 'VP8L') sawImage = true;
       const c = b.slice(i, Math.min(end, b.length));
       if (c.length < 8 + len + (len & 1)) { // odd chunk at the very end without its pad byte
         const p = new Uint8Array(8 + len + (len & 1)); p.set(c); chunks.push(p);
@@ -211,11 +310,13 @@ function boxes(b, start, end) {
   return out;
 }
 
-function readN(b, o, n) {
+const HEIF_SIZES = new Set([0, 4, 8]);
+const MAX_EXTENTS = 1000;
+function readN(b, o, n, end) {
+  if (o + n > end) bad('heif iloc truncated');
   if (n === 0) return 0;
   if (n === 4) return be32(b, o);
   if (n === 8) { if (be32(b, o) !== 0) bad('heif offset too large'); return be32(b, o + 4); }
-  if (n === 2) return be16(b, o);
   bad('heif field size');
 }
 
@@ -246,32 +347,52 @@ function metaItemIds(b, iinf) {
   return ids;
 }
 
+/** Item ids that are thumbnails ('thmb' references: from_item = the thumbnail). */
+function thumbnailIds(b, iref) {
+  const out = new Set();
+  if (!iref) return out;
+  const ver = b[iref.body];
+  const w = ver === 0 ? 2 : 4;
+  const rd = (o) => (w === 2 ? be16(b, o) : be32(b, o));
+  for (const ref of boxes(b, iref.body + 4, iref.end)) {
+    if (ref.type !== 'thmb') continue;
+    if (ref.body + w > ref.end) bad('heif iref truncated');
+    out.add(rd(ref.body));
+  }
+  return out;
+}
+
 /** [{id, ranges:[{off, len}]}] from iloc (construction method 0 = file offsets only). */
 function ilocItems(b, iloc) {
   const ver = b[iloc.body];
+  if (ver > 2) bad('heif iloc version');
+  const E = iloc.end;
   let o = iloc.body + 4;
+  if (o + 2 > E) bad('heif iloc truncated');
   const s1 = b[o], s2 = b[o + 1];
   const offSize = s1 >> 4, lenSize = s1 & 15, baseSize = s2 >> 4, idxSize = ver === 1 || ver === 2 ? s2 & 15 : 0;
+  for (const z of [offSize, lenSize, baseSize, idxSize]) if (!HEIF_SIZES.has(z)) bad('heif field size');
   o += 2;
-  const count = ver < 2 ? be16(b, o) : be32(b, o);
-  o += ver < 2 ? 2 : 4;
+  const r = (n) => { const v = n === 2 ? (o + 2 <= E ? be16(b, o) : bad('heif iloc truncated')) : readN(b, o, n, E); o += n; return v; };
+  const count = r(ver < 2 ? 2 : 4);
   const items = [];
+  let extents = 0;
   for (let k = 0; k < count; k++) {
-    const id = ver < 2 ? be16(b, o) : be32(b, o);
-    o += ver < 2 ? 2 : 4;
+    const id = r(ver < 2 ? 2 : 4);
     let method = 0;
-    if (ver === 1 || ver === 2) { method = be16(b, o) & 15; o += 2; }
-    o += 2; // data_reference_index
-    const base = readN(b, o, baseSize); o += baseSize;
-    const n = be16(b, o); o += 2;
+    if (ver === 1 || ver === 2) method = r(2) & 15;
+    r(2); // data_reference_index
+    const base = readN(b, o, baseSize, E); o += baseSize;
+    const n = r(2);
+    extents += n;
+    if (extents > MAX_EXTENTS) bad('heif too many extents');
     const ranges = [];
     for (let x = 0; x < n; x++) {
-      o += idxSize;
-      const off = readN(b, o, offSize); o += offSize;
-      const len = readN(b, o, lenSize); o += lenSize;
+      readN(b, o, idxSize, E); o += idxSize;
+      const off = readN(b, o, offSize, E); o += offSize;
+      const len = readN(b, o, lenSize, E); o += lenSize;
       ranges.push({ off: base + off, len });
     }
-    if (o > iloc.end) bad('heif iloc truncated');
     items.push({ id, method, ranges });
   }
   return items;
@@ -281,21 +402,25 @@ export function stripHeic(input) {
   const b = new Uint8Array(input); // copy: we write zeros into it
   const top = boxes(b, 0, b.length);
   if (!top.length || top[0].type !== 'ftyp') bad('not a heif');
-  const meta = top.find((x) => x.type === 'meta');
-  if (!meta) bad('heif without meta');
+  const metas = top.filter((x) => x.type === 'meta');
+  if (metas.length !== 1) bad('heif needs exactly one meta');
+  if (top.some((x) => x.type === 'moov')) bad('heif with a movie track');
+  const meta = metas[0];
   const inner = boxes(b, meta.body + 4, meta.end); // meta is a full box (version + flags)
-  const iinf = inner.find((x) => x.type === 'iinf');
-  const iloc = inner.find((x) => x.type === 'iloc');
+  const one = (t) => { const f = inner.filter((x) => x.type === t); if (f.length > 1) bad('heif duplicate ' + t); return f[0]; };
+  const iinf = one('iinf');
+  const iloc = one('iloc');
   if (!iinf || !iloc) bad('heif without item info');
   const ids = metaItemIds(b, iinf);
+  for (const id of thumbnailIds(b, one('iref'))) ids.add(id); // embedded thumbnails go too
   if (!ids.size) return b;
   for (const it of ilocItems(b, iloc)) {
     if (!ids.has(it.id)) continue;
     if (it.method !== 0) bad('heif metadata stored in an unsupported way');
     for (const r of it.ranges) {
-      const len = r.len === 0 ? b.length - r.off : r.len;
-      if (r.off + len > b.length) bad('heif item range');
-      b.fill(0, r.off, r.off + len);
+      if (r.len === 0) bad('heif open-ended item'); // "to the end of the file": refuse rather than guess
+      if (r.off + r.len > b.length) bad('heif item range');
+      b.fill(0, r.off, r.off + r.len);
     }
   }
   return b;
@@ -303,10 +428,14 @@ export function stripHeic(input) {
 
 // ---------------------------------------------------------------- entry point
 /** Returns a new Uint8Array without metadata, for one of the accepted mime types. Throws StripError. */
-export function stripMetadata(bytes, mime) {
+/**
+ * opts.keepGps (the owner chose to keep the location): JPEG only, the rebuilt Exif also carries the GPS
+ * tags (nothing else of the original metadata). PNG / WebP / HEIC always lose the location.
+ */
+export function stripMetadata(bytes, mime, opts = {}) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   try {
-    if (mime === 'image/jpeg') return stripJpeg(b);
+    if (mime === 'image/jpeg') return stripJpeg(b, opts);
     if (mime === 'image/png') return stripPng(b);
     if (mime === 'image/webp') return stripWebp(b);
     if (mime === 'image/heic') return stripHeic(b);

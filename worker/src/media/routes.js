@@ -48,7 +48,7 @@ export async function mediaRoute(env, req, p, url, h) {
       status: 200,
       headers: {
         'Content-Type': r.row.mime || 'application/octet-stream',
-        'Cache-Control': pub ? 'public, max-age=300' : 'private, no-store',
+        'Cache-Control': pub ? 'public, max-age=60' : 'private, no-store', // short: a hidden photo leaves caches within a minute
         'X-Content-Type-Options': 'nosniff',
         'Content-Disposition': 'inline',
         'Content-Security-Policy': "default-src 'none'; sandbox",

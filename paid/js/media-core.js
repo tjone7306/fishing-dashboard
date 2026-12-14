@@ -88,6 +88,7 @@ const ERRORS = {
   screen_name_required: 'Pick a screen name on the pass page first. It is shown with your photos.',
   handle_required: 'Pick a screen name on the pass page first. It is shown with your photos.',
   video_not_supported: "Videos aren't supported. Share a photo instead (JPEG, PNG, WebP or HEIC).",
+  animated_not_supported: "Animated images aren't supported. Share a still photo instead.",
   unsupported_type: "That file type isn't supported. Use a JPEG, PNG, WebP or HEIC photo.",
   unreadable_image: "We couldn't read that photo. Try saving it as a JPEG and uploading again.",
   too_large: 'That photo is over 10 MB. Try a smaller one.',
