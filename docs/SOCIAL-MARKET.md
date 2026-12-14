@@ -155,7 +155,7 @@ All JSON, `Cache-Control: no-store`, CORS like the rest. Auth: `Authorization: B
 | `POST /market/blocks` | `{"listing_id"}` | blocks the seller (chat block list) |
 | `POST /market/blocks/remove` | `{"handle"}` | unblock (same as chat) |
 | `GET /market/blocks` | | same as `GET /chat/blocks` |
-| `/market/admin/*` | Bearer `CHAT_ADMIN_TOKEN` | `GET reports`, `POST takedown {listing_id, reason}`, `POST restore {listing_id}`, `POST close-report {report_id}` |
+| `/market/admin/*` | Bearer `CHAT_ADMIN_TOKEN` (404 without it) | `GET reports?status=open\|closed`, `GET pending` (listings in review), `POST takedown {listing_id, reason}`, `POST restore {listing_id}`, `POST close-report {report_id}` |
 
 `Card` = `{id, title, price, category, condition, area, region, lake, photo (first, or null), listed_at, status}`.
 `Listing` = Card + `{description, photos[], seller:{handle, display_name, active_listings}, mine, expires_at,
@@ -230,8 +230,9 @@ other parallel phases). Handles, blocks and bans are the chat tables (one identi
   of the listing text at report time, `status`, `created_at`); unique per reporter + listing.
 - `market_rl` (`account_id`, `kind`, `at`): rate-limit events for kinds without their own table.
 
-Text search is `LIKE` over the `search` column (`%` / `_` escaped), fine for thousands of listings; D1 FTS5
-is the upgrade path if it ever gets big.
+Text search is by words: the query and the `search` column are both reduced to lower-case letters and digits
+(accents folded, punctuation = space), up to 5 terms of 2+ characters, each a `LIKE '%term%'` (escaped anyway).
+So `%` and `_` can never act as wildcards. Fine for thousands of listings; D1 FTS5 is the upgrade path.
 
 **Account deletion** (`POST /account/delete`): every listing of the account is hard-deleted (photos released
 to the provider), its terms row and rate-limit rows go, its reports **filed by** it are deleted, and reports
@@ -292,3 +293,50 @@ this API; "Message seller" opens the existing chat client on the listing thread.
 6. Should moderation be on at launch (needs `OPENAI_API_KEY`)? Recommended yes.
 7. Auto-review after 3 reports: OK?
 8. Launch the marketplace before chat with "Messaging opens soon"? Recommended no: launch with chat.
+
+## 13. Build status (Dec 13 2026, branch `web/social-market`, not merged, not deployed)
+
+| Commit | What |
+|---|---|
+| 73a4ffd | this design |
+| 89b78a5 | Worker: `/market/*`, migration 0400, rules, lifecycle, lazy expiry + sweep, search, caps, reports, blocks, admin, moderation hook, photo interface, account deletion; chat listing threads |
+| 69ec590, 6943499 | Web: `paid/market.html` + `market.js` / `market-core.js` / `market.css`, pass-page button (`market-boot.js`), lake strip (`market-lake.js` + `scripts/market_hook.py`), chat hand-off |
+
+**Shared files touched (merge with C1/C2/C3 later; every change is a small hook):**
+- `worker/src/chat/service.js` (**shared chat code**): `openThread` accepts `listing_id` only through
+  `registerListingResolver()`; with no resolver or `SOCIAL_MARKET` off the answer is the old
+  `400 bad_request` byte for byte; plain threads take the same SQL with `listing_key = ''` as a bound value.
+  Tested both ways (worker/test/market.test.js "chat keeps refusing listing threads…", "Message seller…").
+- `paid/js/chat.js` (**shared chat UI**): one `b4u-chat:open-thread` listener + a "Listing: <title>" part in the
+  thread header sub-line (text only). Test in paid/test/chat.test.mjs.
+- `worker/src/index.js`: one import, one route line, two deletion calls, one cron line.
+- `worker/wrangler.toml`: the commented marketplace block of vars (all off). `paid/js/paid-config.js`: `SOCIAL_MARKET: false`.
+- `paid/pass.html`: one `<script type="module" src="./js/market-boot.js">` (does nothing while the flag is off).
+- `scripts/build_site.sh`: one `market_hook.py` line (changes nothing while the flag is off).
+- `docs/chat-api.md`: the `listing_id` paragraph in section 4.
+
+**Tests at the end of the phase:** worker vitest 250 passed (41 marketplace); paid node --test 171 pass / 0 fail
+(21 marketplace + 1 chat hand-off); python 45 OK (5 market hook). Flags-off proofs: every `/market/*` is a 404
+with the database never touched; the cron skips; chat refuses listing ids exactly as before; pass page, lake
+pages and index unchanged with the flag off (no DOM change, no request; lake pages byte-identical because the
+script tag is only added to `_site` when the flag is on).
+
+**Not built (on purpose):** real photo storage (C3 provides it later through section 6), iOS (section 11),
+email/push notifications for marketplace messages (chat's job), public browsing.
+
+## 14. Terms and privacy text (draft for Tim; not published)
+Terms, new "Marketplace" section:
+> The b4u.fish marketplace lets members list fishing gear, boats and related items for local pickup. Listings
+> are free. b4u.fish is not a party to any sale: we do not take payments, ship, hold money, inspect items or
+> verify sellers, and we are not responsible for any item, payment or meeting. Buyers and sellers deal with each
+> other directly and at their own risk. You must be 18 or older to list. Prohibited: firearms and ammunition,
+> alcohol, tobacco and drugs, live animals including live bait, stolen goods, recalled safety gear, licenses and
+> permits, services, and any shipping, escrow, wire, gift-card or crypto deal. We may remove any listing and end
+> marketplace access. Listings expire after 30 days and are deleted 30 days after they end (90 days for listings we
+> take down).
+
+Privacy, addition: "If you use the marketplace we store your listings (title, description, price, category,
+condition, city or area, region or lake, photos once available), when you accepted the marketplace rules and
+confirmed you are 18+, and reports you file or that are filed about your listings. Other members see your
+screen name and handle with your listings, never your email or exact location. Deleting your account deletes
+your listings at once."

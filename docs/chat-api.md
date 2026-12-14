@@ -109,8 +109,11 @@ Handles never expose an email or an account id.
 }
 ```
 `other.gone` is true when the other account was deleted or banned (handle then reads "Former member").
-`listing_id` is always `null` tonight; it is reserved for later marketplace buyer-seller threads (the same
-two people can then have one plain thread plus one thread per listing). `can_send` is false when either
+`listing_id` is `null` for plain threads. Marketplace buyer-seller threads (branch web/social-market, flag
+`SOCIAL_MARKET`, docs/SOCIAL-MARKET.md section 5) carry the listing id `ml_…`: `POST /chat/threads
+{"handle","listing_id"}` opens one only while the marketplace is on, the listing is live and the handle is its
+seller (otherwise the old `400 bad_request`); the same two people have one plain thread plus one thread per
+listing. `can_send` is false when either
 side blocked the other or the other person doesn't accept messages from you; clients disable the composer
 and show the reason from `send_block` (`"you_blocked"` or `"cannot_message"`).
 
