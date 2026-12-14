@@ -27,7 +27,7 @@ import { getHandle, formatHandle } from '../chat/handles.js';
 import { verifyIdentityToken, verifiedEmail, revokeAppleTokens } from './siwa.js';
 import { verifyTransaction } from './storekit.js';
 import { appAccountsEnabled, issueAppSession, appSession, endAppSession, endAppSessions, pruneAppSessions } from './session.js';
-import { crossEnabled, entitlementView, devicesRoute } from '../cross/pass.js';
+import { crossEnabled, entitlementView, devicesRoute, revokedBefore, applyLapse } from '../cross/pass.js';
 import { appDbReady, overLimit, saveCode, takeAttempt, consumeCode, dropCode } from './store.js';
 
 export const CODE_TTL_SEC = 10 * 60;
@@ -143,35 +143,14 @@ export async function purgeAppAccount(env, acct) {
   return { siwa_revoke: revokeAppleTokens(env, acct) };
 }
 
-/** Cross pass: this transaction id was refunded/revoked earlier on this account (a copy signed before the refund). */
-function revokedBefore(acct, tx) {
-  const s = acct.app_store;
-  return !!(s && s.original_transaction_id === tx.original_transaction_id && Array.isArray(s.revoked_tx) && s.revoked_tx.includes(tx.transaction_id));
-}
-
 /**
- * Cross pass on, link-transaction for a revoked or expired transaction (docs/CROSS-PLATFORM-PASS.md section 5).
- * Revoked (refund, revocationDate) and linked to this account: the App Store membership ends now and the
- * transaction id is remembered so an older copy of it can't restore it. Expired: nothing changes (the
- * membership already ends on the verified expiry). Returns [status, body].
+ * Cross pass on, link-transaction for a revoked or expired transaction (docs/CROSS-PLATFORM-PASS.md section 5):
+ * applyLapse (src/cross/pass.js) ends a refunded membership and remembers the transaction id. Returns [status, body].
  */
 async function crossLapsed(env, acct, tx, v, now) {
-  const s = acct.app_store;
-  const mine = !!(s && s.original_transaction_id === tx.original_transaction_id);
-  const revoked = v.revoked || revokedBefore(acct, tx);
-  // Only the current (newest) period's refund ends the membership; a refund of an older, already-ended period
-  // is remembered but doesn't cancel a renewal that is still paid.
-  const current = mine && (tx.transaction_id === s.last_transaction_id || tx.expires >= Number(s.expires || 0) || !!s.revoked);
-  if (revoked && mine) {
-    const ids = (Array.isArray(s.revoked_tx) ? s.revoked_tx : []).filter((x) => x !== tx.transaction_id);
-    ids.unshift(tx.transaction_id);
-    s.revoked_tx = ids.slice(0, 10);
-    if (current && (v.revoked || !s.revoked)) s.revoked = { at: tx.revocation_date || (s.revoked && s.revoked.at) || now, reason: tx.revocation_reason ?? null, transaction_id: tx.transaction_id };
-    s.checked_at = now;
-    if (current) acct.app_paid_until = null;
-    await putAccount(env, acct, now);
-  }
-  return [402, { error: revoked ? 'subscription_revoked' : 'subscription_expired', entitlement: entitlementView(env, acct, now) }];
+  const r = applyLapse(acct, tx, v.revoked, now);
+  if (r.changed) await putAccount(env, acct, now);
+  return [402, { error: r.revoked ? 'subscription_revoked' : 'subscription_expired', entitlement: entitlementView(env, acct, now) }];
 }
 
 export async function appRoute(env, req, p, h) {

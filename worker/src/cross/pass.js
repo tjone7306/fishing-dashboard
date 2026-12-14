@@ -115,3 +115,51 @@ export async function devicesRoute(env, req, p, { out, body, acct, dev, save, pr
   }
   return null;
 }
+
+// ---------- App Store refunds / revocations (used by link-transaction and the notifications stub) ----------
+
+/** This transaction id was refunded/revoked earlier on this account (a copy signed before the refund). */
+export function revokedBefore(acct, tx) {
+  const s = acct && acct.app_store;
+  return !!(s && s.original_transaction_id === tx.original_transaction_id && Array.isArray(s.revoked_tx) && s.revoked_tx.includes(tx.transaction_id));
+}
+
+/**
+ * A verified transaction that is revoked (`isRevoked`, or remembered as revoked) or expired. Revoked and linked to
+ * this account: the transaction id is remembered (last 10) so an older copy can't restore it, and if it is the
+ * current period the App Store membership ends now (app_paid_until null, app_store.revoked set). A refund of an
+ * older, already-ended period doesn't cancel a renewal that is still paid. Expired: nothing changes (the
+ * membership already ends on the verified expiry). Mutates `acct`; returns {revoked, changed}.
+ */
+export function applyLapse(acct, tx, isRevoked, now) {
+  const s = acct.app_store;
+  const mine = !!(s && s.original_transaction_id === tx.original_transaction_id);
+  const revoked = !!isRevoked || revokedBefore(acct, tx);
+  if (!revoked || !mine) return { revoked, changed: false };
+  const current = tx.transaction_id === s.last_transaction_id || tx.expires >= Number(s.expires || 0) || !!s.revoked;
+  const ids = (Array.isArray(s.revoked_tx) ? s.revoked_tx : []).filter((x) => x !== tx.transaction_id);
+  ids.unshift(tx.transaction_id);
+  s.revoked_tx = ids.slice(0, 10);
+  if (current && (isRevoked || !s.revoked)) {
+    s.revoked = { at: tx.revocation_date || (s.revoked && s.revoked.at) || now, reason: tx.revocation_reason ?? null, transaction_id: tx.transaction_id };
+  }
+  s.checked_at = now;
+  if (current) acct.app_paid_until = null;
+  return { revoked, changed: true };
+}
+
+/**
+ * A verified, unrevoked, unexpired transaction for the subscription ALREADY linked to this account (renewal
+ * from a server notification). Never shortens a verified expiry; never restores a remembered revoked id.
+ * Mutates `acct`; returns true when it changed.
+ */
+export function applyRenewal(acct, tx, now) {
+  const s = acct.app_store;
+  if (!s || s.original_transaction_id !== tx.original_transaction_id || revokedBefore(acct, tx)) return false;
+  const expires = Math.max(tx.expires, s.revoked ? 0 : Number(s.expires) || 0);
+  if (!s.revoked && expires === Number(s.expires) && acct.app_paid_until === expires) return false;
+  delete s.revoked;
+  Object.assign(s, { last_transaction_id: tx.transaction_id, expires, checked_at: now, environment: tx.environment });
+  acct.app_paid_until = expires;
+  return true;
+}
