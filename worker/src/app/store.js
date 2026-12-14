@@ -32,8 +32,15 @@ export async function consumeCode(env, id, hash) {
   const r = await db(env).prepare('DELETE FROM app_codes WHERE account_id = ? AND hash = ?').bind(id, hash).run();
   return !!(r && r.meta && r.meta.changes === 1);
 }
+/** On account deletion (whatever the flag). A bound database without the app tables (migration 0002 not
+ *  applied yet, e.g. while every social flag is off) has no codes to drop and must never block a deletion. */
 export async function dropCode(env, id) {
-  if (appDbReady(env)) await db(env).prepare('DELETE FROM app_codes WHERE account_id = ?').bind(id).run();
+  if (!appDbReady(env)) return;
+  try {
+    await db(env).prepare('DELETE FROM app_codes WHERE account_id = ?').bind(id).run();
+  } catch (e) {
+    if (!/no such table/i.test(String(e && e.message))) throw e;
+  }
 }
 
 /** Record a Sign in with Apple nonce. false when it was already used (replay). */

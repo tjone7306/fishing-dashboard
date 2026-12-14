@@ -423,11 +423,12 @@ describe('account deletion while chat is switched off (A3)', () => {
     expect(n('SELECT COUNT(*) AS n FROM chat_settings WHERE account_id = ?')).toBe(0);
     expect(n('SELECT COUNT(*) AS n FROM chat_blocks WHERE blocked_id = ?')).toBe(0);
   });
-  it('a bound database without the chat tables never blocks a deletion', async () => {
+  it('a bound database without the chat or app tables never blocks a deletion', async () => {
     const t = chatEnv();
     const tim = await member(t, 'tim@example.com', { name: 'Tim' });
     t.env.SOCIAL_CHAT = 'off';
     t.db.raw.exec('DROP TABLE chat_messages');
+    t.db.raw.exec('DROP TABLE app_codes'); // migration 0002 not applied (every social flag off): was a 500
     expect((await post(t, tim, '/account/delete', { confirm: true })).status).toBe(200);
   });
 });
