@@ -211,6 +211,17 @@ Web: `PAID_CONFIG.SOCIAL_MEDIA` (false) in paid/js/paid-config.js; false = no bu
   photo could find where it was taken."). After upload it says what happened in plain words.
 - Pass page: "Your catches" card: your photos with their state chip, visibility select, Delete, Appeal.
 - Flag off: the boot files return before importing anything (tested).
+- Hooks (one line each in shared files): `paid/js/gate.js` imports `./media-boot.js` (the home page already
+  loads gate.js), and `paid/pass.html` has one `<script type="module" src="./js/media-boot.js">`.
+  index.html itself is unchanged. Code: `paid/js/media-core.js` (words, API, checks; no DOM),
+  `paid/js/media.js` (UI), `paid/js/media-boot.js` (flag gate). Styles are injected by media.js only when
+  the flag is on (no edit to paid.css).
+- Uploads use `POST` (the Worker also accepts `PUT`) so the existing CORS rule (GET, POST) covers them.
+- HEIC: Safari can decode it, so the browser re-encodes HEIC to JPEG before upload (also drops metadata);
+  other browsers send the original and the Worker strips it (moderation then holds it for a person).
+- The owner's own non-public images are fetched with the token and shown as blob URLs (an `<img>` can't
+  send the token); public images are plain `<img loading="lazy">` from the Worker.
+- "People I've messaged" is offered only while `PAID_CONFIG.SOCIAL_CHAT` is true.
 
 ## 11. iOS (proposal only, no app code)
 
@@ -252,3 +263,16 @@ bucket exists (same as chat's placeholder D1 id), so create it (step 1) before t
    UI converts HEIC to JPEG in the browser when it can (Safari). Accept HEIC at all? Default yes.
 7. Report threshold 3 distinct members.
 8. Approved photo + friends visibility uses chat contacts; revisit if a follow feature arrives.
+
+## 13. Tests (all fakes; no real API call anywhere)
+
+| suite | what | count |
+|---|---|---|
+| `worker/test/media-strip.test.js` | magic-byte sniffing (4 photo types, 12 video containers refused by name, others), JPEG / PNG / WebP / HEIC strippers with fixtures built in code (Exif+GPS, XMP, IPTC, MPF, comments, trailing images, progressive scans, orientation kept, CRCs, idempotence, broken files refused) | 20 |
+| `worker/test/media.test.js` | flag off (every route 404, bindings untouched, deletion still works), who can post, create + upload, video refused at both steps, size cap, quotas incl. parallel creates, visibility matrix (owner / friend / other / signed out x private / friends / public x every state), friends = two-way chat thread without a block, gallery, moderation state machine (decision table, OpenAI + Grok fakes, sample rate, errors, HEIC, minors, manual mode), strikes -> ban, owner changes, reports -> auto-hold, appeals, admin, deletion + housekeeping | 50 (+8 pipeline cases) |
+| `paid/test/media.test.mjs` | flag off (no import, no DOM change, no request), photos-only client, words, field checks, HEIC re-encode, API wire format, lake-card gallery, Add-your-catch dialog, report, pass-page card (jsdom) | 20 |
+| `worker/e2e/run-media-wrangler.mjs` (`npm run e2e:media`) | local `wrangler dev`: real local D1 (all migrations) + local R2, OpenAI/xAI mock on 127.0.0.1: strip -> store -> moderate -> gallery, private 404s, reject deletes from R2, held -> admin approve, video + size refused, 3 reports auto-hold, account deletion removes every object | 19 |
+
+Photo reports appear in the chat admin list (`GET /chat/admin/reports`) with `thread_id` = the photo id
+(`ph_...`) and a snapshot of the photo's details; review the image itself with
+`GET /media/admin/photos/<id>/image`.
