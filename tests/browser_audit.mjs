@@ -6,6 +6,7 @@
 //   node tests/browser_audit.mjs --shots /tmp/shots    # also save full-page PNGs
 //   node tests/browser_audit.mjs --pages /,/lake/az/roosevelt/ --widths 320
 //   node tests/browser_audit.mjs --json out.json
+//   --reduced-motion   emulate prefers-reduced-motion (stable screenshots for before/after comparison)
 //
 // Serves the repo root from a local static server and loads each page at each width with every
 // <details> opened. Reports, per page and width:
@@ -115,6 +116,7 @@ async function main() {
     const c = new CDP(t.webSocketDebuggerUrl); await c.ready;
     await c.send('Page.enable'); await c.send('Runtime.enable');
     await c.send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 2, mobile: true });
+    if (process.argv.includes('--reduced-motion')) await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await c.send('Emulation.setGeolocationOverride', {});          // "position unavailable": no prompt, no location
     await c.send('Page.navigate', { url: `http://127.0.0.1:${PORT}${page}` });
     await sleep(3500);
