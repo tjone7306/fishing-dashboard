@@ -48,6 +48,16 @@ APP_STORE_PRODUCT_IDS = "com.tim.lakeglance.yearly"
 APPLE_SIWA_AUDIENCES = "com.tim.lakeglance"   # identity token "aud"; add the web Services ID here if web SIWA comes later
 APP_STORE_ALLOW_SANDBOX = "false" # "true" = accept Sandbox/Xcode transactions (TestFlight testing only; they are free)
 APPLE_SIWA_REVOKE = "off"         # account deletion revokes SIWA tokens (stub tonight; needs APPLE_TEAM_ID, APPLE_SIWA_KEY_ID, APPLE_SIWA_CLIENT_ID + secret)
+# --- C1 "Your lake turned on" alerts (src/alerts/, docs/SOCIAL-ALERTS.md). OFF: every /alerts/* route is a 404
+# and the cron skips it. Uses the CHAT_DB database (apply migrations/0100_alerts.sql before enabling) and the
+# hourly cron below. Secrets for later (never here): VAPID_PRIVATE_KEY, ALERTS_CRON_SECRET.
+SOCIAL_ALERTS = "off"
+SOCIAL_ALERTS_TRIAL = "false"    # "true" = trial accounts may set alerts too (paid web pass / App Store by default)
+SOCIAL_ALERTS_EMAIL = "on"       # email channel (only matters once SOCIAL_ALERTS is on); "off" = no alert emails
+SOCIAL_ALERTS_PUSH = "off"       # browser push; also needs VAPID_PUBLIC_KEY (below) + the VAPID_PRIVATE_KEY secret
+SOCIAL_ALERTS_APNS = "off"       # iPhone push: stub only (docs/SOCIAL-ALERTS.md iOS proposal)
+VAPID_PUBLIC_KEY = ""            # public half of the VAPID pair (not secret); empty = push unavailable
+# --- end C1
 
 [[kv_namespaces]]
 binding = "ACCOUNTS"
@@ -101,3 +111,6 @@ new_sqlite_classes = ["ChatThread"]
 
 [triggers]
 crons = ["17 * * * *"]   # hourly: trial-ending reminders (~48 h before the end)
+# C1 lake alerts run on the hourly cron above (free; nothing new). PROPOSED, not enabled: a quicker check
+# every 15 minutes during fishing hours (Arizona = UTC-7) would replace the line above with
+# crons = ["17 * * * *", "*/15 12-23,0-3 * * *"]   # (cron triggers are free; Tim to approve)

@@ -38,12 +38,12 @@ export function isDisposable(email) {
   return DISPOSABLE.has(d) || [...DISPOSABLE].some((x) => d.endsWith('.' + x));
 }
 
-export async function sendEmail(env, { to, subject, html, text }, fetchImpl = fetch) {
+export async function sendEmail(env, { to, subject, html, text, headers }, fetchImpl = fetch) {
   if (!env.RESEND_API_KEY) throw new Error('RESEND_API_KEY not set');
   const r = await fetchImpl(apiBase(env, 'RESEND_API_BASE', 'https://api.resend.com') + '/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env.EMAIL_FROM || EMAIL_FROM_DEFAULT, to: [to], reply_to: SUPPORT_REPLY_TO, subject, html, text }),
+    body: JSON.stringify({ from: env.EMAIL_FROM || EMAIL_FROM_DEFAULT, to: [to], reply_to: SUPPORT_REPLY_TO, subject, html, text, ...(headers ? { headers } : {}) }), // headers: alerts' List-Unsubscribe (src/alerts)
   });
   if (!r.ok) throw new Error('resend ' + r.status);
   return r.json().catch(() => ({}));

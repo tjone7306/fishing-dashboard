@@ -24,6 +24,7 @@
 //   GET  /plans/mine            (token)             -> your plans for today .. today+6
 //   GET  /plans/counts?date=    (token)             -> banded per-lake counts ("a few" below 3)
 //   /chat/*                                        -> 1:1 member chat (src/chat/, docs/chat-api.md; 404 unless SOCIAL_CHAT=on)
+//   /alerts/*                                      -> "Your lake turned on" alerts (src/alerts/, docs/SOCIAL-ALERTS.md; 404 unless SOCIAL_ALERTS=on)
 //   /app/*                                         -> B4UFish iPhone app accounts: Sign in with Apple, email code,
 //                                                     StoreKit 2 transaction link (src/app/, docs/chat-api.md
 //                                                     section 14; 404 unless SOCIAL_APP_ACCOUNTS=on)
@@ -61,6 +62,7 @@ import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
 import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
 import { appHousekeeping } from './app/store.js';
+import { alertsRoute, onAccountDeletedAlerts, alertsCron } from './alerts/routes.js'; // C1 lake alerts (SOCIAL_ALERTS, off)
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
 
@@ -316,6 +318,7 @@ async function deleteMe(env, req) {
   const appStoreActive = !!(acct.app_store && Number(acct.app_store.expires) > nowMs(env));
   await deleteAccount(env, acct);
   await afterAccountDeleted(env, acct); // catches a chat write that raced the first purge
+  await onAccountDeletedAlerts(env, acct); // C1 lake alerts: subscriptions, push browsers, delivery log (even with alerts off)
   return json(env, req, 200, { deleted: true, ...(appStoreActive ? { app_store_subscription_active: true } : {}), ...(acct.apple_sub ? { apple_revoke: app.siwa_revoke.status } : {}) });
 }
 
@@ -497,6 +500,7 @@ export default {
       if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
       if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
       if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
+      if (p.startsWith('/alerts/')) return await alertsRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) }); // C1: 404 unless SOCIAL_ALERTS=on
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
         if (p === '/restore') return await authStart(env, req, 'signin');
@@ -526,5 +530,6 @@ export default {
     if (plansEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => reconcilePlans(e, nowMs(e))));
     if (chatEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => chatCron(e, nowMs(e))));
     if (appAccountsEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => appHousekeeping(e, nowMs(e))));
+    if (env.SOCIAL_ALERTS === 'on') ctx.waitUntil(withE2EClock(env).then((e) => alertsCron(e, nowMs(e)))); // C1 lake alerts
   },
 };

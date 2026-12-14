@@ -31,4 +31,7 @@ export const PAID_CONFIG = {
   // CHAT RELEASE GATE (Tim, Dec 13 2026): keep false until BOTH the web client and the iOS chat client
   // (SocialFlags.chat) work against docs/chat-api.md; web and app chat launch on the same day.
   SOCIAL_CHAT: false,
+  // C1 "Your lake turned on" alerts (paid/js/alerts.js, docs/SOCIAL-ALERTS.md). false = no bell, no alerts
+  // section, no service worker, no Worker call. Turn on only together with the Worker var SOCIAL_ALERTS = "on".
+  SOCIAL_ALERTS: false,
 };
