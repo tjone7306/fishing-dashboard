@@ -87,6 +87,32 @@ Decisions taken (defaults, Tim can change):
   networks (carrier NAT) share a counter. App Attest could replace it later.
 - **Full name from Apple is never requested**: members pick a screen name, real names are never needed.
 
+## 1c. Hardening (phase A3: security/abuse review, e2e, web UI polish)
+
+Reviewed every chat and app-account route for authz, blocking, limits, bans, deletion and token expiry.
+Findings fixed (each with tests):
+
+| Finding | Fix |
+|---|---|
+| An open WebSocket outlived its sign-in: a phone that was signed out, bumped off the two-device list, or whose token / app session ended kept receiving new messages until it disconnected on its own. | Tickets carry the device, app session id and token expiry; the Durable Object re-checks them (plus the pass) on every frame in or out and closes the socket instead: `4001` device removed / deleted, `4002` reauth (reconnect with the current token), `4003` pass ended / chat off. `chat/auth.js socketCheck()`. |
+| Rate limits were check-then-write, so a parallel burst got past them (29 of 30 parallel sends through the 20/minute limit in the jitter test). | Messages, new threads, reports, lookups and ws tickets re-count after the write and undo it when over. |
+| (A2, found by the main local wrangler e2e) With every flag off and migration 0002 not applied, `POST /account/delete` answered 500 (`no such table: app_codes` in the app purge): deletion broke on the live configuration. | The app purge skips a missing table, like the chat purge; tested in vitest and `npm run e2e:wrangler` (25/25 again). |
+| Account deletion skipped the chat purge whenever `SOCIAL_CHAT` was off, so a pause left a deleted member's handle, settings, blocks and message bodies behind. | The purge runs whenever `CHAT_DB` is bound; a database without the chat tables never blocks a deletion. |
+
+Checked and sound: every thread route answers 404 to non-members (HTTP and WebSocket); blocks stop both
+directions on HTTP and WebSocket sends, new threads and lookups; the ban switch answers 403 and closes open
+sockets; held messages are only ever shown to their sender; admin routes are 404 without the 24+ character
+`CHAT_ADMIN_TOKEN`; member text is only ever inserted with `textContent`; SQL is parameterised throughout.
+
+Local end-to-end (`cd worker && npm run e2e:chat`, real workerd + Durable Object + local D1, nothing remote)
+grew from 14 to 23 checks covering the above.
+
+Web UI polish (`paid/js/chat.js`, `paid/css/paid.css`): day separators; the conversation is no longer a live
+region that a screen reader re-reads on every update, each new incoming message is announced once; thread rows
+read name, unread, preview and time; arrow keys in the thread menu; focus returns after a report; empty inbox
+shows your handle with Copy; a failed load offers Try again; on phones 16 px inputs (no iOS focus zoom),
+safe-area insets, 44 px touch targets, a composer that grows to six lines, and scrolling that stays in the panel.
+
 ## 2. Flags (all default OFF)
 
 | Flag | Where | Default |

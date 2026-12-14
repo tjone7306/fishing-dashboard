@@ -167,7 +167,8 @@ anything else is `404 {"error":"not_found"}` (no difference between "doesn't exi
 ## 6. WebSocket (live messages)
 
 1. `POST /chat/threads/:id/ws-ticket` (normal auth). The ticket is single-thread, single-account,
-   signed, valid for 60 seconds. (Browsers can't set an `Authorization` header on a WebSocket, so the
+   signed, valid for 60 seconds, and tied to the sign-in that asked for it: the device id (`X-B4U-Device`),
+   the app session (app tokens) and the token's own expiry. (Browsers can't set an `Authorization` header on a WebSocket, so the
    socket uses this short ticket instead of the session token, for web and iOS alike.)
 2. Open `wss://<worker>/chat/ws?ticket=<ticket>`. A bad or expired ticket is refused with HTTP
    `401` before the upgrade. The Worker hands the socket to the thread's Durable Object
@@ -188,9 +189,21 @@ anything else is `404 {"error":"not_found"}` (no difference between "doesn't exi
    the server answers without waking the object thanks to the auto-response pair `ping`/`pong`).
 5. Every `send` runs exactly the same checks as the HTTP route (membership, ban, block, age, rate limit,
    moderation), re-read from storage at send time: an old socket never bypasses a new block or ban.
-6. Close codes: `4001` signed out / ticket problem, `4003` banned or no longer a member, `4004` thread not
-   yours, `1011` server error. On any other close, reconnect with backoff: 1 s, 2 s, 4 s … max 30 s,
-   plus jitter, and a fresh ticket each time; after reconnecting, catch up with `?after=`.
+   The sign-in behind the socket is re-checked too, on every frame the socket sends AND every frame
+   about to be pushed to it: a device that was signed out or bumped off the two-device list, an expired
+   token, an ended app session, a deleted account or a lapsed pass gets the socket closed instead of
+   the frame (a lost phone stops receiving at the next message, not when it next reconnects).
+6. Close codes:
+   - `4001` final: signed out, device removed from the two-device list (`device_removed`) or account
+     deleted. Show the sign-in state; don't reconnect.
+   - `4002` `reauth`: the token behind the ticket expired, or the app session ended (e.g. it was
+     refreshed). Reconnect right away with a fresh ticket using the token you hold now; if that
+     answers `401`, you really are signed out.
+   - `4003` final: banned, no longer a member (pass or App Store subscription ended), or chat switched
+     off (`chat_off`).
+   - `4004` final: thread not yours. `1011` server error.
+   On any other close (and on `4002`), reconnect with backoff: 1 s, 2 s, 4 s … max 30 s, plus jitter,
+   and a fresh ticket each time; after reconnecting, catch up with `?after=`.
 7. Sends while disconnected: keep the text in the composer with a pending state and retry over
    `POST …/messages` with the same `client_id` (idempotent).
 
@@ -262,6 +275,8 @@ Clients show `message` when present, else their own text for the code.
 | ws tickets | 60 per hour |
 
 `429` carries `retry_after` in seconds. Values are constants in `worker/src/chat/limits.js`.
+Limits hold under parallel bursts: each write is re-counted after it lands and undone when the window
+is over (requests racing at the edge may both be refused; none get past the limit).
 
 ## 11. Storage (D1 `CHAT_DB`, migrations in `worker/migrations/`)
 
@@ -277,7 +292,10 @@ single source of truth, so any Worker instance can serve history.
   OpenAI), and the real `ChatThread` class with fake sockets. D1 runs on Node's built-in SQLite with the real
   migration (`test/chat-fakes.js`).
 - `cd worker && npm run e2e:chat`: local `wrangler dev` with the real Durable Object (WebSocket hibernation)
-  and a real local D1 in a temp folder. Nothing remote.
+  and a real local D1 in a temp folder. Nothing remote. 23 checks, including: a third member gets 404 on
+  every thread route, block works both ways, the ban switch closes the open socket, a removed device's
+  open socket is closed and gets nothing, a parallel burst stays inside the limit, deletion closes the
+  socket and blanks the messages.
 - `node --test paid/test/chat.test.mjs`: the web client (logic + UI in jsdom).
 - The iOS client should run its own contract tests against the JSON shapes above.
 
@@ -433,7 +451,8 @@ sign-in anywhere bumps the oldest device, app or browser; the bumped app gets `4
 "You were signed out because you signed in on another device".
 
 ### 14.6 Account deletion (App Review 5.1.1(v))
-`POST /account/delete` with the app token deletes the account exactly like the web (chat data included), ends
+`POST /account/delete` with the app token deletes the account exactly like the web (chat data included, even
+while chat is switched off: the purge runs whenever the chat database is bound), ends
 every app session, and removes the Sign in with Apple and App Store links. Answer:
 `{"deleted":true, "app_store_subscription_active"?:true, "apple_revoke"?:"stub"}`. When
 `app_store_subscription_active` is true the app tells the person that **Apple keeps billing until they cancel
