@@ -105,7 +105,7 @@ class FakeWS {
   close(code) { this.closedWith = code; }
   open() { this.onopen && this.onopen(); }
   frame(f) { this.onmessage({ data: JSON.stringify(f) }); }
-  drop(code = 1006) { this.onclose({ code }); }
+  drop(code = 1006, reason = '') { this.onclose({ code, reason }); }
 }
 function fakeTimers() {
   const q = [];
@@ -185,6 +185,25 @@ test('LiveThread: reconnects with backoff after a drop, stops on final close cod
   FakeWS.all[3].drop(4003);
   assert.equal(states.at(-1), 'closed:pass_required');
   assert.equal(timers.q.length, 0, 'no retry after a final close');
+});
+
+test('LiveThread: 4002 reauth reconnects at once with a fresh ticket; a final close shows the server reason', async () => {
+  FakeWS.all = [];
+  const { api } = fakeApi();
+  const timers = fakeTimers();
+  const states = [];
+  const lt = new C.LiveThread('th_x', { api, WebSocket: FakeWS, timers, rand: () => 0, onMessages: () => {}, onState: (s, c) => states.push(c ? `${s}:${c}` : s) });
+  await lt.start();
+  FakeWS.all[0].open();
+  FakeWS.all[0].drop(4002, 'reauth');
+  assert.equal(states.at(-1), 'offline');
+  assert.equal(await timers.runNext(), 1000);
+  assert.equal(FakeWS.all.length, 2, 'fresh ticket + socket');
+  FakeWS.all[1].open();
+  FakeWS.all[1].drop(4001, 'device_removed');
+  assert.equal(states.at(-1), 'closed:device_removed');
+  assert.match(C.errorText({ body: { error: 'device_removed' } }), /another device/);
+  assert.equal(timers.q.length, 0);
 });
 
 test('LiveThread: a refused HTTP send marks the bubble failed with plain words', async () => {

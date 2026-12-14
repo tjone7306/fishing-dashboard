@@ -79,6 +79,7 @@ const TEXT = {
   rate_limited: 'Slow down a little. Try again in a moment.',
   chat_paused: 'Messages are paused for a moment. Try again later.',
   chat_unavailable: 'Messages are not available right now.',
+  chat_off: 'Messages are not available right now.',
   not_found: 'That conversation is no longer available.',
 };
 /** Plain words for a failed call. Server `message` wins when present. */
@@ -228,7 +229,9 @@ export class LiveThread {
       this.ws = null;
       this.stopPing();
       if (this.stopped) return;
-      if (FINAL_CLOSE[ev.code]) return this.state('closed', FINAL_CLOSE[ev.code]);
+      // The server's close reason is an error code when it has one (device_removed, banned, chat_off…):
+      // show those words; else the generic one for the code. 4002 (reauth) is not final: reconnect.
+      if (FINAL_CLOSE[ev.code]) return this.state('closed', TEXT[ev.reason] ? ev.reason : FINAL_CLOSE[ev.code]);
       this.retry();
     };
     ws.onerror = () => {};
