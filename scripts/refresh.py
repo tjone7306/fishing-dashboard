@@ -1377,7 +1377,7 @@ APPS_TOOLKIT_HTML = """\
     </article>
     <article class="atk-card">
       <div class="atk-head">
-        <img class="atk-icon" src="icon-192.png" alt="" width="52" height="52" loading="lazy" decoding="async">
+        <img class="atk-icon" src="icon-limitlock-104.png" alt="" width="52" height="52" loading="lazy" decoding="async">
         <h3 class="atk-name">LimitLock</h3>
       </div>
       <p class="atk-desc">Bass tournament culling &mdash; log catches and see which fish to cull.</p>

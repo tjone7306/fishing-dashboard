@@ -1117,7 +1117,7 @@
     </article>
     <article class="atk-card">
       <div class="atk-head">
-        <img class="atk-icon" src="icon-192.png" alt="" width="52" height="52" loading="lazy" decoding="async">
+        <img class="atk-icon" src="icon-limitlock-104.png" alt="" width="52" height="52" loading="lazy" decoding="async">
         <h3 class="atk-name">LimitLock</h3>
       </div>
       <p class="atk-desc">Bass tournament culling &mdash; log catches and see which fish to cull.</p>
@@ -1729,21 +1729,27 @@
 
   // Leaflet (JS and CSS) is only needed once a fish-structure map is opened, so neither is in the
   // <head>: the stylesheet used to block first paint on every visit.
+  var leafletCssLoading=null;
   function loadLeafletCss(){
-    if (document.getElementById('leaflet-css')) return;
-    var l=document.createElement('link');
-    l.id='leaflet-css'; l.rel='stylesheet'; l.href=LEAFLET_CSS; l.integrity=LEAFLET_CSS_INTEGRITY; l.crossOrigin='';
-    document.head.insertBefore(l, document.head.querySelector('style'));
+    if (leafletCssLoading) return leafletCssLoading;
+    leafletCssLoading = new Promise(function(resolve){
+      var l=document.createElement('link');
+      l.id='leaflet-css'; l.rel='stylesheet'; l.href=LEAFLET_CSS; l.integrity=LEAFLET_CSS_INTEGRITY; l.crossOrigin='';
+      l.onload=resolve; l.onerror=resolve;   // a failed stylesheet must not block the map script
+      // before the page's own <style> so the .habitat-map overrides still win
+      document.head.insertBefore(l, document.head.querySelector('style'));
+    });
+    return leafletCssLoading;
   }
 
   function loadLeaflet(){
-    loadLeafletCss();
     if (window.L) return Promise.resolve(window.L);
     if (leafletLoading) return leafletLoading;
+    var css = loadLeafletCss();
     leafletLoading = new Promise(function(resolve, reject){
       var s=document.createElement('script');
       s.src=LEAFLET_JS; s.integrity=LEAFLET_INTEGRITY; s.crossOrigin='';
-      s.onload=function(){resolve(window.L);};
+      s.onload=function(){ css.then(function(){ resolve(window.L); }); };
       s.onerror=reject;
       document.head.appendChild(s);
     });
@@ -1851,8 +1857,9 @@
 
     var lake = hab.dataset.habitat;
     var gpxUrl = hab.dataset.gpx;
-    var surface = parseFloat(hab.dataset.surface);
-    var fullpool = parseFloat(hab.dataset.fullpool);
+    // The refresh writes the level with a thousands separator ("2,133.07"); parseFloat alone read that as 2.
+    var surface = parseFloat(String(hab.dataset.surface || '').replace(/,/g, ''));
+    var fullpool = parseFloat(String(hab.dataset.fullpool || '').replace(/,/g, ''));
 
     panel.innerHTML = '<div style="padding:12px;color:var(--muted);font-size:.85rem">Loading habitat data…</div>';
 

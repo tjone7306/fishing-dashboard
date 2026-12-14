@@ -36,6 +36,19 @@ class SiteMeta(unittest.TestCase):
         blocking = [t for t in blocking if not re.search(r"<noscript>[^<]*" + re.escape(t), head)]
         self.assertEqual(blocking, [])
 
+    def test_habitat_map_reads_levels_with_thousands_separators(self):
+        """The refresh writes data-surface="2,133.07"; a bare parseFloat() read that as 2 ft, which
+        marked every fish-structure site as dry."""
+        import re
+        home = (site_audit.REPO / "index.html").read_text(encoding="utf-8")
+        surfaces = re.findall(r'data-surface="([^"]*)"', home)
+        self.assertGreaterEqual(len(surfaces), 5)
+        self.assertTrue(any("," in v for v in surfaces))
+        self.assertNotIn("parseFloat(hab.dataset.surface)", home)
+        self.assertIn("String(hab.dataset.surface || '').replace(/,/g, '')", home)
+        for v in surfaces:
+            self.assertGreater(float(v.replace(",", "")), 1000, v)
+
     def test_service_worker_only_caches_good_responses(self):
         sw = (site_audit.REPO / "sw.js").read_text(encoding="utf-8")
         self.assertIn("r.status === 200", sw)

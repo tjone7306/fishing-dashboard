@@ -32,7 +32,7 @@ import wind  # noqa: E402
 
 COPY = ["index.html", "lake", "privacy", "lakes.json", "tournaments.json", "guides.json", "sitemap.xml",
         "robots.txt", "manifest.webmanifest", "googled43ffc228b61c489.html", "og-b4u-v2.png", "og-b4u.png",
-        "favicon.svg", "favicon-16.png", "favicon-32.png", "icon-192.png", "icon-b4u-192.png",
+        "favicon.svg", "favicon-16.png", "favicon-32.png", "icon-192.png", "icon-limitlock-104.png", "icon-b4u-192.png",
         "icon-b4u-512.png", "apple-touch-icon-b4u.png", "pv.js", "sw.js", "habitat", "cst-logo.png",
         "cst-sale-bubble.js", "assets"]
 
