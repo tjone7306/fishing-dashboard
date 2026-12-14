@@ -123,6 +123,6 @@ In-app lines (X2 shows them; the Worker sends them in `/app/entitlement` `purcha
 
 Subscription description: "B4UFish yearly: unlocks the app's paid features and the b4u.fish web pass when you
 sign in with the same account. Works on up to 2 devices (iPhone app and web browsers together)."
-App Review note: the subscription is also sold on b4u.fish (Stripe) for web use; the app does not link to or
-mention the web purchase (no steering), it only honours an active pass after sign-in (multiplatform service,
-App Review Guideline 3.1.3(b)).
+App Review note: the subscription is also sold on b4u.fish (Stripe) for web use; outside the US storefront the
+app does not link to or mention the web purchase (no steering); everywhere it honours an active pass after
+sign-in and keeps IAP for anyone not already entitled (multiplatform service, App Review Guideline 3.1.3(b)).
