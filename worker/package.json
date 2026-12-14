@@ -12,7 +12,8 @@
     "e2e:wrangler": "node --no-deprecation e2e/run-wrangler.mjs",
     "e2e:stripe-test": "node --no-deprecation e2e/run-stripe-test.mjs",
     "stripe-mock": "node e2e/stripe-mock.mjs",
-    "e2e:chat": "node --no-deprecation e2e/run-chat-wrangler.mjs"
+    "e2e:chat": "node --no-deprecation e2e/run-chat-wrangler.mjs",
+    "e2e:media": "node --no-deprecation e2e/run-media-wrangler.mjs"
   },
   "devDependencies": {
     "vitest": "^3.2.0",
