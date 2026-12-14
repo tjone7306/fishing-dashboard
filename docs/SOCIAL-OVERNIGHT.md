@@ -56,7 +56,7 @@ Contract for the SwiftUI client: `docs/chat-api.md` section 14.
 | App session tokens `as1.…` (KV-backed, pinned to a device, shared two-device limit), chat verifier | `worker/src/app/session.js` |
 | Wiring: `/app/*` route, app tokens on `/account/profile` + `/account/delete`, cleanup on web sign-in | `worker/src/index.js` |
 | Code email template | `worker/src/email.js` `appCodeEmail` |
-| Tests: 32 (fake Apple keys, fake Apple-shaped cert chain, every route incl. bad signatures, wrong audience, expired, replay, limits, flag off, deletion, app↔web chat) | `worker/test/app.test.js`, `worker/test/app-fakes.js` |
+| Tests: 41 (fake Apple keys, fake Apple-shaped cert chain, every route incl. bad signatures, wrong audience, expired, replay, limits, flag off, deletion, app↔web chat) | `worker/test/app.test.js`, `worker/test/app-fakes.js` |
 | Real local wrangler: app email-code sign-in → same account/handle → chat | `worker/e2e/run-chat-wrangler.mjs` (14 checks) |
 
 Routes: `POST /app/auth/apple`, `POST /app/auth/email/start`, `POST /app/auth/email/verify`,
