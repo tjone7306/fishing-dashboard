@@ -34,3 +34,6 @@ Required pieces and where they live: filter (OpenAI moderation, `SOCIAL_CHAT_MOD
 menu and per message), block (thread menu), published contact (Contact us link on every chat screen),
 in-app account deletion (existing `/account/delete`, chat data included). App privacy label: add "User
 Content: Other User Content (messages)", linked to the user, not used for tracking.
+
+App sign-in (phase A2) changes the label further (email, user id, device id, purchase history): see
+`docs/drafts/app-accounts-privacy-terms-note.md`.

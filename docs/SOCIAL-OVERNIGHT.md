@@ -41,6 +41,50 @@ Related: `SOCIAL.md` (overall recommendation), `docs/chat-api.md` (the chat cont
 - Accessibility: dialog with focus kept inside, Escape closes and returns focus, `role=log` for messages,
   live status for "report sent" / "blocked", labelled icon buttons, reduced-motion respected.
 
+## 1b. What landed (phase A2: app accounts, Worker side)
+
+The hard requirement (App Store subscribers by name, chatting with web members in ONE system) on the Worker:
+the iPhone app signs in to **the same account records** as the website and gets the same handles and chat.
+Contract for the SwiftUI client: `docs/chat-api.md` section 14.
+
+| Piece | Where |
+|---|---|
+| `/app/*` routes (sign-in, sessions, transaction link), limits, account view | `worker/src/app/routes.js` |
+| Sign in with Apple identity-token check (RS256, Apple keys cached, iss/aud/exp/nonce, replay guard), SIWA revoke stub | `worker/src/app/siwa.js` |
+| StoreKit 2 JWS check: x5c chain to the embedded Apple Root CA - G3, bundle/product/environment/expiry | `worker/src/app/storekit.js`, `worker/src/app/apple-root.js` |
+| Minimal JWS / DER / X.509 helpers (Web Crypto only, no dependencies) | `worker/src/app/jose.js` |
+| App session tokens `as1.…` (KV-backed, pinned to a device, shared two-device limit), chat verifier | `worker/src/app/session.js` |
+| Wiring: `/app/*` route, app tokens on `/account/profile` + `/account/delete`, cleanup on web sign-in | `worker/src/index.js` |
+| Code email template | `worker/src/email.js` `appCodeEmail` |
+| Tests: 32 (fake Apple keys, fake Apple-shaped cert chain, every route incl. bad signatures, wrong audience, expired, replay, limits, flag off, deletion, app↔web chat) | `worker/test/app.test.js`, `worker/test/app-fakes.js` |
+| Real local wrangler: app email-code sign-in → same account/handle → chat | `worker/e2e/run-chat-wrangler.mjs` (14 checks) |
+
+Routes: `POST /app/auth/apple`, `POST /app/auth/email/start`, `POST /app/auth/email/verify`,
+`POST /app/link-transaction`, `GET /app/me`, `POST /app/session/refresh`, `POST /app/auth/signout`.
+
+KV keys added (all in `ACCOUNTS`): `apple:<sub>` → account id, `ast:<originalTransactionId>` → account id,
+`aat:<appAccountToken>` → account id, `aps:<session id>` (app session, 30-day TTL), `apc:<account id>` (pending
+email code, 10-minute TTL), `siwan:<nonce hash>` (used SIWA nonces, ~10 minutes), `apple:jwks` (Apple's
+public keys, 1 day). Account record fields added: `apple_sub`, `email_private_relay`, `app_sessions`
+(`[{sid, d, exp}]`), `app_account_token`, `app_store` (`{source, original_transaction_id, product_id,
+environment, expires, linked_at, …}`), `app_paid_until` (ms, read by chat's membership check).
+
+Decisions taken (defaults, Tim can change):
+- **Account matching:** same id rule as the web (HMAC of the normalized email). A Sign in with Apple user whose
+  Apple-verified email matches a web account IS that web member (pass, screen name, handle carry over). Private
+  relay addresses only match a web account made with that relay address; with no email, an Apple-only account.
+- **App Store subscribers are full social members** (source "app_store"), 7-day grace after `expiresDate` like
+  the web pass. The App Store does **not** unlock web-pass features (3D files): the terms stay as they are.
+- **One subscription, one account** (409 for a second account; it can move after the first is deleted).
+- **Sandbox/TestFlight transactions refused** unless `APP_STORE_ALLOW_SANDBOX="true"` (they are free).
+- **App sessions** last 30 days, refreshable, pinned to the device, and count toward the same two-device
+  limit as browsers.
+- **No Turnstile in the app:** strict per-email and per-network limits instead (docs/chat-api.md 14.7). This is
+  the first per-IP counting in the Worker: the IP is HMAC'd with a daily-changing key, only as a counter that
+  expires within 2 hours, never stored. Trade-off: up to 5 unwanted code emails an hour to an address; shared
+  networks (carrier NAT) share a counter. App Attest could replace it later.
+- **Full name from Apple is never requested**: members pick a screen name, real names are never needed.
+
 ## 2. Flags (all default OFF)
 
 | Flag | Where | Default |
@@ -51,8 +95,13 @@ Related: `SOCIAL.md` (overall recommendation), `docs/chat-api.md` (the chat cont
 | `SOCIAL_CHAT_PAUSED` | wrangler vars | `"false"`; `"true"` stops all sending at once |
 | `PAID_CONFIG.SOCIAL_CHAT` | `paid/js/paid-config.js` | `false`: chat-boot.js imports nothing, no UI, no request |
 | `SocialFlags.chat` | iOS (`ios/social-overnight`) | `false` |
+| `SOCIAL_APP_ACCOUNTS` | wrangler vars | `"off"`: every `/app/*` route is a 404 and no app token verifies anywhere. Part of the release gate: on together with `SOCIAL_CHAT`. |
+| `APP_STORE_ALLOW_SANDBOX` | wrangler vars | `"false"`: only Production transactions make a member |
+| `APPLE_SIWA_REVOKE` | wrangler vars | `"off"`: Sign in with Apple token revocation on deletion (stub tonight) |
+| `APP_BUNDLE_ID`, `APP_STORE_PRODUCT_IDS`, `APPLE_SIWA_AUDIENCES` | wrangler vars | `com.tim.lakeglance`, `com.tim.lakeglance.yearly`, `com.tim.lakeglance` |
 
-Secrets used only when on (never in the repo): `OPENAI_API_KEY`, `CHAT_ADMIN_TOKEN`.
+Secrets used only when on (never in the repo): `OPENAI_API_KEY`, `CHAT_ADMIN_TOKEN`; later for SIWA
+revocation: `APPLE_SIWA_PRIVATE_KEY` (with vars `APPLE_TEAM_ID`, `APPLE_SIWA_KEY_ID`, `APPLE_SIWA_CLIENT_ID`).
 
 ## 3. Data model (D1 `CHAT_DB`)
 `chat_handles` (account → name, discriminator; unique on lower-case name + number), `chat_settings` (who can
@@ -82,6 +131,13 @@ HMAC ids; **no emails in D1**. The Durable Object stores nothing; D1 is the only
 3. `npx wrangler secret put CHAT_ADMIN_TOKEN` (32+ random characters); later `OPENAI_API_KEY`.
 4. Set `SOCIAL_CHAT = "on"` (+ `SOCIAL_CHAT_MODERATION = "on"` once the key is in), deploy, and set
    `PAID_CONFIG.SOCIAL_CHAT = true` and the iOS `SocialFlags.chat = true` **in the same release window**.
+   Set `SOCIAL_APP_ACCOUNTS = "on"` in the same deploy (App Store members sign in through it).
+5. Before the app ships sign-in: add the Sign in with Apple capability to the app (see the iOS
+   `docs/SOCIAL-ENTITLEMENTS-PROPOSED.md`), update the App Store privacy label (see
+   `docs/drafts/app-accounts-privacy-terms-note.md`), and test with TestFlight + `APP_STORE_ALLOW_SANDBOX="true"`
+   on a NON-production Worker only.
+6. Later: App Store Server Notifications v2 (`POST /app/store/notifications`, same x5c check) for renewals and
+   refunds, and real SIWA token revocation.
 
 ## 6. Moderation runbook (Tim)
 - Open reports: `curl -H "Authorization: Bearer $CHAT_ADMIN_TOKEN" $WORKER/chat/admin/reports`
@@ -99,6 +155,9 @@ HMAC ids; **no emails in D1**. The Durable Object stores nothing; D1 is the only
 - **D1:** free tier is 5 M rows read and 100 k rows written per day; each message is ~3 writes. At 10 k
   members sending a few messages a day this stays inside the free tier or a few dollars on Paid.
 - **OpenAI moderation** (`omni-moderation-latest`) is free of charge.
+- **App accounts (A2):** KV only. Each app sign-in is ~4-6 KV writes, each limiter hit 1 write; the KV free tier
+  is 1 k writes/day, so at real volume this needs Workers Paid ($5/month, 1 M writes/month included), which is
+  already the recommendation above. Verifying Apple tokens and transactions is local CPU (no Apple API calls).
 - Expected total: **$0-10/month** at 10 k members (about $5 if on Workers Paid).
 
 ## 8. Tests (Dec 13 2026, end of A1)
@@ -109,6 +168,10 @@ HMAC ids; **no emails in D1**. The Durable Object stores nothing; D1 is the only
   they pass alone and with `--test-concurrency=1`.
 - Python: `python3 -m unittest discover -s tests`: 40 OK.
 
+### Tests at the end of A2 (Dec 13 2026)
+- Worker: 186 passed (32 app accounts, 31 chat). Real local wrangler `npm run e2e:chat`: 14 passed (3 app).
+- Web: 143 passed, 0 failed. Python: 40 OK.
+
 ## 9. Open decisions for Tim
 - Should trials be allowed to chat (`SOCIAL_CHAT_TRIAL`)? Default no (spam risk).
 - Default "who can message me": anyone-with-handle (now) or "nobody until I share"?
@@ -116,4 +179,11 @@ HMAC ids; **no emails in D1**. The Durable Object stores nothing; D1 is the only
 - Where else should member handles appear (crew lists, catch posts, marketplace)? The "Message" hook is ready.
 - A live inbox socket per member (instant badge) instead of the 60-second poll: one more DO, same contract.
 - Turn moderation on at launch (needs an OpenAI key; free endpoint)? Recommended yes.
-- Privacy/terms wording: draft in `docs/drafts/chat-privacy-terms-note.md`.
+- Privacy/terms wording: drafts in `docs/drafts/chat-privacy-terms-note.md` and `docs/drafts/app-accounts-privacy-terms-note.md` (App Store privacy label changes from "Data Not Collected").
+- (A2) Should an App Store subscriber also get web-pass features (3D files) on b4u.fish? Today's terms say no;
+  the code keeps them separate (`app_paid_until` only feeds social). Apple's 3.1.3(b) allows it either way.
+- (A2) Allow Sign in with Apple on the website too (needs a Services ID)? Then the same Apple user is one
+  account on both; add the Services ID to `APPLE_SIWA_AUDIENCES`.
+- (A2) Grace after an App Store expiry: 7 days like the web (now), or 0 until Server Notifications exist?
+- (A2) Per-network limits on app sign-in (the first IP-based counting, HMAC'd, never stored) vs App Attest.
+

@@ -48,9 +48,10 @@ The token is **opaque to clients**. The Worker resolves it to an account id with
 
 - **Web:** the existing web pass token (`v1.…`, `worker/src/token.js`) + the `X-B4U-Device` two-device
   check, exactly like every other pass route.
-- **App (phase A2, Sign in with Apple / email code + App Store transaction link):** an app session token
-  issued by `/app/auth/*`. A2 adds its verifier to `chatPrincipal`; the chat routes, payloads and
-  errors do not change. The app sends its own stable device id in `X-B4U-Device` too.
+- **App:** an app session token (`as1.…`) issued by `/app/auth/*` (section 14, flag
+  `SOCIAL_APP_ACCOUNTS`). Its verifier is registered in `chatPrincipal`; the chat routes, payloads and
+  errors are the same. The app sends its own stable device id in `X-B4U-Device` too (required: an app
+  session is pinned to the device it was issued to).
 
 Both kinds resolve to the same account record in `ACCOUNTS` KV (`acct:<id>`), so an App Store member and
 a web member are the same kind of member: same handle format, same threads, same safety rules.
@@ -63,7 +64,7 @@ Auth errors (any route): `401 {"error":"signin"}` (missing/expired/bad token, de
 | Check | Answer when it fails |
 |---|---|
 | token + device | `401 signin` / `401 device_removed` |
-| active membership: paid web pass, App Store subscription (A2), or trial when `SOCIAL_CHAT_TRIAL="true"` | `402 {"error":"pass_required"}` (`403 {"error":"paid_only"}` for a trial while trials are off) |
+| active membership: paid web pass, App Store subscription (linked with `POST /app/link-transaction`, section 14.4), or trial when `SOCIAL_CHAT_TRIAL="true"` | `402 {"error":"pass_required"}` (`403 {"error":"paid_only"}` for a trial while trials are off) |
 | not banned | `403 {"error":"banned"}` |
 | age confirmed (13+, self-attested once, `POST /chat/settings {"age_confirmed":true}`) | `403 {"error":"age_required"}` |
 | has a handle (needs a screen name first) | `409 {"error":"handle_required"}` |
@@ -284,3 +285,173 @@ single source of truth, so any Worker instance can serve history.
 
 Additive changes (new fields, new frame types) don't bump the version: clients ignore unknown fields
 and frame types. A breaking change would move to `/chat/v2/*`.
+
+## 14. App accounts (B4UFish iPhone app): sign-in, sessions, App Store link
+
+Status: draft v1, Dec 13 2026 (phase A2), NOT live. Code: `worker/src/app/*`. Tests: `worker/test/app.test.js`.
+This is how App Store subscribers become members **of the same account system** as the website: the same
+`acct:<id>` record in `ACCOUNTS` KV, the same handle format, the same chat. Sign-in is needed **only for
+social features**; the rest of the app keeps working signed out, exactly as today.
+
+### 14.1 Flag
+
+| Flag | Where | Default | Effect |
+|---|---|---|---|
+| `SOCIAL_APP_ACCOUNTS` | Worker var | `"off"` | Only `"on"` enables. Off: **every** `/app/*` route answers `404 {"error":"not_found"}` like an unknown path, and **no app token verifies anywhere** (chat, `/account/*`). |
+| `APP_BUNDLE_ID` | Worker var | `"com.tim.lakeglance"` | Checked as the transaction `bundleId`. |
+| `APPLE_SIWA_AUDIENCES` | Worker var | `"com.tim.lakeglance"` | Accepted identity-token `aud` values (comma list; add a web Services ID here if web Sign in with Apple comes later). |
+| `APP_STORE_PRODUCT_IDS` | Worker var | `"com.tim.lakeglance.yearly"` | Products that make a member. |
+| `APP_STORE_ALLOW_SANDBOX` | Worker var | `"false"` | `"true"` accepts `Sandbox`/`Xcode` transactions (TestFlight testing only: they cost nothing). |
+| `APPLE_SIWA_REVOKE` | Worker var | `"off"` | Token revocation on deletion (a stub tonight, see 14.6). |
+
+It is part of the **CHAT RELEASE GATE**: `SOCIAL_APP_ACCOUNTS` goes on together with `SOCIAL_CHAT`, only when
+both the web and the iOS chat clients work.
+
+### 14.2 Common rules
+- Every `/app/*` request sends `X-B4U-Device: <device id>`: a random id the app makes once and keeps in the
+  Keychain (16-64 chars `[A-Za-z0-9_-]`, never derived from hardware). Missing on a sign-in route:
+  `400 {"error":"device_required"}`; missing or different on a signed-in route: `401 {"error":"device_removed"}`.
+- JSON in and out, `Cache-Control: no-store`. Errors are `{"error":"<code>", ...}` like section 9.
+- `429 {"error":"rate_limited","retry_after":3600}` + `Retry-After` header when a limit is hit (14.7).
+
+### 14.3 Sign in
+
+**Sign in with Apple.** In the app: make a random raw nonce (32+ chars from `[A-Za-z0-9._~-]`, max 128), set
+`request.nonce = SHA256(rawNonce)` as lowercase hex, request scopes `.email` only (not `.fullName`: screen
+names are picked by the member, real names are never needed), then
+
+```
+POST /app/auth/apple
+{"identity_token": "<ASAuthorizationAppleIDCredential.identityToken as UTF-8>", "nonce": "<rawNonce>"}
+```
+
+The Worker verifies the RS256 signature against Apple's keys (`https://appleid.apple.com/auth/keys`, cached a
+day, refetched at most once a minute for an unknown `kid`), `iss = https://appleid.apple.com`, `aud` in
+`APPLE_SIWA_AUDIENCES`, `exp` in the future, `iat` not in the future, `nonce` claim = SHA-256 hex of the raw
+nonce, and that the nonce was never used before (replays are refused).
+
+Which account: (1) the account already linked to this Apple user (`sub`); else (2) when Apple says the email
+is verified, the account of that email, **the same one the website uses** (an angler who signs in with the
+address they use on b4u.fish gets their web account, web pass and screen name included); else (3) a new
+account. A private relay address (`@privaterelay.appleid.com`, `@private.icloud.com`) is its own address:
+it only matches a web account made with that relay address. Apple sends the email only on the first
+sign-in; later sign-ins are found by `sub`.
+
+**Email code** (for people who prefer email, and to reach a web account on a different address):
+
+```
+POST /app/auth/email/start   {"email":"angler@example.com"}       -> {"ok":true,"expires_in":600}
+POST /app/auth/email/verify  {"email":"angler@example.com","code":"042917"}
+```
+
+`start` emails a 6-digit code (valid 10 minutes; the code is in the email body, never the subject). Same
+answer whether or not an account exists. `verify` answers `400 wrong_code` + `attempts_left` (5 tries per
+code), then `400 code_expired` (burned, expired or already used: ask for a new code), `400 bad_code` (not 6
+digits), `400 bad_email`, `400 disposable_email`. The account is the website's account for that email
+(created when new; the app never starts a web trial).
+
+**Sign-in answer** (both methods):
+
+```json
+{
+  "token": "as1.…",                       // the app session token: Authorization: Bearer <token>
+  "expires_at": 1768233600000,            // ms; 30 days; refresh before then (14.5)
+  "created": false,
+  "linked": "apple" | "email" | "new",    // how the account was found
+  "account": {
+    "profile": {"screen_name": "Tim" | null, "display_name": "…", "name_source": "screen"|"checkout"|"email", "friendly": true},
+    "handle": "Tim#4821" | null,          // null until claimed (POST /chat/handle), or while chat is off
+    "membership": {"state": "paid"|"trial"|"free", "source": "app_store"|"web"|"app_store+web"|"web_trial"|null, "until": <ms>|null},
+    "app_account_token": "3f1c…-uuid",    // pass to Product.purchase(options: [.appAccountToken(uuid)])
+    "sign_in": {"apple": true, "email": true}
+  }
+}
+```
+
+Sign-in errors: `401 bad_token` (signature, issuer, unknown key, malformed), `401 wrong_audience`,
+`401 token_expired`, `400 bad_nonce`, `401 token_replayed`, `503 apple_unavailable` (Apple's keys couldn't be
+fetched: try again shortly). The account `id` and the full email are never returned.
+
+### 14.4 Link the App Store subscription
+
+```
+POST /app/link-transaction      Authorization: Bearer <app session token>
+{"signed_transaction": "<VerificationResult<Transaction>.jwsRepresentation>"}
+```
+
+Send it after every purchase, after Restore Purchases (`AppStore.sync()`), at launch when
+`Transaction.currentEntitlements` has the subscription, and from `Transaction.updates` (renewals). The
+Worker verifies, offline: ES256 signature by the leaf certificate of the `x5c` chain; the chain is exactly
+leaf → Apple WWDR intermediate → **Apple Root CA - G3** (the public root is embedded in the Worker and
+compared byte for byte), every signature, CA flag, Apple's marker extensions, and validity at the
+transaction's `signedDate`; then `bundleId`, `productId`, auto-renewable type, environment (Production only
+unless `APP_STORE_ALLOW_SANDBOX`), not revoked, not expired.
+
+Answer: `{"ok":true,"app_account_token":"…","original_transaction_id":"2000000111111111","expires_at":<ms>,"account":{…as 14.3…}}`.
+The account becomes a **paid social member, source App Store** (`acct.app_paid_until` = `expiresDate` + 7 days
+grace, never shortened by an older transaction). It does **not** unlock web-pass features (3D lake files
+etc.): that rule from the terms stays.
+
+Errors: `400 bad_transaction` (not a JWS / no original id), `400 bad_signature` (signature or chain),
+`400 wrong_app`, `400 wrong_product`, `400 sandbox_not_allowed`, `402 subscription_expired`,
+`402 subscription_revoked`, `409 linked_to_other_account` (this subscription, or its `appAccountToken`,
+already belongs to another b4u.fish account; it can move only after that account is deleted), `401 signin`.
+
+**appAccountToken:** a UUID per account, returned at sign-in and here. Pass it to every future purchase
+(`.appAccountToken(uuid)`) so the App Store transaction itself names the account; a transaction carrying
+another account's token is refused with `409`.
+
+**Later step (not built): App Store Server Notifications v2.** Renewals, refunds, revocations and
+billing-retry results would arrive at a new `POST /app/store/notifications` (signed JWS, the same x5c
+verification as above), keyed by `originalTransactionId` → account (`ast:<id>` in KV, already written by
+this route). Until then the membership follows what the app sends; a refund is only seen when the app sends
+a revoked transaction or the subscription lapses.
+
+### 14.5 Session routes
+
+| Method + path | Answer |
+|---|---|
+| `GET /app/me` | `{"account":{…as 14.3…}}` |
+| `POST /app/session/refresh` | `{"token":"as1.…","expires_at":…,"account":{…}}`; the old token stops working at once |
+| `POST /app/auth/signout` | `{"ok":true}`; this session ends |
+
+The same app token works on: all `/chat/*` routes (sections 2-10), `POST /account/profile`
+(`{"screen_name":"…"}` to pick or change the screen name, rules as on the web; the handle follows), and
+`POST /account/delete`. It is refused (`401 signin`) on web pass routes (`/pass/refresh`, `/checkout`,
+`/portal`, `/refund`, `/claim`, `/topo/*`).
+
+**Picking a name and a handle in the app** (exactly what the web does): `POST /account/profile
+{"screen_name":"Tim"}` → `POST /chat/settings {"age_confirmed":true}` → `POST /chat/handle` → `Tim#4821`.
+
+**Two-device limit:** the app and the website share the same two slots (newest two sign-ins win). A third
+sign-in anywhere bumps the oldest device, app or browser; the bumped app gets `401 device_removed` and shows
+"You were signed out because you signed in on another device".
+
+### 14.6 Account deletion (App Review 5.1.1(v))
+`POST /account/delete` with the app token deletes the account exactly like the web (chat data included), ends
+every app session, and removes the Sign in with Apple and App Store links. Answer:
+`{"deleted":true, "app_store_subscription_active"?:true, "apple_revoke"?:"stub"}`. When
+`app_store_subscription_active` is true the app tells the person that **Apple keeps billing until they cancel
+in Settings → Apple ID → Subscriptions** (show a button to `showManageSubscriptions`). Sign in with Apple
+token revocation (`POST https://appleid.apple.com/auth/revoke`) is a **stub** tonight: no call to Apple. It
+will need `APPLE_TEAM_ID`, `APPLE_SIWA_KEY_ID`, `APPLE_SIWA_CLIENT_ID` and the secret `APPLE_SIWA_PRIVATE_KEY`,
+plus storing the refresh token from exchanging the `authorization_code` at sign-in.
+
+### 14.7 Limits (no Turnstile in the app)
+The website protects `/auth/start` with Cloudflare Turnstile. The app has no Turnstile, so the app routes use
+strict counters instead: per email (HMAC'd) and per network (the IP is HMAC'd with a key that changes every
+UTC day and kept only as a counter that expires within 2 hours; the IP itself is never stored).
+
+| What | Limit |
+|---|---|
+| code emails to one address | 5 per hour |
+| code requests from one network | 10 per hour |
+| code guesses for one address | 10 per hour (and 5 per code) |
+| code checks from one network | 30 per hour |
+| Sign in with Apple from one network | 30 per hour |
+| transaction links per account | 20 per hour |
+
+Trade-off: without Turnstile, someone could make the Worker send up to 5 code emails an hour to an address
+they don't own (annoying, never a sign-in), and carrier-grade NAT can make many people share one network
+counter. Guessing a code is 10 tries an hour out of a million. App Attest / DeviceCheck could replace the
+per-network counters later.
