@@ -55,6 +55,10 @@ python3 scripts/sync_copperstate_sale.py --site-dir _site
 # Web pass (paid tier, branch web/paid-tier): premium.json is SITE ONLY (the iOS app never reads it).
 python3 scripts/build_premium_json.py --site-dir _site
 
+# "Anglers heading here" line on the lake pages (docs/SOCIAL-COUNTS.md): adds the script hook only when
+# PAID_CONFIG.SOCIAL_PLANS is true; with the shipped false it changes nothing.
+python3 scripts/anglers_hook.py --site-dir _site
+
 if command -v sha256sum >/dev/null 2>&1; then
   sha() { sha256sum "$@"; }
 else

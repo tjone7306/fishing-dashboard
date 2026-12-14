@@ -17,6 +17,7 @@ import { PAID_CONFIG } from './paid-config.js';
 import { twoTouches, classifyTwo, tiltPolar, twoFingerTransform, buttonZoom } from './gestures.js';
 import { getToken, refreshPass, passState, workerUrl, deviceHeaders, noteAuthFailure, signedOutReason, prependName, DEVICE_REMOVED_MESSAGE } from './pass.js';
 import { track } from './analytics.js';
+import { appendLakeChip } from './anglers.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -197,6 +198,7 @@ async function show(id) {
     $('info').innerHTML =
       `<b>${esc(L.meta.name)}</b> ${waterFt != null ? waterFt.toFixed(1) + ' ft' : 'level unknown'}` +
       (L.meta.full_pool_ft && waterFt != null ? ` &middot; ${(L.meta.full_pool_ft - waterFt).toFixed(1)} ft below full` : '');
+    appendLakeChip($('info'), id).catch(() => {}); // "5 anglers heading here today" (SOCIAL_PLANS only)
     $('info-more').innerHTML =
       `Water ${waterFt != null ? waterFt.toFixed(2) + ' ft' : 'unknown'}` +
       (L.meta.full_pool_ft ? ` (full pool ${L.meta.full_pool_ft} ft)` : '') +

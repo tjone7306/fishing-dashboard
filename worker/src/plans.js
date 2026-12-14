@@ -13,8 +13,8 @@
 //   count >= EXACT_FROM (3)      -> the number
 // Never stored or shown: times, launch ramps, names, who else is going.
 //
-// Who counts: paid web-pass accounts. Trial accounts only with SOCIAL_PLANS_TRIAL = "true" (a trial
-// costs an email + Turnstile, so they are cheaper to fake). Revoked/flagged accounts never count.
+// Who counts: paid web-pass accounts and, by default, trial accounts too (Tim, Dec 13 2026: "trials
+// count"). SOCIAL_PLANS_TRIAL = "false" turns trials back into view-only. Revoked/flagged accounts never count.
 // Reads (counts) need a paid or trial account too; the route is token + device checked like the rest.
 //
 // KV keys (binding ACCOUNTS; every key expires on its own one day after the planned date):
@@ -41,7 +41,7 @@ export const PLAN_LAKES = Object.freeze([
 ]);
 
 export const plansEnabled = (env) => !!env && env.SOCIAL_PLANS === 'on';
-export const trialsCount = (env) => !!env && env.SOCIAL_PLANS_TRIAL === 'true';
+export const trialsCount = (env) => !env || env.SOCIAL_PLANS_TRIAL !== 'false'; // default: trials count
 export function minShow(env) {
   const n = Math.floor(Number(env && env.SOCIAL_PLANS_MIN_SHOW));
   return Number.isFinite(n) && n >= 1 ? Math.min(n, 1000) : 1;
@@ -154,6 +154,29 @@ export async function bandedCounts(env, date) {
     if (b) lakes[k] = b;
   }
   return { date, lakes };
+}
+
+// ---------- public "anglers heading here" counts (docs/SOCIAL-COUNTS.md) ----------
+// No account needed: lake pages, the iPhone app and anyone else may read it. Stricter than the members'
+// view: exact counts only, never "a few", and nothing under PUBLIC_MIN (3) whatever MIN_SHOW says.
+export const PUBLIC_MIN = 3;
+export const PUBLIC_MAX_AGE = 300; // seconds; the counts are an hourly-ish signal, 5 minutes stale is fine
+
+/** {v, today, days: {date: {lake: n}}}: every plannable date, only lakes at or above the threshold. */
+export async function publicCounts(env, nowMs) {
+  const min = Math.max(PUBLIC_MIN, minShow(env));
+  const dates = planDates(nowMs);
+  const raws = await Promise.all(dates.map((d) => env.ACCOUNTS.get('pagg:' + d, 'json')));
+  const days = {};
+  dates.forEach((date, i) => {
+    const out = {};
+    for (const k of PLAN_LAKES) {
+      const n = Math.floor(Number((raws[i] || {})[k]));
+      if (Number.isFinite(n) && n >= min) out[k] = n;
+    }
+    days[date] = out;
+  });
+  return { v: 1, today: dates[0], days };
 }
 
 /** Remove every plan of an account (account deletion). Safe to call with the flag off. */
