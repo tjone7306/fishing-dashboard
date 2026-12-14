@@ -52,6 +52,11 @@ APPLE_SIWA_REVOKE = "off"         # account deletion revokes SIWA tokens (stub t
 APPLE_TEAM_ID = "YQSW5M45FS"        # public Team ID (not a secret)
 APPLE_SIWA_KEY_ID = "DC8F92HXUH"    # Sign in with Apple key id; the .p8 itself is the Worker secret APPLE_SIWA_PRIVATE_KEY
 APPLE_SIWA_CLIENT_ID = "com.tim.lakeglance"
+# Cross-platform pass (src/cross/pass.js, docs/CROSS-PLATFORM-PASS.md): one subscription (Stripe or App Store)
+# unlocks the web pass AND the app; the app is one of the 2 devices; device list/remove from both sides; App
+# Store refunds end the membership. OFF = exactly today. The app half also needs SOCIAL_APP_ACCOUNTS = "on".
+# Keep paid/js/paid-config.js CROSS_PLATFORM_PASS and iOS SocialFlags.crossPlatformPass in step.
+CROSS_PLATFORM_PASS = "off"
 
 [[kv_namespaces]]
 binding = "ACCOUNTS"

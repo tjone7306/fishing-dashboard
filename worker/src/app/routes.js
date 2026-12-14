@@ -9,6 +9,8 @@
 //   POST /app/auth/signout       (app token)                    ends this session
 //   GET  /app/me                 (app token)                    account summary
 //   POST /app/link-transaction   (app token) {signed_transaction} StoreKit 2 JWS -> App Store membership
+//   GET  /app/entitlement, GET /app/devices, POST /app/devices/remove: only with CROSS_PLATFORM_PASS="on"
+//                                (src/cross/pass.js, docs/CROSS-PLATFORM-PASS.md); 404 like any unknown route when off
 //
 // Every route needs the X-B4U-Device header (the app's own random id, 16-64 chars [A-Za-z0-9_-]).
 // Accounts are the same KV records as the web pass (acct:<id>, id = HMAC of the normalized email), so an
@@ -24,7 +26,8 @@ import { chatEnabled } from '../chat/service.js';
 import { getHandle, formatHandle } from '../chat/handles.js';
 import { verifyIdentityToken, verifiedEmail, revokeAppleTokens } from './siwa.js';
 import { verifyTransaction } from './storekit.js';
-import { appAccountsEnabled, issueAppSession, appSession, endAppSession, endAppSessions } from './session.js';
+import { appAccountsEnabled, issueAppSession, appSession, endAppSession, endAppSessions, pruneAppSessions } from './session.js';
+import { crossEnabled, entitlementView, devicesRoute } from '../cross/pass.js';
 import { appDbReady, overLimit, saveCode, takeAttempt, consumeCode, dropCode } from './store.js';
 
 export const CODE_TTL_SEC = 10 * 60;
@@ -140,6 +143,37 @@ export async function purgeAppAccount(env, acct) {
   return { siwa_revoke: revokeAppleTokens(env, acct) };
 }
 
+/** Cross pass: this transaction id was refunded/revoked earlier on this account (a copy signed before the refund). */
+function revokedBefore(acct, tx) {
+  const s = acct.app_store;
+  return !!(s && s.original_transaction_id === tx.original_transaction_id && Array.isArray(s.revoked_tx) && s.revoked_tx.includes(tx.transaction_id));
+}
+
+/**
+ * Cross pass on, link-transaction for a revoked or expired transaction (docs/CROSS-PLATFORM-PASS.md section 5).
+ * Revoked (refund, revocationDate) and linked to this account: the App Store membership ends now and the
+ * transaction id is remembered so an older copy of it can't restore it. Expired: nothing changes (the
+ * membership already ends on the verified expiry). Returns [status, body].
+ */
+async function crossLapsed(env, acct, tx, v, now) {
+  const s = acct.app_store;
+  const mine = !!(s && s.original_transaction_id === tx.original_transaction_id);
+  const revoked = v.revoked || revokedBefore(acct, tx);
+  // Only the current (newest) period's refund ends the membership; a refund of an older, already-ended period
+  // is remembered but doesn't cancel a renewal that is still paid.
+  const current = mine && (tx.transaction_id === s.last_transaction_id || tx.expires >= Number(s.expires || 0) || !!s.revoked);
+  if (revoked && mine) {
+    const ids = (Array.isArray(s.revoked_tx) ? s.revoked_tx : []).filter((x) => x !== tx.transaction_id);
+    ids.unshift(tx.transaction_id);
+    s.revoked_tx = ids.slice(0, 10);
+    if (current && (v.revoked || !s.revoked)) s.revoked = { at: tx.revocation_date || (s.revoked && s.revoked.at) || now, reason: tx.revocation_reason ?? null, transaction_id: tx.transaction_id };
+    s.checked_at = now;
+    if (current) acct.app_paid_until = null;
+    await putAccount(env, acct, now);
+  }
+  return [402, { error: revoked ? 'subscription_revoked' : 'subscription_expired', entitlement: entitlementView(env, acct, now) }];
+}
+
 export async function appRoute(env, req, p, h) {
   const { json, body, now, fx } = h;
   const out = (status, b, extra) => json(env, req, status, b, extra);
@@ -209,6 +243,16 @@ export async function appRoute(env, req, p, h) {
 
   if (req.method === 'GET' && p === '/app/me') return out(200, { account: await accountView(env, acct, now) });
 
+  // Cross-platform pass (flag CROSS_PLATFORM_PASS, default off: these fall through to the 404 below).
+  if (crossEnabled(env)) {
+    if (req.method === 'GET' && p === '/app/entitlement') return out(200, entitlementView(env, acct, now));
+    const r = await devicesRoute(env, req, p, {
+      out, body, acct, dev, pruneAppSessions, listPath: '/app/devices', removePath: '/app/devices/remove',
+      save: (a) => putAccount(env, a, now),
+    });
+    if (r) return r;
+  }
+
   if (req.method === 'POST' && p === '/app/session/refresh') {
     await endAppSession(env, acct, who.sid);
     const s = await issueAppSession(env, acct, dev, now);
@@ -226,9 +270,11 @@ export async function appRoute(env, req, p, h) {
     if (await limited('app_link', acct.id, APP_LIMITS.link_per_account)) return tooMany();
     const b = await body(req);
     if (typeof b.signed_transaction !== 'string') return out(400, { error: 'bad_transaction' });
-    const v = await verifyTransaction(env, b.signed_transaction, now);
+    const cross = crossEnabled(env);
+    const v = await verifyTransaction(env, b.signed_transaction, now, { lenient: cross });
     if (v.error) return out(v.status, { error: v.error });
     const tx = v.tx;
+    if (cross && (v.revoked || v.expired || revokedBefore(acct, tx))) return out(...await crossLapsed(env, acct, tx, v, now));
     // One App Store subscription belongs to one b4u.fish account (it can move only after that account is deleted).
     const owner = await env.ACCOUNTS.get('ast:' + tx.original_transaction_id);
     if (owner && owner !== acct.id && (await getAccount(env, owner))) return out(409, { error: 'linked_to_other_account' });
@@ -241,17 +287,23 @@ export async function appRoute(env, req, p, h) {
     if (acct.app_store && !prev && (await env.ACCOUNTS.get('ast:' + acct.app_store.original_transaction_id)) === acct.id) {
       await env.ACCOUNTS.delete('ast:' + acct.app_store.original_transaction_id);
     }
-    // A replayed older transaction of the same subscription never shortens the membership.
-    const expires = Math.max(tx.expires, prev ? prev.expires : 0);
+    // A replayed older transaction of the same subscription never shortens the membership. (Cross pass on: a
+    // refunded link's old expiry no longer counts; only this new, unrevoked transaction does.)
+    const expires = Math.max(tx.expires, prev && !(cross && prev.revoked) ? prev.expires : 0);
     acct.app_store = {
       source: 'app_store', original_transaction_id: tx.original_transaction_id, last_transaction_id: tx.transaction_id,
       product_id: tx.product_id, environment: tx.environment, expires, linked_at: prev ? prev.linked_at : now, checked_at: now,
     };
-    acct.app_paid_until = expires + CONFIG.grace_days * 864e5;
+    if (cross && prev && Array.isArray(prev.revoked_tx)) acct.app_store.revoked_tx = prev.revoked_tx;
+    // Cross pass on: no grace, the App Store side ends on Apple's verified expiresDate.
+    acct.app_paid_until = cross ? expires : expires + CONFIG.grace_days * 864e5;
     await putAccount(env, acct, now);
     await env.ACCOUNTS.put('ast:' + tx.original_transaction_id, acct.id);
     await env.ACCOUNTS.put('aat:' + aat, acct.id);
-    return out(200, { ok: true, app_account_token: aat, original_transaction_id: tx.original_transaction_id, expires_at: expires, account: await accountView(env, acct, now) });
+    return out(200, {
+      ok: true, app_account_token: aat, original_transaction_id: tx.original_transaction_id, expires_at: expires, account: await accountView(env, acct, now),
+      ...(cross ? { entitlement: entitlementView(env, acct, now) } : {}),
+    });
   }
 
   return out(404, { error: 'not_found' });

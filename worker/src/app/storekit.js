@@ -53,8 +53,11 @@ export async function verifySignedJws(env, jws, now) {
  * Full check of a subscription transaction. Returns
  * {tx: {original_transaction_id, transaction_id, product_id, expires, environment, app_account_token}}
  * or {error, status}.
+ * lenient (CROSS_PLATFORM_PASS on, docs/CROSS-PLATFORM-PASS.md section 5): a revoked or expired transaction that
+ * passes every other check comes back as {tx, revoked: bool, expired: bool} (tx also has revocation_date /
+ * revocation_reason) so the caller can clear a refunded membership; the signature checks are the same.
  */
-export async function verifyTransaction(env, jws, now) {
+export async function verifyTransaction(env, jws, now, { lenient = false } = {}) {
   const v = await verifySignedJws(env, jws, now);
   if (v.error) return { error: v.error, status: 400 };
   const p = v.payload;
@@ -66,14 +69,18 @@ export async function verifyTransaction(env, jws, now) {
   if (envName !== 'Production' && env.APP_STORE_ALLOW_SANDBOX !== 'true') return { error: 'sandbox_not_allowed', status: 400 };
   const orig = String(p.originalTransactionId || '');
   if (!/^\d{1,32}$/.test(orig)) return { error: 'bad_transaction', status: 400 };
-  if (p.revocationDate) return { error: 'subscription_revoked', status: 402 };
   const expires = Number(p.expiresDate);
-  if (!Number.isFinite(expires) || expires <= now) return { error: 'subscription_expired', status: 402 };
+  if (!lenient) {
+    if (p.revocationDate) return { error: 'subscription_revoked', status: 402 };
+    if (!Number.isFinite(expires) || expires <= now) return { error: 'subscription_expired', status: 402 };
+  } else if (!Number.isFinite(expires) || expires <= 0) return { error: 'bad_transaction', status: 400 };
   const aat = typeof p.appAccountToken === 'string' && /^[0-9a-fA-F-]{36}$/.test(p.appAccountToken) ? p.appAccountToken.toLowerCase() : null;
-  return {
-    tx: {
-      original_transaction_id: orig, transaction_id: String(p.transactionId || ''), product_id: p.productId,
-      expires, environment: envName, app_account_token: aat,
-    },
+  const tx = {
+    original_transaction_id: orig, transaction_id: String(p.transactionId || ''), product_id: p.productId,
+    expires, environment: envName, app_account_token: aat,
   };
+  if (!lenient) return { tx };
+  const revoked = !!p.revocationDate;
+  if (revoked) { tx.revocation_date = Number(p.revocationDate) || now; tx.revocation_reason = p.revocationReason === undefined ? null : Number(p.revocationReason); }
+  return { tx, revoked, expired: !revoked && expires <= now };
 }

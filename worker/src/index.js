@@ -17,6 +17,8 @@
 //                                                     "Friendly messages" switch (src/profile.js)
 //   POST /devices/signout {link}                   -> "Not you? Sign out other devices" (signed, single-use,
 //                                                     24 h link from the magic-link email; POST only)
+//   GET  /devices, POST /devices/remove {handle}    -> cross-platform pass device list (web + app installs);
+//                                                     404 unless CROSS_PLATFORM_PASS=on (docs/CROSS-PLATFORM-PASS.md)
 //   POST /refund          pulled Dec 13 2026: answers 410 Gone
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
 //   POST /plans/set {lake, date} (token)            -> "Planning to go" (src/plans.js; 404 unless SOCIAL_PLANS=on)
@@ -60,6 +62,7 @@ import { chatRoute, onScreenNameSaved, onAccountDeleted, afterAccountDeleted, ch
 import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
 import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
+import { crossEnabled, passEntitlement, devicesRoute } from './cross/pass.js'; // CROSS_PLATFORM_PASS (default off)
 import { appHousekeeping } from './app/store.js';
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
@@ -133,10 +136,10 @@ export async function rateLimited(env, bucket, key, limit, windowSec) {
 // ---------- tokens ----------
 async function tokenFor(env, acct) {
   const now = nowMs(env);
-  const ent = entitlement(acct, now);
+  const ent = passEntitlement(env, acct, now); // = entitlement() unless CROSS_PLATFORM_PASS is on (then App Store counts too)
   const exp = Math.floor(Math.min(ent.until || now + 86400e3, now + MAX_TOKEN_SECONDS * 1000) / 1000);
   const st = ent.state === 'paid' ? 'paid' : ent.state === 'trial' ? 'trial' : 'free';
-  return { token: await signToken(env.HMAC_SECRET, { sub: acct.id, st, exp, iat: Math.floor(now / 1000) }), state: st, until: ent.until, profile: profileOf(acct) };
+  return { token: await signToken(env.HMAC_SECRET, { sub: acct.id, st, exp, iat: Math.floor(now / 1000) }), state: st, until: ent.until, profile: profileOf(acct), ...(crossEnabled(env) ? { source: ent.source } : {}) };
 }
 /** Token + KV record + device check. Returns {acct} or {res} (a 401 to send back).
  *  {app: true}: an app session token (src/app/session.js, only while SOCIAL_APP_ACCOUNTS="on") is accepted
@@ -215,6 +218,8 @@ async function checkout(env, req) {
   if (await rateLimited(env, 'checkout', acct.id, 10, 3600)) return json(env, req, 429, { error: 'rate_limited' });
   const ent = entitlement(acct, nowMs(env));
   if (ent.state === 'paid' && acct.subscription_id) return json(env, req, 409, { error: 'already_paid' });
+  // Cross pass on: an active App Store subscription already unlocks the web pass; never bill twice.
+  if (crossEnabled(env) && passEntitlement(env, acct, nowMs(env)).source === 'app') return json(env, req, 409, { error: 'already_paid', source: 'app' });
   const s = await createCheckoutSession(env, acct, CONFIG, fx(env));
   return json(env, req, 200, { url: s.url });
 }
@@ -282,7 +287,7 @@ async function topo(env, req, path) {
   if (!TOPO_FILE.test(path)) return json(env, req, 404, { error: 'not_found' });
   const { acct, res } = await authAccount(env, req); // token + KV re-check (revocations apply at once) + device
   if (res) return res;
-  const ent = entitlement(acct, nowMs(env));
+  const ent = passEntitlement(env, acct, nowMs(env));
   if (ent.state === 'free') return json(env, req, 402, { error: 'pass_required' });
   const obj = await env.TOPO.get(path.slice('/topo/'.length));
   if (!obj) return json(env, req, 404, { error: 'not_found' });
@@ -406,7 +411,7 @@ export async function runReminders(env) {
       const at = rest.slice(0, 24), id = rest.slice(25);
       if (at > nowIso) continue; // not due yet (keys sort by time)
       const acct = await getAccount(env, id);
-      const ent = entitlement(acct, now);
+      const ent = passEntitlement(env, acct, now);
       if (acct && ent.state === 'trial' && !acct.trial_reminded && !acct.reminders_opt_out) {
         const sig = await unsubscribeSig(env, id);
         const msg = trialReminderEmail({
@@ -428,6 +433,21 @@ export async function runReminders(env) {
   return { sent, skipped };
 }
 
+/** Cross-platform pass device list for the pass page (src/cross/pass.js): GET /devices, POST /devices/remove.
+ *  Flag off: the same 404 as any unknown route. Web tokens only (the app uses /app/devices). */
+async function webDevicesRoute(env, req, p) {
+  if (!crossEnabled(env)) return json(env, req, 404, { error: 'not_found' });
+  const { acct, res } = await authAccount(env, req);
+  if (res) return res;
+  const now = nowMs(env);
+  const out = (status, b) => json(env, req, status, b);
+  const r = await devicesRoute(env, req, p, {
+    out, body, acct, dev: deviceIdFrom(req), pruneAppSessions, listPath: '/devices', removePath: '/devices/remove',
+    save: (a) => putAccount(env, a, now),
+  });
+  return r || json(env, req, 404, { error: 'not_found' });
+}
+
 /** "Who's going" (src/plans.js). Same answer as an unknown route while SOCIAL_PLANS is not "on". */
 async function plansRoute(env, req, p, url) {
   if (!plansEnabled(env)) return json(env, req, 404, { error: 'not_found' });
@@ -438,7 +458,7 @@ async function plansRoute(env, req, p, url) {
   const { acct, res } = await authAccount(env, req); // token + KV re-check + device check
   if (res) return res;
   const now = nowMs(env);
-  const ent = entitlement(acct, now);
+  const ent = passEntitlement(env, acct, now);
   if (read) {
     if (ent.state === 'free') return json(env, req, 402, { error: 'pass_required' });
     if (p === '/plans/mine') return json(env, req, 200, { plans: await myPlans(env, acct, now) });
@@ -507,6 +527,7 @@ export default {
       if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
       if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
       if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
+      if (p === '/devices' || p === '/devices/remove') return await webDevicesRoute(env, req, p);
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
         if (p === '/restore') return await authStart(env, req, 'signin');
