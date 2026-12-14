@@ -17,7 +17,7 @@
 //                                                     "Friendly messages" switch (src/profile.js)
 //   POST /devices/signout {link}                   -> "Not you? Sign out other devices" (signed, single-use,
 //                                                     24 h link from the magic-link email; POST only)
-//   POST /refund          (token)                  -> self-serve refund within 7 days (src/refund.js)
+//   POST /refund          pulled Dec 13 2026: answers 410 Gone
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
 //   POST /plans/set {lake, date} (token)            -> "Planning to go" (src/plans.js; 404 unless SOCIAL_PLANS=on)
 //   POST /plans/cancel {date}   (token)             -> cancel that day's plan
@@ -51,7 +51,6 @@ import {
   verifyStripeSignature, createCheckoutSession, getCheckoutSession, createPortalSession, applyEvent,
   accountIdFromObject, subscriptionIdFromObject, stripeApi,
 } from './stripe.js';
-import { requestRefund } from './refund.js';
 import {
   plansEnabled, planBlock, validDate, validLake, setPlan, cancelPlan, myPlans, bandedCounts, purgePlans,
   reconcilePlans, phxDate, publicCounts, PUBLIC_MAX_AGE,
@@ -243,14 +242,6 @@ async function portal(env, req) {
   const site = env.SITE_ORIGIN || CONFIG.site_origin;
   const s = await createPortalSession(env, acct.customer_id, `${site}/paid/pass.html`, fx(env));
   return json(env, req, 200, { url: s.url });
-}
-
-async function refund(env, req) {
-  const { acct, res } = await authAccount(env, req); // token + KV re-check + device check, like the other authed routes
-  if (res) return res;
-  if (await rateLimited(env, 'refund', acct.id, 10, 3600)) return json(env, req, 429, { error: 'rate_limited' });
-  const r = await requestRefund(env, acct, nowMs(env), fx(env));
-  return json(env, req, r.status, r.status < 300 ? { ...r.body, ...(await tokenFor(env, acct)) } : r.body);
 }
 
 export async function webhook(env, req) {
@@ -528,7 +519,7 @@ export default {
         if (p === '/account/delete') return await deleteMe(env, req);
         if (p === '/account/profile') return await saveProfile(env, req);
         if (p === '/devices/signout') return await devicesSignout(env, req);
-        if (p === '/refund') return await refund(env, req);
+        if (p === '/refund') return json(env, req, 410, { error: 'gone' }); // self-serve refund pulled Dec 13 2026
       }
       if (req.method === 'GET') {
         if (p.startsWith('/topo/')) return await topo(env, req, p);
