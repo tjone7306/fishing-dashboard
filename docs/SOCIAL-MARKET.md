@@ -302,6 +302,15 @@ this API; "Message seller" opens the existing chat client on the listing thread.
 | 89b78a5 | Worker: `/market/*`, migration 0400, rules, lifecycle, lazy expiry + sweep, search, caps, reports, blocks, admin, moderation hook, photo interface, account deletion; chat listing threads |
 | 69ec590, 6943499 | Web: `paid/market.html` + `market.js` / `market-core.js` / `market.css`, pass-page button (`market-boot.js`), lake strip (`market-lake.js` + `scripts/market_hook.py`), chat hand-off |
 
+**Independent review (5 findings, all fixed with tests, each test fails on the old code):** (1) a listing
+that expired while in review could be renewed straight to live: it now comes back in review, and an edit of an
+expired listing keeps a review result for the renewal; (2) "Mark sold" on a held listing made it public: sold
+is now only allowed from live (or expired with no review note) and sold rows with a review note stay hidden;
+(3) an edit or sold/remove racing a takedown or 3rd report could undo it: the write now requires the status it
+read; (4) rate-limited creates/edits still made the moderation call: the limit is checked first, and claimed
+photos are released when refused; (5) parallel renewals could pass the live cap: re-checked after the write
+and rolled back.
+
 **Shared files touched (merge with C1/C2/C3 later; every change is a small hook):**
 - `worker/src/chat/service.js` (**shared chat code**): `openThread` accepts `listing_id` only through
   `registerListingResolver()`; with no resolver or `SOCIAL_MARKET` off the answer is the old
@@ -315,7 +324,7 @@ this API; "Message seller" opens the existing chat client on the listing thread.
 - `scripts/build_site.sh`: one `market_hook.py` line (changes nothing while the flag is off).
 - `docs/chat-api.md`: the `listing_id` paragraph in section 4.
 
-**Tests at the end of the phase:** worker vitest 250 passed (41 marketplace); paid node --test 171 pass / 0 fail
+**Tests at the end of the phase:** worker vitest 256 passed (47 marketplace); paid node --test 171 pass / 0 fail
 (21 marketplace + 1 chat hand-off); python 45 OK (5 market hook). Flags-off proofs: every `/market/*` is a 404
 with the database never touched; the cron skips; chat refuses listing ids exactly as before; pass page, lake
 pages and index unchanged with the flag off (no DOM change, no request; lake pages byte-identical because the

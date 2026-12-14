@@ -266,7 +266,7 @@ export class MarketUI {
     const editable = ['active', 'pending', 'expired'].includes(l.status);
     if (editable) row.append(el(d, 'a', { class: 'btn', href: '#edit=' + l.id, text: 'Edit' }));
     if (l.can_renew) row.append(el(d, 'button', { type: 'button', onclick: act('renew', 'Renewed for 30 more days.'), text: 'Renew' }));
-    if (editable) row.append(el(d, 'button', { type: 'button', onclick: act('sold', 'Marked sold. Nice!'), text: 'Mark sold' }));
+    if (l.status === 'active') row.append(el(d, 'button', { type: 'button', onclick: act('sold', 'Marked sold. Nice!'), text: 'Mark sold' })); // in review: remove only
     if (editable || l.status === 'sold') row.append(el(d, 'button', { type: 'button', onclick: act('remove', 'Removed from the marketplace.'), text: 'Remove' }));
     row.append(el(d, 'button', { type: 'button', class: 'danger', onclick: () => this.confirmRow(host, 'Delete this listing for good? This can\'t be undone.', 'Delete', act('delete', 'Listing deleted.')), text: 'Delete' }));
     return row;

@@ -418,6 +418,7 @@ test('UI: my listings shows status, expiry and the right actions', { skip: !JSDO
   assert.match(rows[1].textContent, /moderator is checking/);
   assert.ok([...rows[0].querySelectorAll('button')].some((b) => b.textContent === 'Renew'));
   assert.ok(![...rows[2].querySelectorAll('button')].some((b) => b.textContent === 'Mark sold'));
+  assert.ok(![...rows[1].querySelectorAll('button')].some((b) => b.textContent === 'Mark sold'), 'in review: no Mark sold');
   const e = await page('#mine');
   assert.match(e.d.getElementById('mk-view').textContent, /Nothing listed yet/);
 });

@@ -142,6 +142,7 @@ export async function visibleTo(env, me, row, now) {
   if (row.seller_id === me) return true;
   const st = effectiveStatus(row, now);
   if (st !== 'active' && st !== 'sold') return false;
+  if (st === 'sold' && row.mod_note) return false; // never cleared review: stays hidden (defence in depth)
   if (await blockedEither(env, me, row.seller_id)) return false;
   return !(await isBanned(env, row.seller_id, now));
 }
@@ -322,6 +323,8 @@ export async function createListing(env, acct, b, now, fetchFn) {
   if (val.error) return fail(val.error, { field: val.field, message: val.message });
   const v = val.value;
   if ((await liveCount(env, me, now)) >= maxActive(env)) return fail('too_many_listings', { message: `You can have up to ${maxActive(env)} listings up at once. Mark one sold or remove one first.` });
+  const early = await waitFor(env, 'create', me, now, false); // before the moderation call (it may cost money)
+  if (early) return limited(early);
   const s = await screen(env, v, fetchFn);
   if (s.error) return s;
   const id = 'ml_' + randomId(12);
@@ -365,20 +368,29 @@ export async function editListing(env, acct, id, b, now, fetchFn) {
   const val = R.validateListing(b, cur);
   if (val.error) return fail(val.error, { field: val.field, message: val.message });
   const v = val.value;
+  const early = await waitFor(env, 'edit', me, now, false); // before the moderation call (it may cost money)
+  if (early) return limited(early);
   const s = await screen(env, v, fetchFn);
   if (s.error) return s;
   const photoErr = await claimPhotos(env, me, id, v.photos, cur.photos);
   if (photoErr) return fail(photoErr.error, photoErr);
+  const fresh = v.photos.filter((p) => !cur.photos.includes(p));
   const wait = await takeSlot(env, 'edit', me, now);
-  if (wait) return limited(wait);
-  // In review stays in review until a moderator looks (an edit can't clear reports); expired stays expired.
+  if (wait) { await releasePhotos(env, me, fresh); return limited(wait); }
+  // In review stays in review until a moderator looks (an edit can't clear reports); expired stays expired but
+  // remembers a review result (mod_note), so renewing it brings it back in review, never straight live.
   let status = row.status, note = row.mod_note;
   if (row.status === 'active' && s.state === 'pending') { status = 'pending'; note = s.note; }
-  if (row.status === 'pending' && s.state === 'pending' && !String(note || '').startsWith('reports')) note = s.note;
-  await db(env).prepare(`UPDATE market_listings SET title = ?, category = ?, condition = ?, price = ?, area = ?, region = ?, lake = ?,
-      description = ?, photos = ?, search = ?, status = ?, mod_note = ?, updated_at = ? WHERE id = ? AND seller_id = ?`)
+  if ((row.status === 'pending' || row.status === 'expired') && s.state === 'pending' && !String(note || '').startsWith('reports')) note = s.note;
+  // Only if nothing changed the row meanwhile (a takedown or a 3rd report during the moderation call wins).
+  const u = await db(env).prepare(`UPDATE market_listings SET title = ?, category = ?, condition = ?, price = ?, area = ?, region = ?, lake = ?,
+      description = ?, photos = ?, search = ?, status = ?, mod_note = ?, updated_at = ? WHERE id = ? AND seller_id = ? AND status = ? AND mod_note IS ?`)
     .bind(v.title, v.category, v.condition, v.price, v.area, v.region, v.lake, v.description, JSON.stringify(v.photos),
-      R.searchText(v), status, note, now, id, me).run();
+      R.searchText(v), status, note, now, id, me, row.status, row.mod_note).run();
+  if (!u.meta.changes) {
+    await releasePhotos(env, me, fresh);
+    return fail('cannot_edit', { message: 'This listing changed while you were editing it. Reload and try again.' });
+  }
   const dropped = cur.photos.filter((p) => !v.photos.includes(p));
   await releasePhotos(env, me, dropped);
   return { listing: await renderListing(env, me, await loadListing(env, id), now) };
@@ -396,9 +408,17 @@ export async function renewListing(env, acct, id, now) {
   if (row.status === 'expired' && (await liveCount(env, me, now)) >= maxActive(env)) return fail('too_many_listings', { message: `You can have up to ${maxActive(env)} listings up at once.` });
   const wait = await takeSlot(env, 'edit', me, now);
   if (wait) return limited(wait);
-  const r = await db(env).prepare(`UPDATE market_listings SET status = 'active', ended_at = NULL, renewals = renewals + 1, listed_at = ?, expires_at = ?, updated_at = ?
+  // A listing that expired while in review (mod_note set) comes back in review, never straight live.
+  const r = await db(env).prepare(`UPDATE market_listings SET status = CASE WHEN mod_note IS NULL THEN 'active' ELSE 'pending' END,
+      ended_at = NULL, renewals = renewals + 1, listed_at = ?, expires_at = ?, updated_at = ?
     WHERE id = ? AND seller_id = ? AND renewals < ? AND status IN ('active', 'expired')`).bind(now, now + LISTING_DAYS * DAY, now, id, me, MAX_RENEWALS).run();
   if (!r.meta.changes) return fail('cannot_renew');
+  // Re-check the cap after the write (parallel renewals of expired listings can't squeeze past it).
+  if (row.status === 'expired' && (await liveCount(env, me, now)) > maxActive(env)) {
+    await db(env).prepare(`UPDATE market_listings SET status = 'expired', ended_at = ?, renewals = ?, listed_at = ?, expires_at = ?, updated_at = ? WHERE id = ? AND seller_id = ?`)
+      .bind(row.ended_at, row.renewals, row.listed_at, row.expires_at, now, id, me).run();
+    return fail('too_many_listings', { message: `You can have up to ${maxActive(env)} listings up at once.` });
+  }
   return { listing: await renderListing(env, me, await loadListing(env, id), now) };
 }
 
@@ -408,13 +428,16 @@ export async function endListing(env, acct, id, to, now) {
   const o = await ownListing(env, me, id, now);
   if (o.error) return o.error;
   const row = o.row;
-  const from = to === 'sold' ? ['active', 'pending', 'expired'] : ['active', 'pending', 'expired', 'sold'];
   if (row.status === to) return { listing: await renderListing(env, me, row, now) };
-  if (!from.includes(row.status)) return fail('cannot_edit');
+  // Sold is public (buyers with the link see it), so only a listing that passed review can be marked sold;
+  // anything in review (or expired while in review) can only be removed or deleted.
+  const ok = to === 'sold' ? (row.status === 'active' || row.status === 'expired') && !row.mod_note : ['active', 'pending', 'expired', 'sold'].includes(row.status);
+  if (!ok) return fail('cannot_edit', to === 'sold' && row.mod_note ? { message: 'A listing in review can\'t be marked sold. Remove it instead.' } : {});
   const wait = await takeSlot(env, 'edit', me, now);
   if (wait) return limited(wait);
-  await db(env).prepare(`UPDATE market_listings SET status = ?, ended_at = COALESCE(CASE WHEN status IN ('expired', 'sold') THEN ended_at END, ?), updated_at = ? WHERE id = ? AND seller_id = ?`)
-    .bind(to, now, now, id, me).run();
+  const u = await db(env).prepare(`UPDATE market_listings SET status = ?, ended_at = COALESCE(CASE WHEN status IN ('expired', 'sold') THEN ended_at END, ?), updated_at = ? WHERE id = ? AND seller_id = ? AND status = ?`)
+    .bind(to, now, now, id, me, row.status).run();
+  if (!u.meta.changes) return fail('cannot_edit', { message: 'This listing changed meanwhile. Reload and try again.' });
   return { listing: await renderListing(env, me, await loadListing(env, id), now) };
 }
 

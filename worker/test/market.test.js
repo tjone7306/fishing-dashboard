@@ -499,6 +499,88 @@ describe('caps and rate limits', () => {
   });
 });
 
+// Fixes from the independent review (Dec 13 2026): review can't be skipped by expiry, renewal or "sold".
+describe('review holds (independent review fixes)', () => {
+  it('a listing that expires in review comes back in review on renew, never straight live', async () => {
+    const t = marketEnv();
+    const tim = await seller(t);
+    const ann = await member(t, 'ann@example.com', { name: 'Ann' });
+    const p = await list(t, tim, { ...REEL, description: 'Zelle only. Deposit to hold.' });
+    expect(p.listing.status).toBe('pending');
+    t.advance(31 * DAY);
+    expect((await J(await get(t, tim, `/market/listings/${p.listing.id}`))).listing.status).toBe('expired');
+    const r = await J(await post(t, tim, `/market/listings/${p.listing.id}/renew`));
+    expect(r.listing.status).toBe('pending');
+    expect((await J(await get(t, ann, `/market/listings/${p.listing.id}`))).status).toBe(404);
+  });
+  it('editing an expired listing into review-worthy text keeps the hold for the renewal', async () => {
+    const t = marketEnv();
+    const tim = await seller(t);
+    const { listing: L } = await list(t, tim, REEL);
+    t.advance(31 * DAY);
+    expect((await J(await post(t, tim, `/market/listings/${L.id}`, { description: 'Zelle only. Deposit to hold.' }))).listing.status).toBe('expired');
+    expect((await J(await post(t, tim, `/market/listings/${L.id}/renew`))).listing.status).toBe('pending');
+  });
+  it('mark sold is refused while in review (sold is public); remove still works', async () => {
+    const t = marketEnv();
+    const tim = await seller(t);
+    const ann = await member(t, 'ann@example.com', { name: 'Ann' });
+    const p = await list(t, tim, { ...REEL, description: 'Zelle only. Deposit to hold.' });
+    expect(await J(await post(t, tim, `/market/listings/${p.listing.id}/sold`))).toMatchObject({ status: 409, error: 'cannot_edit' });
+    t.advance(31 * DAY);
+    expect(await J(await post(t, tim, `/market/listings/${p.listing.id}/sold`))).toMatchObject({ status: 409, error: 'cannot_edit' });
+    expect((await J(await get(t, ann, `/market/listings/${p.listing.id}`))).status).toBe(404);
+    expect((await J(await post(t, tim, `/market/listings/${p.listing.id}/remove`))).listing.status).toBe('removed');
+    // and a sold row that somehow carries a review note is never shown to others
+    const { listing: L } = await list(t, tim, BOAT);
+    t.db.raw.prepare("UPDATE market_listings SET status = 'sold', mod_note = 'rule:x' WHERE id = ?").run(L.id);
+    expect((await J(await get(t, ann, `/market/listings/${L.id}`))).status).toBe(404);
+  });
+  it('an edit racing a takedown loses (status checked in the write)', async () => {
+    const t = marketEnv({ SOCIAL_MARKET_MODERATION: 'on', OPENAI_API_KEY: 'sk-test-not-real', CHAT_ADMIN_TOKEN: 'admin-token-for-tests-0123456789' });
+    const tim = await seller(t);
+    const { listing: L } = await list(t, tim, REEL);
+    // The moderation call is where the takedown lands.
+    t.respond((url) => {
+      if (!url.includes('/v1/moderations')) return null;
+      t.db.raw.prepare("UPDATE market_listings SET status = 'taken_down', mod_note = 'takedown:scam' WHERE id = ?").run(L.id);
+      return Response.json({ results: [{ flagged: false, categories: {}, category_scores: {} }] });
+    });
+    expect(await J(await post(t, tim, `/market/listings/${L.id}`, { price: 99 }))).toMatchObject({ status: 409, error: 'cannot_edit' });
+    expect(t.db.raw.prepare('SELECT status, price FROM market_listings WHERE id = ?').get(L.id)).toEqual({ status: 'taken_down', price: 120 });
+  });
+  it('a rate-limited create or edit makes no moderation call', async () => {
+    const t = marketEnv({ SOCIAL_MARKET_MODERATION: 'on', OPENAI_API_KEY: 'sk-test-not-real' });
+    const tim = await seller(t);
+    t.respond((url) => (url.includes('/v1/moderations') ? Response.json({ results: [{ flagged: false, categories: {}, category_scores: {} }] }) : null));
+    const n = () => t.calls.filter((c) => c.url.includes('moderations')).length;
+    for (let i = 0; i < 5; i++) await list(t, tim, { ...REEL, title: `Reel number ${i + 1} for sale` });
+    const before = n();
+    expect((await post(t, tim, '/market/listings', REEL)).status).toBe(429);
+    expect(n()).toBe(before);
+    const id = t.db.raw.prepare('SELECT id FROM market_listings LIMIT 1').get().id;
+    for (let i = 0; i < 30; i++) t.db.raw.prepare("INSERT INTO market_rl (account_id, kind, at) VALUES (?, 'edit', ?)").run(tim.id, t.now);
+    expect((await post(t, tim, `/market/listings/${id}`, { price: 5 })).status).toBe(429);
+    expect(n()).toBe(before);
+  });
+  it('parallel renewals of expired listings cannot pass the live cap', async () => {
+    const t = marketEnv({ SOCIAL_MARKET_MAX_ACTIVE: '3' });
+    t.db.jitter = true;
+    const tim = await seller(t);
+    const ids = [];
+    for (let i = 0; i < 3; i++) ids.push((await list(t, tim, { ...REEL, title: `Old reel number ${i + 1}` })).listing.id);
+    t.advance(31 * DAY);
+    ids.push((await list(t, tim, { ...REEL, title: 'Fresh reel number 1' })).listing.id);
+    ids.push((await list(t, tim, { ...REEL, title: 'Fresh reel number 2' })).listing.id);
+    const rs = await Promise.all(ids.slice(0, 3).map(async (id) => J(await post(t, tim, `/market/listings/${id}/renew`))));
+    for (const r of rs) expect(r.status === 200 || r.error === 'too_many_listings').toBe(true);
+    const live = t.db.raw.prepare("SELECT COUNT(*) AS n FROM market_listings WHERE status IN ('active', 'pending')").get().n;
+    expect(live).toBeLessThanOrEqual(3);
+    // refused renewals are rolled back completely (still expired, renewal not used)
+    for (const [i, r] of rs.entries()) if (r.status !== 200) expect(t.db.raw.prepare('SELECT status, renewals FROM market_listings WHERE id = ?').get(ids[i])).toEqual({ status: 'expired', renewals: 0 });
+  });
+});
+
 // ---------------------------------------------------------------------------------------------------------
 describe('reports, blocks, bans', () => {
   it('report reasons; one report per member; 3 different members put a live listing in review', async () => {
