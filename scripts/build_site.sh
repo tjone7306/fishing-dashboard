@@ -55,6 +55,10 @@ python3 scripts/sync_copperstate_sale.py --site-dir _site
 # Web pass (paid tier, branch web/paid-tier): premium.json is SITE ONLY (the iOS app never reads it).
 python3 scripts/build_premium_json.py --site-dir _site
 
+# Marketplace "Gear for sale near here" on the lake pages (docs/SOCIAL-MARKET.md): adds the script hook
+# only when PAID_CONFIG.SOCIAL_MARKET is true; with the flag off the pages are left byte-identical.
+python3 scripts/market_hook.py --site-dir _site
+
 if command -v sha256sum >/dev/null 2>&1; then
   sha() { sha256sum "$@"; }
 else

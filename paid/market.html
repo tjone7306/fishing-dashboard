@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gear for sale · b4u.fish members</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/paid.css">
+<link rel="stylesheet" href="./css/market.css">
+</head>
+<body>
+<main class="mk-main">
+  <header class="pbar"><a class="brand" href="../"><img src="../icon-b4u-192.png" alt="" width="30" height="30"><span>b4u<b>.fish</b></span></a> <span class="kicker">Marketplace</span></header>
+  <h1>Gear and boats for sale</h1>
+  <p class="mk-lead">Rods, reels, tackle, electronics, boats, kayaks and more from b4u.fish members near you.
+    Free to list. <b>Local pickup only</b>: no payments, shipping or fees through b4u.fish, and b4u.fish is not a party to any sale.</p>
+  <div id="mk-status" class="mk-status" role="status" aria-live="polite"></div>
+
+  <!-- Shown by paid/js/market.js; while PAID_CONFIG.SOCIAL_MARKET is false only #mk-off appears and no request is made. -->
+  <div class="card" id="mk-off" hidden><p>The marketplace isn't open yet. <a href="./pass.html">Back to your web pass</a></p></div>
+  <div class="card" id="mk-signin" hidden><p>The marketplace is for b4u.fish members. <a href="./pass.html">Sign in or start a free trial</a> to browse.</p></div>
+  <div class="card" id="mk-denied" hidden><p></p><a href="./pass.html">Your web pass</a></div>
+
+  <div id="mk-app" hidden>
+    <nav id="mk-nav" class="mk-nav" aria-label="Marketplace">
+      <a href="#browse" data-view="browse">Browse</a>
+      <a href="#new" data-view="new">Sell something</a>
+      <a href="#mine" data-view="mine">My listings</a>
+    </nav>
+    <section id="mk-view" class="card mk-view" aria-labelledby="mk-h"></section>
+  </div>
+  <p class="muted mk-foot">Questions or a problem with a listing? Use Report on the listing, or email
+    <a id="support-email" href="mailto:timjones+b4ufish@mail.grokbot.com">timjones+b4ufish@mail.grokbot.com</a>.
+    <a href="../privacy/">Privacy</a></p>
+</main>
+<script type="module" src="./js/market.js"></script>
+<script type="module" src="./js/chat-boot.js"></script>
+</body>
+</html>

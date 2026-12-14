@@ -497,3 +497,23 @@ test('CSS polish: no iOS focus zoom, safe areas, 44 px touch targets', () => {
   assert.match(css, /env\(safe-area-inset-bottom\)/);
   assert.match(css, /@media \(pointer: coarse\) \{\s*\.b4u-chat-icon \{ min-width: 44px; min-height: 44px;/);
 });
+
+// Marketplace "Message seller" hand-off (docs/SOCIAL-MARKET.md section 5): the market page opens the listing
+// thread itself and fires b4u-chat:open-thread; chat shows it with a "Listing:" line. Plain threads unchanged.
+test('UI: b4u-chat:open-thread opens a listing thread with its label; an empty detail just opens Messages', { skip: !JSDOM }, async () => {
+  const { d, dom } = await mounted();
+  const lt = { ...THREAD, id: 'th_listing_aaaaaaaaaaa', listing_id: 'ml_abcdefghijklmnop' };
+  d.dispatchEvent(new dom.window.CustomEvent('b4u-chat:open-thread', { detail: { thread: lt, label: '<b>Shimano</b> reel' } }));
+  await settle(10);
+  assert.equal(d.getElementById('b4u-chat').hidden, false);
+  assert.equal(d.querySelector('.b4u-chat-sub').textContent, 'Ann#1234 · Listing: <b>Shimano</b> reel');
+  assert.equal(d.querySelector('.b4u-chat-sub b'), null, 'label is text, never HTML');
+  // a plain thread keeps the old header
+  d.dispatchEvent(new dom.window.CustomEvent('b4u-chat:open-thread', { detail: { thread: THREAD } }));
+  await settle(10);
+  assert.equal(d.querySelector('.b4u-chat-sub').textContent, 'Ann#1234');
+  const m2 = await mounted();
+  m2.d.dispatchEvent(new m2.dom.window.CustomEvent('b4u-chat:open-thread', { detail: {} }));
+  await settle(10);
+  assert.equal(m2.d.getElementById('b4u-chat').hidden, false);
+});

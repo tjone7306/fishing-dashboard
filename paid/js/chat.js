@@ -79,6 +79,14 @@ export class ChatUI {
     this.pollUnread();
     const m = /^#chat=(.+)$/.exec((d.defaultView && d.defaultView.location && d.defaultView.location.hash) || '');
     if (m) { const h = decodeURIComponent(m[1]); if (looksLikeHandle(h)) this.openWith(h); }
+    // Marketplace "Message seller" (docs/SOCIAL-MARKET.md section 5) opens the listing thread itself with the
+    // normal POST /chat/threads {handle, listing_id} and hands it over here; detail {thread?, label?}.
+    d.addEventListener('b4u-chat:open-thread', (e) => this.openThreadEvent((e && e.detail) || {}));
+  }
+  async openThreadEvent({ thread, label }) {
+    if (thread && thread.listing_id && typeof label === 'string' && label) (this.listingLabels || (this.listingLabels = {}))[thread.listing_id] = label.slice(0, 80);
+    await this.open();
+    if (thread && thread.id && this.me.can_chat) await this.showThread(thread);
   }
 
   /** "Message" next to every [data-b4u-handle] that isn't you. */
@@ -370,7 +378,8 @@ export class ChatUI {
     this.view = 'thread';
     this.thread = t;
     const d = this.doc;
-    this.header(t.other.display_name, t.other.handle || '', { back: true, menu: !t.other.gone || t.blocked_by_me });
+    const listing = t.listing_id && this.listingLabels && this.listingLabels[t.listing_id];
+    this.header(t.other.display_name, [t.other.handle || '', listing ? 'Listing: ' + listing : ''].filter(Boolean).join(' · '), { back: true, menu: !t.other.gone || t.blocked_by_me });
     this.clear();
     this.older = el(d, 'button', { type: 'button', class: 'b4u-chat-older', hidden: true, onclick: async () => {
       const top = this.list.firstElementChild;
