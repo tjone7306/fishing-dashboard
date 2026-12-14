@@ -1,5 +1,6 @@
 """python3 -m unittest discover -s tests: scripts/anglers_hook.py (docs/SOCIAL-COUNTS.md)."""
 import importlib.util
+import re
 import os
 import pathlib
 import shutil
@@ -20,13 +21,12 @@ class T(unittest.TestCase):
         shutil.copytree(ROOT / "lake", d / "lake")
         (d / "paid" / "js").mkdir(parents=True)
         cfg = (ROOT / "paid" / "js" / "paid-config.js").read_text(encoding="utf-8")
-        if flag:
-            cfg = cfg.replace("SOCIAL_PLANS: false,", "SOCIAL_PLANS: true,")
+        cfg = re.sub(r"^(\s*SOCIAL_PLANS\s*:\s*)\w+(\s*,)", lambda m: m.group(1) + ("true" if flag else "false") + m.group(2), cfg, flags=re.M)
         (d / "paid" / "js" / "paid-config.js").write_text(cfg, encoding="utf-8")
         return d
 
-    def test_shipped_flag_is_off(self):
-        self.assertFalse(ah.flag_on((ROOT / "paid" / "js" / "paid-config.js").read_text(encoding="utf-8")))
+    def test_shipped_flag_is_on(self):  # angler counts ON (Tim OK, Dec 13 2026 8:55 PM)
+        self.assertTrue(ah.flag_on((ROOT / "paid" / "js" / "paid-config.js").read_text(encoding="utf-8")))
         self.assertTrue(ah.flag_on("  SOCIAL_PLANS: true,\n"))
         for v in ["false", "'true'", "1", "TRUE"]:
             self.assertFalse(ah.flag_on(f"  SOCIAL_PLANS: {v},\n"), v)
