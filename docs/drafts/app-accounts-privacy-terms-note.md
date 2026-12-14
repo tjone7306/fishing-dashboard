@@ -26,9 +26,10 @@ website (see *Signing in from the app*)."
   account to two devices, and to protect sign-in from abuse.
 - **Same account as the website:** if you sign in with the same email you use on b4u.fish, it is the same
   account (your web pass status and screen name carry over).
-- **Abuse protection:** to limit sign-in attempts, we count requests per network for up to 2 hours using a
-  scrambled form of your IP address that changes every day. The IP address itself is never stored.
-- **Where:** Cloudflare (Workers KV). Sign-in codes are sent by email through Resend.
+- **Abuse protection:** to limit sign-in attempts, we count requests per network using a scrambled form of
+  your IP address that changes every day; the counts are deleted after 2 days. The IP address itself is
+  never stored.
+- **Where:** Cloudflare (Workers KV and D1). Sign-in codes are sent by email through Resend.
 - **How long:** until you delete your account. Sign-in codes expire after 10 minutes; app sessions after 30 days
   unless refreshed.
 - **Deleting:** "Delete account" in the app (or "Delete my data" on the pass page) deletes the account, signs

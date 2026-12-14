@@ -344,7 +344,8 @@ POST /app/auth/email/start   {"email":"angler@example.com"}       -> {"ok":true,
 POST /app/auth/email/verify  {"email":"angler@example.com","code":"042917"}
 ```
 
-`start` emails a 6-digit code (valid 10 minutes; the code is in the email body, never the subject). Same
+`start` emails a 6-digit code (valid 10 minutes; the code is in the email body, never the subject) to the
+normalized address (lower case, `+tag` removed, Gmail dots removed: the address the account is keyed on). Same
 answer whether or not an account exists. `verify` answers `400 wrong_code` + `attempts_left` (5 tries per
 code), then `400 code_expired` (burned, expired or already used: ask for a new code), `400 bad_code` (not 6
 digits), `400 bad_email`, `400 disposable_email`. The account is the website's account for that email
@@ -401,7 +402,7 @@ already belongs to another b4u.fish account; it can move only after that account
 (`.appAccountToken(uuid)`) so the App Store transaction itself names the account; a transaction carrying
 another account's token is refused with `409`.
 
-**Later step (not built): App Store Server Notifications v2.** Renewals, refunds, revocations and
+**Later step (not built, REQUIRED before App Store members get chat): App Store Server Notifications v2.** Renewals, refunds, revocations and
 billing-retry results would arrive at a new `POST /app/store/notifications` (signed JWS, the same x5c
 verification as above), keyed by `originalTransactionId` → account (`ast:<id>` in KV, already written by
 this route). Until then the membership follows what the app sends; a refund is only seen when the app sends
@@ -413,6 +414,10 @@ a revoked transaction or the subscription lapses.
 |---|---|
 | `GET /app/me` | `{"account":{…as 14.3…}}` |
 | `POST /app/session/refresh` | `{"token":"as1.…","expires_at":…,"account":{…}}`; the old token stops working at once |
+
+One session per device: signing in again on the same device ends that device's previous session. A token
+also names the account record it was issued for, so a token from before an account deletion never works on
+an account made again later with the same email.
 | `POST /app/auth/signout` | `{"ok":true}`; this session ends |
 
 The same app token works on: all `/chat/*` routes (sections 2-10), `POST /account/profile`
@@ -440,7 +445,11 @@ plus storing the refresh token from exchanging the `authorization_code` at sign-
 ### 14.7 Limits (no Turnstile in the app)
 The website protects `/auth/start` with Cloudflare Turnstile. The app has no Turnstile, so the app routes use
 strict counters instead: per email (HMAC'd) and per network (the IP is HMAC'd with a key that changes every
-UTC day and kept only as a counter that expires within 2 hours; the IP itself is never stored).
+UTC day and kept only as a counter, deleted after 2 days; the IP itself is never stored). Counters, pending
+codes (attempt spent before the comparison) and used Sign in with Apple nonces are single atomic statements in
+D1 (`migrations/0002_app.sql`, the chat database), so parallel requests from many networks can't slip past
+them, which KV counters could not guarantee. With the flag on but no `CHAT_DB` binding, `/app/*` answers
+`503 {"error":"app_unavailable"}`.
 
 | What | Limit |
 |---|---|

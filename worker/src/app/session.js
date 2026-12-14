@@ -20,14 +20,19 @@ export const appAccountsEnabled = (env) => !!env && env.SOCIAL_APP_ACCOUNTS === 
 const sessKey = (sid) => 'aps:' + sid;
 
 export async function issueAppSession(env, acct, dev, now) {
+  // One session per device: a new sign-in on the same device ends the previous one, so the list on the
+  // record stays complete (at most one entry per listed device) and deletion can end every session.
+  await endAppSessions(env, acct, { devices: [dev], tombstone: false });
   const sid = randomId(18);
   const exp = Math.floor(now / 1000) + APP_SESSION_DAYS * 86400;
   await env.ACCOUNTS.put(sessKey(sid), JSON.stringify({ a: acct.id, d: dev, exp, created: now }), { expirationTtl: APP_SESSION_DAYS * 86400 });
   // Keep a short list on the record so deletion / device bumps can end the sessions.
   const live = (Array.isArray(acct.app_sessions) ? acct.app_sessions : []).filter((s) => s && s.exp > now / 1000);
   live.unshift({ sid, d: dev, exp });
-  acct.app_sessions = live.slice(0, 6);
-  const body = b64url(enc.encode(JSON.stringify({ s: sid, a: acct.id, exp })));
+  acct.app_sessions = live.slice(0, 8);
+  // c = the record's creation time: an account deleted and made again (same id, same email) never honours
+  // a token from before the deletion.
+  const body = b64url(enc.encode(JSON.stringify({ s: sid, a: acct.id, c: acct.created, exp })));
   const token = `as1.${body}.${b64url(await hmac(env.HMAC_SECRET, 'appsess1.' + body))}`;
   return { token, expires_at: exp * 1000, sid };
 }
@@ -45,7 +50,7 @@ export async function parseAppToken(env, token, now) {
   let p;
   try { p = JSON.parse(dec.decode(b64urlToBytes(parts[1]))); } catch (e) { return null; }
   if (!p || typeof p.s !== 'string' || typeof p.a !== 'string' || !(p.exp > now / 1000)) return null;
-  return { sid: p.s, a: p.a, exp: p.exp };
+  return { sid: p.s, a: p.a, c: p.c, exp: p.exp };
 }
 
 /**
@@ -60,7 +65,7 @@ export async function appSession(env, req, token, now) {
   if (!s || s.a !== p.a) return { error: 'signin' };
   if (s.bumped) return { error: 'device_removed' }; // tombstone: this device was bumped by the two-device limit
   const acct = await getAccount(env, p.a);
-  if (!acct) return { error: 'signin' };
+  if (!acct || acct.created !== p.c) return { error: 'signin' };
   const dev = deviceIdFrom(req);
   if (!dev || dev !== s.d || !deviceAllowed(acct, dev)) return { error: 'device_removed' };
   return { acct, sid: p.sid };
@@ -74,12 +79,12 @@ export async function endAppSession(env, acct, sid) {
 /** End the sessions of devices that were bumped off the two-device list (or all of them, on deletion).
  *  A bumped device's record becomes a small tombstone until the token would have expired, so the app is
  *  told device_removed (not just signin) and can explain why. */
-export async function endAppSessions(env, acct, { devices = null } = {}) {
+export async function endAppSessions(env, acct, { devices = null, tombstone = true } = {}) {
   const keep = [];
   const nowSec = Math.floor(Date.now() / 1000);
   for (const s of Array.isArray(acct.app_sessions) ? acct.app_sessions : []) {
     if (!s) continue;
-    if (devices === null) await env.ACCOUNTS.delete(sessKey(s.sid));
+    if (devices === null || (!tombstone && devices.includes(s.d))) await env.ACCOUNTS.delete(sessKey(s.sid));
     else if (devices.includes(s.d)) {
       await env.ACCOUNTS.put(sessKey(s.sid), JSON.stringify({ a: acct.id, d: s.d, bumped: true }), { expirationTtl: Math.max(60, Math.min(s.exp - nowSec, APP_SESSION_DAYS * 86400)) });
     } else keep.push(s);

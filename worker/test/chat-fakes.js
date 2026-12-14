@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { ChatThread } from '../src/chat/thread-do.js';
 
-const MIGRATION = new URL('../migrations/0001_chat.sql', import.meta.url);
+const MIGRATIONS = ['0001_chat.sql', '0002_app.sql'].map((f) => new URL('../migrations/' + f, import.meta.url));
 
 function toSql(v) {
   if (v === undefined) throw new Error('D1_TYPE_ERROR: undefined bound'); // D1 refuses undefined too
@@ -39,7 +39,7 @@ class Stmt {
 export class FakeD1 {
   constructor() {
     this.raw = new DatabaseSync(':memory:');
-    this.raw.exec(readFileSync(MIGRATION, 'utf8'));
+    for (const m of MIGRATIONS) this.raw.exec(readFileSync(m, 'utf8'));
   }
   prepare(sql) { return new Stmt(this, sql); }
   async batch(stmts) {

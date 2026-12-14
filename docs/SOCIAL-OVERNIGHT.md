@@ -63,9 +63,10 @@ Routes: `POST /app/auth/apple`, `POST /app/auth/email/start`, `POST /app/auth/em
 `POST /app/link-transaction`, `GET /app/me`, `POST /app/session/refresh`, `POST /app/auth/signout`.
 
 KV keys added (all in `ACCOUNTS`): `apple:<sub>` → account id, `ast:<originalTransactionId>` → account id,
-`aat:<appAccountToken>` → account id, `aps:<session id>` (app session, 30-day TTL), `apc:<account id>` (pending
-email code, 10-minute TTL), `siwan:<nonce hash>` (used SIWA nonces, ~10 minutes), `apple:jwks` (Apple's
-public keys, 1 day). Account record fields added: `apple_sub`, `email_private_relay`, `app_sessions`
+`aat:<appAccountToken>` → account id, `aps:<session id>` (app session, 30-day TTL, one per device),
+`apple:jwks` (Apple's public keys, 1 day). D1 (`CHAT_DB`, `migrations/0002_app.sql`): `app_codes` (pending
+email code per account id, HMAC'd), `app_counters` (atomic sign-in limit windows, HMAC'd keys),
+`app_nonces` (used Sign in with Apple nonces); the hourly cron cleans all three. Account record fields added: `apple_sub`, `email_private_relay`, `app_sessions`
 (`[{sid, d, exp}]`), `app_account_token`, `app_store` (`{source, original_transaction_id, product_id,
 environment, expires, linked_at, …}`), `app_paid_until` (ms, read by chat's membership check).
 
@@ -80,8 +81,9 @@ Decisions taken (defaults, Tim can change):
 - **App sessions** last 30 days, refreshable, pinned to the device, and count toward the same two-device
   limit as browsers.
 - **No Turnstile in the app:** strict per-email and per-network limits instead (docs/chat-api.md 14.7). This is
-  the first per-IP counting in the Worker: the IP is HMAC'd with a daily-changing key, only as a counter that
-  expires within 2 hours, never stored. Trade-off: up to 5 unwanted code emails an hour to an address; shared
+  the first per-IP counting in the Worker: the IP is HMAC'd with a daily-changing key, only as a counter
+  (deleted after 2 days), never stored. Counters are atomic D1 statements (KV counters can be raced by
+  parallel requests; an independent security review caught that and it was fixed before commit). Trade-off: up to 5 unwanted code emails an hour to an address; shared
   networks (carrier NAT) share a counter. App Attest could replace it later.
 - **Full name from Apple is never requested**: members pick a screen name, real names are never needed.
 
@@ -136,8 +138,10 @@ HMAC ids; **no emails in D1**. The Durable Object stores nothing; D1 is the only
    `docs/SOCIAL-ENTITLEMENTS-PROPOSED.md`), update the App Store privacy label (see
    `docs/drafts/app-accounts-privacy-terms-note.md`), and test with TestFlight + `APP_STORE_ALLOW_SANDBOX="true"`
    on a NON-production Worker only.
-6. Later: App Store Server Notifications v2 (`POST /app/store/notifications`, same x5c check) for renewals and
-   refunds, and real SIWA token revocation.
+6. **Before App Store members get chat:** App Store Server Notifications v2 (`POST /app/store/notifications`,
+   same x5c check) so refunds and revocations end the membership (today a refunded subscription keeps
+   social access until its expiry + 7 days). Also real SIWA token revocation.
+7. Apply `migrations/0002_app.sql` with the chat migration (`wrangler d1 migrations apply CHAT_DB --remote`).
 
 ## 6. Moderation runbook (Tim)
 - Open reports: `curl -H "Authorization: Bearer $CHAT_ADMIN_TOKEN" $WORKER/chat/admin/reports`
@@ -169,7 +173,7 @@ HMAC ids; **no emails in D1**. The Durable Object stores nothing; D1 is the only
 - Python: `python3 -m unittest discover -s tests`: 40 OK.
 
 ### Tests at the end of A2 (Dec 13 2026)
-- Worker: 186 passed (32 app accounts, 31 chat). Real local wrangler `npm run e2e:chat`: 14 passed (3 app).
+- Worker: 195 passed (41 app accounts, 31 chat). Real local wrangler `npm run e2e:chat`: 14 passed (3 app).
 - Web: 143 passed, 0 failed. Python: 40 OK.
 
 ## 9. Open decisions for Tim

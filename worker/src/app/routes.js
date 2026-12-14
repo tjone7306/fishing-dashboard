@@ -25,10 +25,12 @@ import { getHandle, formatHandle } from '../chat/handles.js';
 import { verifyIdentityToken, verifiedEmail, revokeAppleTokens } from './siwa.js';
 import { verifyTransaction } from './storekit.js';
 import { appAccountsEnabled, issueAppSession, appSession, endAppSession, endAppSessions } from './session.js';
+import { appDbReady, overLimit, saveCode, takeAttempt, consumeCode, dropCode } from './store.js';
 
 export const CODE_TTL_SEC = 10 * 60;
 export const CODE_MAX_TRIES = 5;
-/** Strict limits (no Turnstile in the app). Counted per HMAC'd email / account and per HMAC'd IP. */
+/** Strict limits (no Turnstile in the app). Counted per HMAC'd email / account and per HMAC'd IP, with
+ *  atomic D1 counters (store.js), so parallel requests can't slip past them. */
 export const APP_LIMITS = {
   code_per_email: [5, 3600],      // codes sent to one address per hour
   code_per_ip: [10, 3600],        // code requests from one network per hour
@@ -40,7 +42,7 @@ export const APP_LIMITS = {
 
 /**
  * Per-IP limiter key. The IP is never stored: the key is an HMAC of (day, IP) that changes every UTC day,
- * and the counters expire within 2 hours. (The web routes use Turnstile instead and no IP at all;
+ * and the counters are deleted after 2 days by the hourly cleanup. (The web routes use Turnstile instead and no IP at all;
  * the app has no Turnstile, so this is the trade-off, see docs/SOCIAL-OVERNIGHT.md.)
  */
 export async function ipKey(env, req, now) {
@@ -134,15 +136,16 @@ export async function purgeAppAccount(env, acct) {
   if (acct.app_account_token) await env.ACCOUNTS.delete('aat:' + acct.app_account_token);
   const orig = acct.app_store && acct.app_store.original_transaction_id;
   if (orig && (await env.ACCOUNTS.get('ast:' + orig)) === acct.id) await env.ACCOUNTS.delete('ast:' + orig);
-  await env.ACCOUNTS.delete('apc:' + acct.id);
+  await dropCode(env, acct.id);
   return { siwa_revoke: revokeAppleTokens(env, acct) };
 }
 
 export async function appRoute(env, req, p, h) {
-  const { json, body, now, fx, rateLimited } = h;
+  const { json, body, now, fx } = h;
   const out = (status, b, extra) => json(env, req, status, b, extra);
   if (!appAccountsEnabled(env)) return out(404, { error: 'not_found' });
-  const limited = async (bucket, key, [limit, win]) => rateLimited(env, bucket, key, limit, win);
+  if (!appDbReady(env)) return out(503, { error: 'app_unavailable' }); // needs CHAT_DB (same database as chat)
+  const limited = async (bucket, key, [limit, win]) => overLimit(env, `${bucket}:${key}`, limit, win, now);
   const tooMany = () => out(429, { error: 'rate_limited', retry_after: 3600 }, { 'Retry-After': '3600' });
   const dev = deviceIdFrom(req);
 
@@ -167,10 +170,11 @@ export async function appRoute(env, req, p, h) {
     const id = await accountId(env, email);
     if (await limited('app_code', id, APP_LIMITS.code_per_email)) return tooMany();
     const code = sixDigits();
-    await env.ACCOUNTS.put('apc:' + id, JSON.stringify({ h: await codeHash(env, id, code), tries: 0, exp: now + CODE_TTL_SEC * 1000, email: String(b.email).trim() }),
-      { expirationTtl: CODE_TTL_SEC });
+    await saveCode(env, id, await codeHash(env, id, code), now + CODE_TTL_SEC * 1000, now);
     const name = greetingName(await getAccount(env, id).catch(() => null));
-    await sendEmail(env, { to: String(b.email).trim(), ...appCodeEmail({ code, minutes: CODE_TTL_SEC / 60, name }) }, fx);
+    // Sent to the NORMALIZED address (the one the account id is made from), so a "+tag" variant typed by
+    // someone else can never receive the code for another mailbox's account.
+    await sendEmail(env, { to: email, ...appCodeEmail({ code, minutes: CODE_TTL_SEC / 60, name }) }, fx);
     return out(200, { ok: true, expires_in: CODE_TTL_SEC }); // same answer whether or not the account exists
   }
 
@@ -183,19 +187,18 @@ export async function appRoute(env, req, p, h) {
     if (await limited('app_ip_verify', await ipKey(env, req, now), APP_LIMITS.verify_per_ip)) return tooMany();
     const id = await accountId(env, email);
     if (await limited('app_verify', id, APP_LIMITS.verify_per_email)) return tooMany();
-    const rec = await env.ACCOUNTS.get('apc:' + id, 'json');
-    if (!rec || !(rec.exp > now)) return out(400, { error: 'code_expired' });
-    if (!safeEqual(await codeHash(env, id, b.code), rec.h)) {
-      rec.tries = (rec.tries || 0) + 1;
+    // The attempt is spent atomically BEFORE the comparison: at most CODE_MAX_TRIES guesses per code, even in parallel.
+    const rec = await takeAttempt(env, id, CODE_MAX_TRIES, now);
+    if (!rec) return out(400, { error: 'code_expired' });
+    if (!safeEqual(await codeHash(env, id, b.code), rec.hash)) {
       const left = CODE_MAX_TRIES - rec.tries;
-      if (left <= 0) await env.ACCOUNTS.delete('apc:' + id); // burned: ask for a new code
-      else await env.ACCOUNTS.put('apc:' + id, JSON.stringify(rec), { expirationTtl: Math.max(60, Math.ceil((rec.exp - now) / 1000)) });
+      if (left <= 0) await dropCode(env, id); // burned: ask for a new code
       return out(400, { error: left <= 0 ? 'code_expired' : 'wrong_code', attempts_left: Math.max(0, left) });
     }
-    await env.ACCOUNTS.delete('apc:' + id); // single use
+    if (!(await consumeCode(env, id, rec.hash))) return out(400, { error: 'code_expired' }); // single use, also under races
     let acct = await getAccount(env, id);
     const created = !acct;
-    if (!acct) acct = newAccount(id, rec.email, now);
+    if (!acct) acct = newAccount(id, String(b.email).trim(), now);
     return out(200, await startSession(env, acct, dev, now, { created, linked: created ? 'new' : 'email' }));
   }
 

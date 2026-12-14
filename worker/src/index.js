@@ -59,7 +59,8 @@ import { cleanScreenName, profileOf, greetingName } from './profile.js';
 import { chatRoute, onScreenNameSaved, onAccountDeleted, chatCron } from './chat/routes.js';
 import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
-import { appSession, pruneAppSessions } from './app/session.js';
+import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
+import { appHousekeeping } from './app/store.js';
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
 
@@ -98,7 +99,8 @@ function json(env, req, status, body, extra = {}) {
   });
 }
 async function body(req) {
-  try { return await req.json(); } catch (e) { return {}; }
+  // Always an object: a JSON body of null, a number or an array would otherwise throw in the handlers (500).
+  try { const j = await req.json(); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch (e) { return {}; }
 }
 
 // ---------- abuse protection ----------
@@ -493,7 +495,7 @@ export default {
       if (p.startsWith('/__e2e/')) return await e2eRoute(env, req, p);
       if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
       if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
-      if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env), rateLimited });
+      if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
         if (p === '/restore') return await authStart(env, req, 'signin');
@@ -522,5 +524,6 @@ export default {
     ctx.waitUntil(withE2EClock(env).then(runReminders));
     if (plansEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => reconcilePlans(e, nowMs(e))));
     if (chatEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => chatCron(e, nowMs(e))));
+    if (appAccountsEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => appHousekeeping(e, nowMs(e))));
   },
 };

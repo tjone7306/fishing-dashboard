@@ -6,11 +6,12 @@
 //     cached (memory + KV for a day; refetched at most once a minute when an unknown kid shows up);
 //   - iss = https://appleid.apple.com, aud = one of APPLE_SIWA_AUDIENCES (default the app's bundle id
 //     com.tim.lakeglance), exp in the future, iat not in the future;
-//   - nonce claim = SHA-256 hex(raw nonce), and that nonce has not been used before (replay guard, KV,
-//     kept until the token would have expired anyway).
+//   - nonce claim = SHA-256 hex(raw nonce), and that nonce has not been used before (replay guard, an
+//     atomic insert in D1 app_nonces, kept until the token would have expired anyway).
 // Never calls Apple in tests: the keys come through env.__fetch (helpers.js) like every other outbound call.
 import { decodeJws, verifyJwsRs256, sha256Hex } from './jose.js';
 import { apiBase } from '../guard.js';
+import { firstUseOfNonce } from './store.js';
 
 export const APPLE_ISSUER = 'https://appleid.apple.com';
 export const APPLE_KEYS_PATH = '/auth/keys';
@@ -79,9 +80,8 @@ export async function verifyIdentityToken(env, token, rawNonce, now, fetchFn) {
   if (typeof c.sub !== 'string' || !SUB_RE.test(c.sub)) return bad('bad_token');
   if (typeof rawNonce !== 'string' || !NONCE_RE.test(rawNonce) || typeof c.nonce !== 'string') return bad('bad_nonce', 400);
   if (c.nonce !== (await sha256Hex(rawNonce))) return bad('bad_nonce', 400);
-  const seenKey = 'siwan:' + c.nonce;
-  if (await env.ACCOUNTS.get(seenKey)) return bad('token_replayed');
-  await env.ACCOUNTS.put(seenKey, '1', { expirationTtl: Math.max(60, c.exp - nowSec + SKEW_SEC) });
+  // Replay guard: one atomic INSERT in D1 (a KV read-then-write could let two parallel requests through).
+  if (!(await firstUseOfNonce(env, c.nonce, (c.exp + SKEW_SEC) * 1000))) return bad('token_replayed');
   return { claims: c };
 }
 

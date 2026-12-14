@@ -1,7 +1,7 @@
 // App account wiring (src/app/*, docs/chat-api.md section 14): Sign in with Apple, app email code,
 // app sessions (device limit, refresh, sign-out, deletion), StoreKit 2 transaction linking, and an App
 // Store member chatting with a web member in the one chat system. Apple is faked (app-fakes.js).
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import worker from '../src/index.js';
 import { accountId, getAccount, putAccount } from '../src/store.js';
 import { DEVICE_HEADER } from '../src/devices.js';
@@ -25,6 +25,7 @@ async function appEnv(over = {}) {
   t.apple = await FakeApple.create();
   t.respond(t.apple.responder());
   resetAppleKeyCache();
+  t.d1 = withChat(t.env).db; // app state (counters, codes, nonces) lives in the same D1 as chat
   t.env.SOCIAL_APP_ACCOUNTS = 'on';
   Object.assign(t.env, over);
   return t;
@@ -93,7 +94,6 @@ describe('flag off (default)', () => {
 
   it('an app token issued while on stops working everywhere once the flag is off', async () => {
     const t = await appEnv();
-    withChat(t.env);
     const s = await apple(t);
     expect(s.status).toBe(200);
     t.env.SOCIAL_APP_ACCOUNTS = 'off';
@@ -247,8 +247,10 @@ describe('Sign in with Apple', () => {
     expect(r.status).toBe(429);
     expect(r.headers.get('Retry-After')).toBe('3600');
     expect((await apple(t, { ip: '198.51.100.10' })).status).toBe(200); // another network is fine
-    // the IP is never stored: only HMAC'd, day-scoped counter keys
-    expect([...t.env.ACCOUNTS.m.keys()].join(' ')).not.toContain('198.51.100');
+    // the IP is never stored: only HMAC'd, day-scoped counter keys (D1 app_counters), nothing in KV
+    const keys = t.d1.raw.prepare('SELECT k FROM app_counters').all().map((r) => r.k);
+    expect(keys.some((k) => k.startsWith('app_ip:'))).toBe(true);
+    expect(keys.join(' ') + [...t.env.ACCOUNTS.m.keys()].join(' ')).not.toContain('198.51.100');
   });
 });
 
@@ -545,7 +547,6 @@ describe('account deletion covers app accounts', () => {
 describe('one system: an App Store member chats with a web member', () => {
   it('app account picks a screen name, gets a unique handle, and the two talk both ways', async () => {
     const t = await appEnv();
-    withChat(t.env);
     await withStore(t);
     // web member
     const web = await webMember(t, 'webby@example.com', { name: 'Tim' });
@@ -586,7 +587,6 @@ describe('one system: an App Store member chats with a web member', () => {
 
   it('an App Store membership that lapsed stops chat (no web pass, no trial)', async () => {
     const t = await appEnv();
-    withChat(t.env);
     await withStore(t);
     const s = await apple(t);
     await linkTx(t, s, { expiresDate: t.now + 864e5 });
@@ -596,4 +596,98 @@ describe('one system: an App Store member chats with a web member', () => {
   });
 });
 
-beforeEach(() => resetAppleKeyCache());
+// ---------------------------------------------------------------------------------------------
+describe('review fixes: atomic limits, sessions, normalized address, bad bodies', () => {
+  it('parallel wrong guesses can spend at most 5 attempts per code (atomic in D1)', async () => {
+    const t = await appEnv();
+    const dev = newDev();
+    await appCall(t, 'POST', '/app/auth/email/start', { dev, body: { email: 'par@example.com' } });
+    const code = /code: (\d{6})/.exec(lastEmail(t).text)[1];
+    const wrong = code === '000000' ? '111111' : '000000';
+    const rs = await Promise.all(Array.from({ length: 9 }, (_, i) =>
+      appCall(t, 'POST', '/app/auth/email/verify', { dev, ip: `198.19.0.${i}`, body: { email: 'par@example.com', code: wrong } })));
+    expect(rs.filter((r) => r.error === 'wrong_code').length).toBe(CODE_MAX_TRIES - 1);
+    expect(rs.filter((r) => r.error === 'code_expired').length).toBe(9 - (CODE_MAX_TRIES - 1));
+    expect((await appCall(t, 'POST', '/app/auth/email/verify', { dev, body: { email: 'par@example.com', code } })).error).toBe('code_expired');
+  });
+
+  it('parallel per-email guesses stop at the hourly limit (atomic counter)', async () => {
+    const t = await appEnv();
+    const [perGuess] = APP_LIMITS.verify_per_email;
+    const rs = await Promise.all(Array.from({ length: perGuess + 6 }, (_, i) =>
+      appCall(t, 'POST', '/app/auth/email/verify', { dev: newDev(), ip: `198.20.0.${i}`, body: { email: 'burst@example.com', code: '123456' } })));
+    expect(rs.filter((r) => r.status !== 429).length).toBe(perGuess);
+  });
+
+  it('two parallel uses of one Apple identity token: exactly one wins (atomic nonce)', async () => {
+    const t = await appEnv();
+    const raw = rawNonce();
+    const tok = await t.apple.token(await appleClaims(t.now, raw));
+    await apple(t); // warm the key cache
+    const rs = await Promise.all([0, 1, 2].map(() => appCall(t, 'POST', '/app/auth/apple', { dev: newDev(), body: { identity_token: tok, nonce: raw } })));
+    expect(rs.filter((r) => r.status === 200).length).toBe(1);
+    expect(rs.filter((r) => r.error === 'token_replayed').length).toBe(2);
+  });
+
+  it('the code goes to the normalized address; the account is the same as the typed variant', async () => {
+    const t = await appEnv();
+    await appCall(t, 'POST', '/app/auth/email/start', { dev: newDev(), body: { email: 'Victim+Spoof@Example.com' } });
+    expect(lastEmail(t).to).toEqual(['victim@example.com']);
+  });
+
+  it('one session per device: re-signing in on a device ends its old session; none survive deletion', async () => {
+    const t = await appEnv();
+    const dev = newDev();
+    const tokens = [];
+    for (let i = 0; i < 8; i++) tokens.push((await apple(t, { dev })).token);
+    for (const tk of tokens.slice(0, -1)) expect((await appCall(t, 'GET', '/app/me', { token: tk, dev })).error).toBe('signin');
+    expect((await appCall(t, 'GET', '/app/me', { token: tokens.at(-1), dev })).status).toBe(200);
+    expect([...t.env.ACCOUNTS.m.keys()].filter((k) => k.startsWith('aps:')).length).toBe(1);
+    await appCall(t, 'POST', '/account/delete', { token: tokens.at(-1), dev });
+    expect([...t.env.ACCOUNTS.m.keys()].filter((k) => k.startsWith('aps:'))).toEqual([]);
+  });
+
+  it('a token from before a deletion never works on the re-created account (same id)', async () => {
+    const t = await appEnv();
+    const s = await emailIn(t, 'again@example.com');
+    const id = await accountId(t.env, 'again@example.com');
+    const old = await getAccount(t.env, id);
+    // simulate a session record that escaped cleanup, then delete + re-create the account with the same id
+    const sid = JSON.parse(Buffer.from(s.token.split('.')[1], 'base64url')).s;
+    const rec = await t.env.ACCOUNTS.get('aps:' + sid);
+    await appCall(t, 'POST', '/account/delete', { token: s.token, dev: s.dev });
+    await t.env.ACCOUNTS.put('aps:' + sid, rec);
+    t.advance(1000);
+    await emailIn(t, 'again@example.com', { dev: s.dev });
+    expect((await getAccount(t.env, id)).created).not.toBe(old.created);
+    expect((await appCall(t, 'GET', '/app/me', { token: s.token, dev: s.dev })).error).toBe('signin');
+  });
+
+  it('JSON bodies that are not objects are bad input, never a 500', async () => {
+    const t = await appEnv();
+    const s = await apple(t);
+    for (const raw of ['null', '42', '[1,2]', '"x"']) {
+      for (const p of ['/app/auth/apple', '/app/auth/email/start', '/app/auth/email/verify', '/app/link-transaction', '/account/profile']) {
+        const r = await call(t.env, new Request('https://b4ufish-pass.test-acct.workers.dev' + p, { method: 'POST', body: raw,
+          headers: { 'Content-Type': 'application/json', [DEVICE_HEADER]: s.dev, Authorization: 'Bearer ' + s.token } }));
+        expect(r.status, `${p} ${raw}`).toBeLessThan(500);
+      }
+    }
+  });
+
+  it('flag on but no D1 binding: 503 app_unavailable', async () => {
+    const t = await appEnv();
+    delete t.env.CHAT_DB;
+    expect(await appCall(t, 'POST', '/app/auth/email/start', { dev: newDev(), body: { email: 'a@example.com' } })).toEqual({ status: 503, error: 'app_unavailable' });
+  });
+
+  it('hourly cleanup drops old counters, codes and nonces', async () => {
+    const { appHousekeeping } = await import('../src/app/store.js');
+    const t = await appEnv();
+    await apple(t);
+    await appCall(t, 'POST', '/app/auth/email/start', { dev: newDev(), body: { email: 'c@example.com' } });
+    t.advance(3 * 864e5);
+    await appHousekeeping(t.env, t.now);
+    for (const tb of ['app_counters', 'app_codes', 'app_nonces']) expect(t.d1.raw.prepare(`SELECT COUNT(*) AS n FROM ${tb}`).get().n, tb).toBe(0);
+  });
+});
