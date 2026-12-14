@@ -157,8 +157,8 @@ Only `GET` and `POST` are used (the existing CORS policy).
 | `POST /chat/threads/:id/ws-ticket` | | `{"ticket":"…","url":"wss://…/chat/ws?ticket=…","expires_in":60}` |
 | `GET /chat/unread` | | `{"unread":3,"threads":1}` (cheap; poll it for the badge, see 7) |
 | `GET /chat/blocks` | | `{"blocked":[{"handle":"…","display_name":"…","since":<ms>}]}` |
-| `POST /chat/blocks` | `{"thread_id":"…"}` or `{"handle":"…"}` | `{"ok":true}`; the other side is not told. Open sockets of the thread are told `{"type":"thread","thread":…}` with `can_send:false`. |
-| `POST /chat/blocks/remove` | `{"handle":"…"}` | `{"ok":true}` |
+| `POST /chat/blocks` | `{"thread_id":"…"}` or `{"handle":"…"}` | `{"ok":true}`; the other side is not told. Open sockets of the thread are told `{"type":"thread","thread":…}` with `can_send:false`. By handle: counts as a lookup (limit) and answers `{"ok":true}` even for a handle that doesn't exist, so it can't be used to find members. |
+| `POST /chat/blocks/remove` | `{"handle":"…"}` | `{"ok":true}` (same answer for unknown handles; counts as a lookup) |
 | `POST /chat/reports` | `{"thread_id":"…","message_id"?:1042,"reason":"spam"\|"harassment"\|"hate"\|"sexual"\|"scam"\|"underage"\|"other","note"?:"≤500 chars","block"?:true}` | `{"ok":true,"report_id":"rp_…"}`. Saves a copy of the reported message(s) (up to the last 20 in the thread) for review. `block:true` also blocks. |
 
 Thread ids are checked: you can only read or write a thread you are one of the two people in;
@@ -167,7 +167,8 @@ anything else is `404 {"error":"not_found"}` (no difference between "doesn't exi
 ## 6. WebSocket (live messages)
 
 1. `POST /chat/threads/:id/ws-ticket` (normal auth). The ticket is single-thread, single-account,
-   signed, valid for 60 seconds, and tied to the sign-in that asked for it: the device id (`X-B4U-Device`),
+   signed, valid for 60 seconds and **single use** (it travels in the URL, so a replay is refused: get a
+   fresh ticket for every connect), and tied to the sign-in that asked for it: the device id (`X-B4U-Device`),
    the app session (app tokens) and the token's own expiry. (Browsers can't set an `Authorization` header on a WebSocket, so the
    socket uses this short ticket instead of the session token, for web and iOS alike.)
 2. Open `wss://<worker>/chat/ws?ticket=<ticket>`. A bad or expired ticket is refused with HTTP
@@ -273,6 +274,8 @@ Clients show `message` when present, else their own text for the code.
 | handle lookups | 60 per hour |
 | reports | 20 per day |
 | ws tickets | 60 per hour |
+| "who can message me" changes | 10 per hour |
+| block / unblock by handle | count as handle lookups |
 
 `429` carries `retry_after` in seconds. Values are constants in `worker/src/chat/limits.js`.
 Limits hold under parallel bursts: each write is re-counted after it lands and undone when the window
@@ -282,7 +285,14 @@ is over (requests racing at the edge may both be refused; none get past the limi
 
 `chat_handles`, `chat_settings`, `chat_threads` (two members `a_id < b_id`, `pair_key`, `listing_key`
 for the later marketplace, read marks per side), `chat_messages`, `chat_blocks`, `chat_reports`,
-`chat_bans`. Account ids are the existing opaque HMAC ids; no emails are stored in D1.
+`chat_bans`, `chat_ticket_uses` (single-use WebSocket tickets, `0003_chat_tickets.sql`). Account ids are
+the existing opaque HMAC ids; no emails are stored in D1.
+
+Account deletion: the handle, settings, the blocks the member made and their rate counters are deleted;
+their messages are blanked (`removed`). Account ids come from the email (or Apple id), so a person who
+deletes and signs up again gets the same id; therefore blocks OTHER members placed on them are kept (an
+opaque id only), and in their old threads and messages the id is replaced by a one-off `gone_…` tombstone,
+so the new account starts fresh conversations and can't reopen or read the old ones.
 The Durable Object stores nothing itself: it holds sockets (hibernation) and fans messages out; D1 is the
 single source of truth, so any Worker instance can serve history.
 

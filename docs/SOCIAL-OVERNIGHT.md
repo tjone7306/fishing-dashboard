@@ -21,7 +21,7 @@ Related: `SOCIAL.md` (overall recommendation), `docs/chat-api.md` (the chat cont
 | Auth: one resolver `chatPrincipal()`, app-session verifier slot for phase A2, 60-second WS tickets | `worker/src/chat/auth.js` |
 | Handles `Name#1234` | `worker/src/chat/handles.js` |
 | Message text rules, limits, moderation hook | `text.js`, `limits.js`, `moderation.js` |
-| D1 schema | `worker/migrations/0001_chat.sql` |
+| D1 schema | `worker/migrations/0001_chat.sql` (+ `0003_chat_tickets.sql`, A3) |
 | Web client: logic / UI / loader | `paid/js/chat-core.js`, `paid/js/chat.js`, `paid/js/chat-boot.js`, styles at the end of `paid/css/paid.css` |
 | Tests | `worker/test/chat.test.js` (+ `chat-fakes.js`), `worker/e2e/run-chat-wrangler.mjs`, `paid/test/chat.test.mjs` |
 
@@ -99,13 +99,25 @@ Findings fixed (each with tests):
 | (A2, found by the main local wrangler e2e) With every flag off and migration 0002 not applied, `POST /account/delete` answered 500 (`no such table: app_codes` in the app purge): deletion broke on the live configuration. | The app purge skips a missing table, like the chat purge; tested in vitest and `npm run e2e:wrangler` (25/25 again). |
 | Account deletion skipped the chat purge whenever `SOCIAL_CHAT` was off, so a pause left a deleted member's handle, settings, blocks and message bodies behind. | The purge runs whenever `CHAT_DB` is bound; a database without the chat tables never blocks a deletion. |
 
+An independent review (fresh reader, same code) then found seven more; all fixed with tests (`864d410`):
+
+| Finding | Fix |
+|---|---|
+| Delete + sign up again (same email, so same account id) wiped every block other members had placed and reopened the old conversation, history included. | Purge keeps blocks made by others; in old threads/messages the id becomes a one-off `gone_…` tombstone, so the new account starts fresh. |
+| Block / unblock by handle had no limit and answered differently for real handles, enumerating members (even those lookups hide). | They count as lookups and answer the same for unknown handles. |
+| Each "who can message me" change notified every thread (subrequest flood). | 10 changes/hour; at most the 30 most recent threads notified; deletion notify is best effort. |
+| WebSocket tickets travel in the URL and could be replayed within 60 s. | Single use (`chat_ticket_uses`). |
+| Read receipts crossed a block (told a blocked member when the blocker was active). | Not sent when either side blocked. |
+| Admin release of a held message ignored a block or setting made meanwhile. | Release re-checks reachability; the message stays held. |
+| A chat write racing the deletion could survive it. | A second purge runs after the account record is gone. |
+
 Checked and sound: every thread route answers 404 to non-members (HTTP and WebSocket); blocks stop both
 directions on HTTP and WebSocket sends, new threads and lookups; the ban switch answers 403 and closes open
 sockets; held messages are only ever shown to their sender; admin routes are 404 without the 24+ character
 `CHAT_ADMIN_TOKEN`; member text is only ever inserted with `textContent`; SQL is parameterised throughout.
 
 Local end-to-end (`cd worker && npm run e2e:chat`, real workerd + Durable Object + local D1, nothing remote)
-grew from 14 to 23 checks covering the above.
+grew from 14 to 24 checks covering the above (plus ticket replay).
 
 Web UI polish (`paid/js/chat.js`, `paid/css/paid.css`): day separators; the conversation is no longer a live
 region that a screen reader re-reads on every update, each new incoming message is announced once; thread rows
@@ -167,7 +179,7 @@ HMAC ids; **no emails in D1**. The Durable Object stores nothing; D1 is the only
 6. **Before App Store members get chat:** App Store Server Notifications v2 (`POST /app/store/notifications`,
    same x5c check) so refunds and revocations end the membership (today a refunded subscription keeps
    social access until its expiry + 7 days). Also real SIWA token revocation.
-7. Apply `migrations/0002_app.sql` with the chat migration (`wrangler d1 migrations apply CHAT_DB --remote`).
+7. Apply `migrations/0002_app.sql` and `0003_chat_tickets.sql` with the chat migration (`wrangler d1 migrations apply CHAT_DB --remote`).
 
 ## 6. Moderation runbook (Tim)
 - Open reports: `curl -H "Authorization: Bearer $CHAT_ADMIN_TOKEN" $WORKER/chat/admin/reports`
@@ -202,6 +214,11 @@ HMAC ids; **no emails in D1**. The Durable Object stores nothing; D1 is the only
 - Worker: 195 passed (41 app accounts, 31 chat). Real local wrangler `npm run e2e:chat`: 14 passed (3 app).
 - Web: 143 passed, 0 failed. Python: 40 OK.
 
+### Tests at the end of A3 (Dec 13 2026)
+- Worker: 209 passed (vitest). Chat in real local wrangler (`npm run e2e:chat`): 24 passed. Main local wrangler
+  e2e (`npm run e2e:wrangler`): 25 passed (its two "delete my data" steps had been failing since A2; fixed).
+- Web: 149 passed, 0 failed (22 chat). Python: 40 OK.
+
 ## 9. Open decisions for Tim
 - Should trials be allowed to chat (`SOCIAL_CHAT_TRIAL`)? Default no (spam risk).
 - Default "who can message me": anyone-with-handle (now) or "nobody until I share"?
@@ -216,4 +233,8 @@ HMAC ids; **no emails in D1**. The Durable Object stores nothing; D1 is the only
   account on both; add the Services ID to `APPLE_SIWA_AUDIENCES`.
 - (A2) Grace after an App Store expiry: 7 days like the web (now), or 0 until Server Notifications exist?
 - (A2) Per-network limits on app sign-in (the first IP-based counting, HMAC'd, never stored) vs App Attest.
-
+- (A3) Web pass tokens (`v1.`, up to 7 days) are not bound to the account's creation time the way app tokens
+  are: after a delete + sign-up again with the same email, an old web token from a device on the new
+  device list would work again until it expires. Low risk (same person, same email); binding it means a
+  token format change on the live web pass, so left for Tim's call.
+- (A3) Report snapshots keep the deleted member's message text for 90 days (safety review). Keep, or shorten?
