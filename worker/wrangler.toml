@@ -49,6 +49,18 @@ APPLE_SIWA_AUDIENCES = "com.tim.lakeglance"   # identity token "aud"; add the we
 APP_STORE_ALLOW_SANDBOX = "false" # "true" = accept Sandbox/Xcode transactions (TestFlight testing only; they are free)
 APPLE_SIWA_REVOKE = "off"         # account deletion revokes SIWA tokens (stub tonight; needs APPLE_TEAM_ID, APPLE_SIWA_KEY_ID, APPLE_SIWA_CLIENT_ID + secret)
 
+# Catch photos (src/media/, docs/SOCIAL-MEDIA.md). PHOTOS ONLY (no video). OFF: every /media/* route is a 404
+# and nothing is read or written. "on" needs the MEDIA bucket below + migration 0300_media_photos.sql on CHAT_DB;
+# keep paid/js/paid-config.js SOCIAL_MEDIA in step. Secrets (never here): OPENAI_API_KEY (shared with chat),
+# XAI_API_KEY (Grok vision second pass), MEDIA_ADMIN_TOKEN (optional; falls back to CHAT_ADMIN_TOKEN).
+SOCIAL_MEDIA = "off"
+SOCIAL_MEDIA_TRIAL = "false"        # "true" = trial accounts may post photos too
+SOCIAL_MEDIA_PAUSED = "false"       # global switch: "true" = no new uploads or sharing changes
+SOCIAL_MEDIA_MODERATION = "auto"    # "auto" = OpenAI + Grok passes; "manual" = every photo held for Tim
+MEDIA_SECOND_PASS_SAMPLE = "0.05"   # share of clean photos also checked by Grok
+MEDIA_REPORT_HOLD = "3"             # distinct reporters that auto-hold a photo
+MEDIA_XAI_MODEL = "grok-2-vision-latest"  # check the current xAI vision model name before enabling
+
 [[kv_namespaces]]
 binding = "ACCOUNTS"
 id = "ac4cc6de63674dc78f34d13aefaee935"
@@ -56,6 +68,13 @@ id = "ac4cc6de63674dc78f34d13aefaee935"
 [[r2_buckets]]
 binding = "TOPO"
 bucket_name = "b4ufish-topo"      # private bucket; upload paid/topo/* (see docs)
+
+# Catch photos (only used when SOCIAL_MEDIA = "on"). PLACEHOLDER bucket: CREATE BEFORE ENABLING
+#   npx wrangler r2 bucket create b4ufish-media    (private; no public access, no custom domain)
+# A deploy of this branch fails until the bucket exists (Tim's go-ahead only). Keys: p/<photo id>.
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "b4ufish-media"     # PLACEHOLDER: create before enabling
 
 # Workers Rate Limiting bindings, keyed on route + account id (never IP)
 [[ratelimits]]

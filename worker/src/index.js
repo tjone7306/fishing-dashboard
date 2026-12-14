@@ -24,6 +24,7 @@
 //   GET  /plans/mine            (token)             -> your plans for today .. today+6
 //   GET  /plans/counts?date=    (token)             -> banded per-lake counts ("a few" below 3)
 //   /chat/*                                        -> 1:1 member chat (src/chat/, docs/chat-api.md; 404 unless SOCIAL_CHAT=on)
+//   /media/*                                       -> catch photos (src/media/, docs/SOCIAL-MEDIA.md; 404 unless SOCIAL_MEDIA=on)
 //   /app/*                                         -> B4UFish iPhone app accounts: Sign in with Apple, email code,
 //                                                     StoreKit 2 transaction link (src/app/, docs/chat-api.md
 //                                                     section 14; 404 unless SOCIAL_APP_ACCOUNTS=on)
@@ -63,6 +64,7 @@ import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.
 import { appHousekeeping } from './app/store.js';
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
+import { mediaRoute, onMediaAccountDeleted, mediaCron } from './media/routes.js'; // catch photos (docs/SOCIAL-MEDIA.md; 404 unless SOCIAL_MEDIA=on)
 
 export { CONFIG };
 const MAGIC_TTL_SEC = 15 * 60;
@@ -314,8 +316,10 @@ async function deleteMe(env, req) {
   // keeps billing the subscription until the person cancels it in iPhone Settings: the answer says so.
   const app = await purgeAppAccount(env, acct);
   const appStoreActive = !!(acct.app_store && Number(acct.app_store.expires) > nowMs(env));
+  await onMediaAccountDeleted(env, acct); // catch photos: rows + R2 objects (whenever bound, even with SOCIAL_MEDIA off)
   await deleteAccount(env, acct);
   await afterAccountDeleted(env, acct); // catches a chat write that raced the first purge
+  await onMediaAccountDeleted(env, acct).catch(() => {}); // and a photo upload that raced it
   return json(env, req, 200, { deleted: true, ...(appStoreActive ? { app_store_subscription_active: true } : {}), ...(acct.apple_sub ? { apple_revoke: app.siwa_revoke.status } : {}) });
 }
 
@@ -496,6 +500,7 @@ export default {
       if (p.startsWith('/__e2e/')) return await e2eRoute(env, req, p);
       if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
       if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
+      if (p.startsWith('/media/')) return await mediaRoute(env, req, p, url, { json, body, cors, now: nowMs(env), fx: fx(env) });
       if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
@@ -525,6 +530,7 @@ export default {
     ctx.waitUntil(withE2EClock(env).then(runReminders));
     if (plansEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => reconcilePlans(e, nowMs(e))));
     if (chatEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => chatCron(e, nowMs(e))));
+    if (env.SOCIAL_MEDIA === 'on') ctx.waitUntil(withE2EClock(env).then((e) => mediaCron(e, nowMs(e)))); // catch photos housekeeping
     if (appAccountsEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => appHousekeeping(e, nowMs(e))));
   },
 };

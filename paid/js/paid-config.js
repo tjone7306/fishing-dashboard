@@ -31,4 +31,7 @@ export const PAID_CONFIG = {
   // CHAT RELEASE GATE (Tim, Dec 13 2026): keep false until BOTH the web client and the iOS chat client
   // (SocialFlags.chat) work against docs/chat-api.md; web and app chat launch on the same day.
   SOCIAL_CHAT: false,
+  // Catch photos (paid/js/media*.js, docs/SOCIAL-MEDIA.md). false = no "Add your catch", no gallery, no
+  // photo request from any page. Turn on only together with the Worker var SOCIAL_MEDIA = "on".
+  SOCIAL_MEDIA: false,
 };
