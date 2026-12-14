@@ -475,3 +475,72 @@ describe('App Store refunds, revocations and expiry (flag on)', () => {
     expect(await relink(t, s, badExp)).toEqual({ status: 400, error: 'bad_transaction' });
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+describe('App Store Server Notifications v2 stub (APP_STORE_NOTIFICATIONS, off)', () => {
+  let n = 0;
+  const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+  async function notify(t, type, txOver = {}, { id = uuid(), chain = t.chain, bundleId = 'com.tim.lakeglance' } = {}) {
+    const signedTransactionInfo = await signTransaction(t.chain, txPayload(t.now, txOver));
+    const signedPayload = await signTransaction(chain, { notificationType: type, notificationUUID: id, signedDate: t.now - 1000, data: { bundleId, environment: 'Production', signedTransactionInfo } });
+    return { id, r: await J(await call(t.env, req('POST', '/app-store/notifications', { body: { signedPayload } }))) };
+  }
+  async function linked(t, email) {
+    const s = await appIn(t, email);
+    await linkTx(t, s);
+    return s;
+  }
+
+  it('off by default (and with only one of the two flags): 404 like any unknown route', async () => {
+    const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+    expect(/^APP_STORE_NOTIFICATIONS = "off"/m.test(toml)).toBe(true);
+    for (const [cross, asn] of [['off', 'off'], ['on', 'off'], ['off', 'on'], ['on', undefined]]) {
+      const t = await crossEnv({ cross });
+      if (asn) t.env.APP_STORE_NOTIFICATIONS = asn;
+      expect((await notify(t, 'REFUND')).r).toEqual({ status: 404, error: 'not_found' });
+    }
+  });
+
+  it('REFUND ends the linked membership; replay of the same notification is a no-op', async () => {
+    const t = await crossEnv();
+    t.env.APP_STORE_NOTIFICATIONS = 'on';
+    const s = await linked(t, 'asn@example.com');
+    const { id, r } = await notify(t, 'REFUND', { revocationDate: t.now - 10, revocationReason: 0 });
+    expect(r).toEqual({ status: 200, ok: true, result: 'applied' });
+    const a = await acctOf(t, 'asn@example.com');
+    expect(a.app_paid_until).toBeNull();
+    expect(a.app_store.revoked).toMatchObject({ reason: 0, transaction_id: '2000000123456789' });
+    expect((await appCall(t, 'GET', '/app/entitlement', { token: s.token, dev: s.dev })).active).toBe(false);
+    expect((await notify(t, 'REFUND', { revocationDate: t.now - 10 }, { id })).r).toEqual({ status: 200, ok: true, duplicate: true });
+  });
+
+  it('REFUND_REVERSED restores; DID_RENEW extends to the new verified expiry', async () => {
+    const t = await crossEnv();
+    t.env.APP_STORE_NOTIFICATIONS = 'on';
+    await linked(t, 'asn2@example.com');
+    await notify(t, 'REVOKE', { revocationDate: t.now - 10 });
+    expect((await acctOf(t, 'asn2@example.com')).app_paid_until).toBeNull();
+    expect((await notify(t, 'REFUND_REVERSED')).r.result).toBe('applied');
+    expect((await acctOf(t, 'asn2@example.com')).app_paid_until).toBe(t.now + 364 * DAY);
+    expect((await acctOf(t, 'asn2@example.com')).app_store.revoked_tx).toEqual([]);
+    const { r } = await notify(t, 'DID_RENEW', { transactionId: '2000000123459999', expiresDate: t.now + 729 * DAY });
+    expect(r.result).toBe('applied');
+    expect((await acctOf(t, 'asn2@example.com')).app_paid_until).toBe(t.now + 729 * DAY);
+    // an older renewal never shortens it
+    expect((await notify(t, 'DID_RENEW', { transactionId: '5', expiresDate: t.now + 30 * DAY })).r.result).toBe('no_change');
+  });
+
+  it('ignored: other types, other apps, unlinked subscriptions; bad signatures and bodies are 400', async () => {
+    const t = await crossEnv();
+    t.env.APP_STORE_NOTIFICATIONS = 'on';
+    expect((await notify(t, 'REFUND', { revocationDate: t.now })).r.result).toBe('not_linked');
+    await linked(t, 'asn3@example.com');
+    expect((await notify(t, 'EXPIRED')).r.result).toBe('ignored_type');
+    expect((await notify(t, 'TEST')).r.result).toBe('ignored_type');
+    expect((await notify(t, 'REFUND', {}, { bundleId: 'com.other.app' })).r.result).toBe('ignored_other_app');
+    expect((await notify(t, 'REFUND', {}, { chain: await fakeChain(t.now) })).r).toEqual({ status: 400, error: 'bad_signature' });
+    expect((await notify(t, 'REFUND', {}, { id: 'not-a-uuid' })).r).toEqual({ status: 400, error: 'bad_notification' });
+    expect(await J(await call(t.env, req('POST', '/app-store/notifications', { body: {} })))).toEqual({ status: 400, error: 'bad_notification' });
+    expect((await acctOf(t, 'asn3@example.com')).app_paid_until).toBe(t.now + 364 * DAY);
+  });
+});

@@ -19,6 +19,8 @@
 //                                                     24 h link from the magic-link email; POST only)
 //   GET  /devices, POST /devices/remove {handle}    -> cross-platform pass device list (web + app installs);
 //                                                     404 unless CROSS_PLATFORM_PASS=on (docs/CROSS-PLATFORM-PASS.md)
+//   POST /app-store/notifications {signedPayload}  -> App Store Server Notifications v2 STUB (src/cross/asn.js);
+//                                                     404 unless APP_STORE_NOTIFICATIONS=on AND CROSS_PLATFORM_PASS=on
 //   POST /refund          pulled Dec 13 2026: answers 410 Gone
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
 //   POST /plans/set {lake, date} (token)            -> "Planning to go" (src/plans.js; 404 unless SOCIAL_PLANS=on)
@@ -63,6 +65,7 @@ import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
 import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
 import { crossEnabled, passEntitlement, devicesRoute } from './cross/pass.js'; // CROSS_PLATFORM_PASS (default off)
+import { asnEnabled, handleNotification } from './cross/asn.js'; // APP_STORE_NOTIFICATIONS stub (default off)
 import { appHousekeeping } from './app/store.js';
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
@@ -529,6 +532,10 @@ export default {
       if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
       if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
       if (p === '/devices' || p === '/devices/remove') return await webDevicesRoute(env, req, p);
+      if (p === '/app-store/notifications' && req.method === 'POST' && asnEnabled(env)) {
+        const [status, b] = await handleNotification(env, await body(req), nowMs(env));
+        return json(env, req, status, b);
+      }
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
         if (p === '/restore') return await authStart(env, req, 'signin');

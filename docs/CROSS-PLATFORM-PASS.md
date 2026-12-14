@@ -15,6 +15,7 @@ Tim, 9:11 PM: the iOS app counts as ONE of the account's 2 devices, the same lis
 | `worker/wrangler.toml` `[vars]` | `CROSS_PLATFORM_PASS` | `"off"` | entitlement merge, device list/remove routes, refund handling on link |
 | `paid/js/paid-config.js` | `CROSS_PLATFORM_PASS` | `false` | pass page shows the device list (with app installs) and "via App Store" |
 | iOS `SocialFlags` | `crossPlatformPass` | `false` | X2: app reads `/app/entitlement`, shows web devices |
+| `worker/wrangler.toml` `[vars]` | `APP_STORE_NOTIFICATIONS` | `"off"` | Server Notifications v2 stub (section 8); needs `CROSS_PLATFORM_PASS` too |
 
 **Flag off = byte-for-byte today's behaviour** (tests in `worker/test/cross.test.js` "flag off" and
 `paid/test/cross-pass.test.mjs`): the new routes answer exactly what an unknown route answers today, the
@@ -171,13 +172,21 @@ with the flag on.
 - A Stripe refund/dispute does not cancel a separate App Store subscription.
 - Device handles are HMACs, never raw device ids; removing the device you are on is refused (use sign out).
 
-## 8. App Store Server Notifications v2 (stub, Launch checklist)
+## 8. App Store Server Notifications v2 (STUB, flag off, untested against Apple)
 
-Not built as a live route tonight. Sketch: `POST /app-store/notifications` behind its own flag
-`APP_STORE_NOTIFICATIONS="off"`; verify `signedPayload` with the same chain check (`verifySignedJws`), then
-the inner `signedTransactionInfo`; look up `ast:<originalTransactionId>`; apply `REFUND`/`REVOKE` (clear as
-in 5), `EXPIRED` / `DID_FAIL_TO_RENEW` (nothing: expiry already ends it), `DID_RENEW` / `SUBSCRIBED`
-(extend to the new verified `expiresDate`). Idempotent per `notificationUUID` (KV `asn:<uuid>`, 30-day TTL).
+`worker/src/cross/asn.js`, route `POST /app-store/notifications {signedPayload}`, live only when
+`APP_STORE_NOTIFICATIONS="on"` AND `CROSS_PLATFORM_PASS="on"` (both default off; otherwise the same 404 as an
+unknown route). Written to Apple's documented v2 format and tested with a fake certificate chain only.
+- Verifies `signedPayload` with the same offline chain check as StoreKit transactions (`verifySignedJws`), then
+  the inner `data.signedTransactionInfo` (`verifyTransaction`, lenient: bundle, product, environment checked).
+- Finds the account by `ast:<originalTransactionId>`; nothing happens for a subscription not linked to an account.
+- `REFUND`, `REVOKE` -> `applyLapse` (same as a refunded link). `REFUND_REVERSED` -> forget the revoked id and
+  restore. `DID_RENEW`, `SUBSCRIBED`, `OFFER_REDEEMED`, `DID_CHANGE_RENEWAL_PREF` -> `applyRenewal` (new verified
+  expiry, never shorter). Everything else (`EXPIRED`, `DID_FAIL_TO_RENEW`, `GRACE_PERIOD_EXPIRED`, `TEST`, ...)
+  is acknowledged with no change: expiry already ends the membership on Apple's date.
+- Idempotent per `notificationUUID` (KV `asn:<uuid>`, 30-day TTL). 200 when handled or ignored (Apple retries
+  anything else), 400 for a bad signature or body.
+- Not done: nothing registered with Apple; no App Store Server API calls (Get Transaction History etc.).
 
 ## 9. Launch checklist (Tim to approve)
 
@@ -187,7 +196,11 @@ in 5), `EXPIRED` / `DID_FAIL_TO_RENEW` (nothing: expiry already ends it), `DID_R
    `SOCIAL_APP_ACCOUNTS="on"` (needs the chat release gate / B4 sign-in screen) and `paid-config`
    `CROSS_PLATFORM_PASS: true`; ship the app build with `SocialFlags.crossPlatformPass = true`.
 4. Publish the one-account terms/privacy/FAQ wording (`docs/drafts/cross-platform-terms-draft.md`) the same day.
-5. Cost: no new Cloudflare resources (KV + existing D1); a few extra KV reads per device-list view.
+5. App Store Server Notifications: set the Production (and Sandbox) URL
+   `https://b4ufish-pass.b4ufish.workers.dev/app-store/notifications` (Version 2) in App Store Connect, App
+   Information; test with Apple's "Request a Test Notification" (expect `ignored_type` for TEST) before
+   `APP_STORE_NOTIFICATIONS="on"`.
+6. Cost: no new Cloudflare resources (KV + existing D1); a few extra KV reads per device-list view.
 
 ## 10. Needs Tim
 
