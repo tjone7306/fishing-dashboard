@@ -2,8 +2,9 @@
 //
 // ONE resolver for every chat request: chatPrincipal(). Tonight it accepts the web pass token (v1.,
 // worker/src/token.js) plus the X-B4U-Device two-device check, exactly like the other pass routes.
-// Phase A2 (Sign in with Apple / app email code) plugs its app session token in at APP_SESSION below;
-// nothing else in the chat code changes, because everything downstream only sees the account record.
+// Phase A2 (Sign in with Apple / app email code) plugs its app session token in at APP_SESSION below
+// (src/app/session.js registers it); nothing else in the chat code changes, because everything
+// downstream only sees the account record.
 import { verifyToken, tokenSecrets, bearer } from '../token.js';
 import { getAccount, entitlement } from '../store.js';
 import { deviceIdFrom, deviceAllowed } from '../devices.js';
@@ -11,9 +12,9 @@ import { b64url, b64urlToBytes, hmac, safeEqual, randomId } from '../crypto.js';
 import { TICKET_TTL_SEC } from './limits.js';
 
 /**
- * App session verifiers (phase A2). Each is async (env, token, nowMs) => account id | null and is tried
- * after the web token. Registered with registerAppSessionVerifier() from the module that issues app
- * session tokens. Empty tonight.
+ * App session verifiers (phase A2). Each is async (env, token, nowMs, req) => account id | null and is
+ * tried after the web token. Registered with registerAppSessionVerifier() from the module that issues
+ * app session tokens (src/app/session.js, only verifies while SOCIAL_APP_ACCOUNTS="on").
  */
 const APP_SESSION = [];
 export function registerAppSessionVerifier(fn) { if (typeof fn === 'function' && !APP_SESSION.includes(fn)) APP_SESSION.push(fn); }
@@ -24,7 +25,7 @@ export async function chatPrincipal(env, req, nowMs) {
   let id = null;
   const p = await verifyToken(tokenSecrets(env), tok, Math.floor(nowMs / 1000));
   if (p) id = p.sub;
-  for (const v of APP_SESSION) { if (id || !tok) break; id = await v(env, tok, nowMs).catch(() => null); }
+  for (const v of APP_SESSION) { if (id || !tok) break; id = await v(env, tok, nowMs, req).catch(() => null); }
   const acct = id ? await getAccount(env, id) : null;
   if (!acct) return { status: 401, error: 'signin' };
   if (!deviceAllowed(acct, deviceIdFrom(req))) return { status: 401, error: 'device_removed' };

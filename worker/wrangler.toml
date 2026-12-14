@@ -38,6 +38,16 @@ SOCIAL_CHAT = "off"
 SOCIAL_CHAT_TRIAL = "false"      # "true" = trial accounts may chat too (paid web pass / App Store by default)
 SOCIAL_CHAT_MODERATION = "off"   # "on" = OpenAI omni-moderation on every message; unclear/failed checks are held
 SOCIAL_CHAT_PAUSED = "false"     # global kill switch for sending ("true" = reading only)
+# B4UFish iPhone app accounts (src/app/, docs/chat-api.md section 14): Sign in with Apple, 6-digit email
+# code, StoreKit 2 transaction link, app session tokens. OFF: every /app/* route is a 404 and no app token
+# verifies anywhere. Part of the CHAT RELEASE GATE above: turn on together with SOCIAL_CHAT, only once BOTH the
+# web and the iOS chat clients work. Secrets for later (never here): APPLE_SIWA_PRIVATE_KEY (SIWA token revocation).
+SOCIAL_APP_ACCOUNTS = "off"
+APP_BUNDLE_ID = "com.tim.lakeglance"
+APP_STORE_PRODUCT_IDS = "com.tim.lakeglance.yearly"
+APPLE_SIWA_AUDIENCES = "com.tim.lakeglance"   # identity token "aud"; add the web Services ID here if web SIWA comes later
+APP_STORE_ALLOW_SANDBOX = "false" # "true" = accept Sandbox/Xcode transactions (TestFlight testing only; they are free)
+APPLE_SIWA_REVOKE = "off"         # account deletion revokes SIWA tokens (stub tonight; needs APPLE_TEAM_ID, APPLE_SIWA_KEY_ID, APPLE_SIWA_CLIENT_ID + secret)
 
 [[kv_namespaces]]
 binding = "ACCOUNTS"
