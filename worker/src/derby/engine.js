@@ -144,7 +144,7 @@ export async function scoreWeek(env, wk, now) {
   await batched(env, stmts);
   const done = await db(env).prepare("UPDATE derby_weeks SET status = 'scored', results = ?, entries = ?, scored_at = ? WHERE week = ? AND status = 'open'")
     .bind(JSON.stringify(results), entries.length, now, wk.week).run();
-  if (done.meta && done.meta.changes === 1) await rebuildBoards(env, wk.week);
+  if (done.meta && done.meta.changes === 1) await rebuildBoards(env, wk.week, now);
   return 'scored';
 }
 

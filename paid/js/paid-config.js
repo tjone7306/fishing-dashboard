@@ -31,4 +31,8 @@ export const PAID_CONFIG = {
   // CHAT RELEASE GATE (Tim, Dec 13 2026): keep false until BOTH the web client and the iOS chat client
   // (SocialFlags.chat) work against docs/chat-api.md; web and app chat launch on the same day.
   SOCIAL_CHAT: false,
+  // Weekly Conditions Derby (paid/js/derby.js, docs/SOCIAL-DERBY.md). false = no derby card, no leaderboard,
+  // no "Make your pick" line on the bite page, no Worker call. Turn on only together with the Worker var
+  // SOCIAL_DERBY = "on". The derby uses no chat sockets, so the chat release gate does not apply.
+  SOCIAL_DERBY: false,
 };
