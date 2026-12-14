@@ -248,7 +248,7 @@ export async function createPhoto(env, acct, b, now) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'awaiting_upload', ?)`)
     .bind(id, acct.id, f.lake, f.species ?? null, f.length_in ?? null, f.caught_on ?? null, f.visibility, b.keep_location === true ? 1 : 0, now).run();
   const row = await loadPhoto(env, id);
-  return { photo: render(row, 'owner', null), upload: { url: `/media/photos/${id}/upload`, method: 'PUT', max_bytes: MAX_BYTES } };
+  return { photo: render(row, 'owner', null), upload: { url: `/media/photos/${id}/upload`, method: 'POST', max_bytes: MAX_BYTES } };
 }
 
 /** Reads at most MAX_BYTES of the request body. {bytes} or {error}. */

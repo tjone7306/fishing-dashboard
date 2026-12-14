@@ -35,6 +35,7 @@ import { getToken, passState, signedOutReason, getProfile, DEVICE_REMOVED_MESSAG
 import { friendlyFor, renderFriendly } from './friendly.js';
 import { PREMIUM_PREVIEWS, ctaTarget, placeholderBox } from './placeholders.js';
 import { plansOn, fetchCounts, shortChip } from './plans.js';
+import './media-boot.js'; // catch photos (docs/SOCIAL-MEDIA.md): inert unless PAID_CONFIG.SOCIAL_MEDIA
 
 export { PREMIUM_PREVIEWS, ctaTarget, placeholderBox };
 

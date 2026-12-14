@@ -189,7 +189,7 @@ describe('create + upload', () => {
     const c = await newPhoto(t, m, { species: 'Largemouth bass', length_in: 18.3, caught_on: '2026-12-12' });
     expect(c.status).toBe(200);
     expect(c.photo).toMatchObject({ lake: 'saguaro', species: 'Largemouth bass', length_in: 18.25, caught_on: '2026-12-12', visibility: 'private', keep_location: false, state: 'awaiting_upload' });
-    expect(c.upload).toEqual({ url: `/media/photos/${c.photo.id}/upload`, method: 'PUT', max_bytes: MAX_BYTES });
+    expect(c.upload).toEqual({ url: `/media/photos/${c.photo.id}/upload`, method: 'POST', max_bytes: MAX_BYTES });
     expect(c.photo.id).toMatch(/^ph_[A-Za-z0-9_-]{20}$/);
     expect(JSON.stringify(c)).not.toContain(m.id);
   });

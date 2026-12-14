@@ -49,9 +49,9 @@ token (chatPrincipal), with the two-device check.
 
 1. `POST /media/photos` `{lake, species?, length_in?, caught_on?, visibility?, keep_location?, content_type?}`
    validates the fields, checks quotas, and creates a row in state `awaiting_upload`. Returns the photo and
-   `upload: {url: "/media/photos/<id>/upload", method: "PUT", max_bytes}`. A `content_type` of `video/*`
+   `upload: {url: "/media/photos/<id>/upload", method: "POST", max_bytes}`. A `content_type` of `video/*`
    is refused here already (`video_not_supported`).
-2. `PUT /media/photos/<id>/upload` with the raw file bytes as the body (owner only, once). The Worker:
+2. `POST /media/photos/<id>/upload` with the raw file bytes as the body (owner only, once; PUT also accepted; POST fits the existing CORS rule). The Worker:
    reads at most `MAX_BYTES` (10 MB; a larger Content-Length or body is refused with 413 before storing
    anything), **sniffs the magic bytes** (the declared type is ignored), accepts only JPEG, PNG, WebP or
    HEIC/HEIF, refuses video containers by name (MP4/MOV/3GP/M4V `ftyp` brands, WebM/MKV, AVI, MPEG-PS/TS,
@@ -143,7 +143,7 @@ approved  --reports >= threshold--> held   approved --admin reject--> rejected
 | GET `/media/me` | member | setup state (`can_post`, `blocked_reason`, handle, quotas left, strikes, paused) |
 | POST `/media/setup` `{age_confirmed:true}` | member | confirm 13+ and claim the handle (shared with chat) |
 | POST `/media/photos` | member | create the record, returns the upload URL |
-| PUT `/media/photos/<id>/upload` | owner | the file bytes (once) |
+| POST (or PUT) `/media/photos/<id>/upload` | owner | the file bytes (once) |
 | GET `/media/photos?cursor=` | owner | my photos, newest first (every state) |
 | GET `/media/photos/<id>` | optional | one photo, if the caller may see it (else 404) |
 | GET `/media/photos/<id>/image` | optional | the image bytes, same rule |
