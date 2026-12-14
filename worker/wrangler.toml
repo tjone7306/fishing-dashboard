@@ -43,6 +43,17 @@ SOCIAL_CHAT_PAUSED = "false"     # global kill switch for sending ("true" = read
 # verifies anywhere. Part of the CHAT RELEASE GATE above: turn on together with SOCIAL_CHAT, only once BOTH the
 # web and the iOS chat clients work. Secrets for later (never here): APPLE_SIWA_PRIVATE_KEY (SIWA token revocation).
 SOCIAL_APP_ACCOUNTS = "off"
+# --- C2 Weekly Conditions Derby (src/derby/, docs/SOCIAL-DERBY.md). OFF: every /derby/* route is a 404 and the
+# hourly cron skips it. Uses the CHAT_DB database (migrations 0001 + 0200_derby.sql); no chat sockets, so the chat
+# release gate does not apply. Keep paid/js/paid-config.js SOCIAL_DERBY in step.
+SOCIAL_DERBY = "off"
+SOCIAL_DERBY_WHO = "members"      # "members" = any signed-in account in good standing (free too); "paid" = paid web pass / App Store
+DERBY_LAKES_PER_WEEK = "4"        # 3..5 featured lakes, drawn deterministically per week
+DERBY_LOCK_HOURS = "96"           # picks lock this many hours after Monday 00:00 (96 = end of Thursday)
+DERBY_TZ_OFFSET_HOURS = "-7"      # Arizona (no DST)
+DERBY_SCORE_DELAY_HOURS = "6"     # score the week Monday ~06:00
+DERBY_CONDITIONS_URL = ""         # empty = SITE_ORIGIN + /lake/az/bite-statewide.json
+# --- end C2
 APP_BUNDLE_ID = "com.tim.lakeglance"
 APP_STORE_PRODUCT_IDS = "com.tim.lakeglance.yearly"
 APPLE_SIWA_AUDIENCES = "com.tim.lakeglance"   # identity token "aud"; add the web Services ID here if web SIWA comes later
@@ -101,3 +112,5 @@ new_sqlite_classes = ["ChatThread"]
 
 [triggers]
 crons = ["17 * * * *"]   # hourly: trial-ending reminders (~48 h before the end)
+# C2 derby: scoring/capture ride on the hourly trigger above (only while SOCIAL_DERBY="on"). Optional dedicated
+# Monday trigger, NOT enabled: crons = ["17 * * * *", "5 13 * * 1"]

@@ -24,6 +24,7 @@
 //   GET  /plans/mine            (token)             -> your plans for today .. today+6
 //   GET  /plans/counts?date=    (token)             -> banded per-lake counts ("a few" below 3)
 //   /chat/*                                        -> 1:1 member chat (src/chat/, docs/chat-api.md; 404 unless SOCIAL_CHAT=on)
+//   /derby/*                                       -> weekly conditions derby (src/derby/, docs/SOCIAL-DERBY.md; 404 unless SOCIAL_DERBY=on)
 //   /app/*                                         -> B4UFish iPhone app accounts: Sign in with Apple, email code,
 //                                                     StoreKit 2 transaction link (src/app/, docs/chat-api.md
 //                                                     section 14; 404 unless SOCIAL_APP_ACCOUNTS=on)
@@ -61,6 +62,7 @@ import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
 import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
 import { appHousekeeping } from './app/store.js';
+import { derbyRoute, derbyEnabled, onDerbyAccountDeleted, derbyCron } from './derby/routes.js'; // C2 weekly derby (docs/SOCIAL-DERBY.md)
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
 
@@ -309,6 +311,7 @@ async function deleteMe(env, req) {
     return json(env, req, 409, { error: 'cancel_first' });
   }
   await purgePlans(env, acct, nowMs(env)); // "who's going" plans (none exist while SOCIAL_PLANS is off)
+  await onDerbyAccountDeleted(env, acct, nowMs(env)); // derby entries + board rows (whenever CHAT_DB is bound, even with the derby off)
   await onAccountDeleted(env, acct, nowMs(env)); // chat handle, settings, blocks, message bodies (whenever CHAT_DB is bound, even with chat off)
   // App sessions, Sign in with Apple link (+ token revocation, a stub tonight), App Store link. The App Store
   // keeps billing the subscription until the person cancels it in iPhone Settings: the answer says so.
@@ -316,6 +319,7 @@ async function deleteMe(env, req) {
   const appStoreActive = !!(acct.app_store && Number(acct.app_store.expires) > nowMs(env));
   await deleteAccount(env, acct);
   await afterAccountDeleted(env, acct); // catches a chat write that raced the first purge
+  await onDerbyAccountDeleted(env, acct, nowMs(env)).catch(() => {}); // a derby pick that raced the first purge
   return json(env, req, 200, { deleted: true, ...(appStoreActive ? { app_store_subscription_active: true } : {}), ...(acct.apple_sub ? { apple_revoke: app.siwa_revoke.status } : {}) });
 }
 
@@ -496,6 +500,7 @@ export default {
       if (p.startsWith('/__e2e/')) return await e2eRoute(env, req, p);
       if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
       if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
+      if (p.startsWith('/derby/')) return await derbyRoute(env, req, p, url, { json, body, now: nowMs(env) });
       if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
@@ -525,6 +530,7 @@ export default {
     ctx.waitUntil(withE2EClock(env).then(runReminders));
     if (plansEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => reconcilePlans(e, nowMs(e))));
     if (chatEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => chatCron(e, nowMs(e))));
+    if (derbyEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => derbyCron(e, nowMs(e))));
     if (appAccountsEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => appHousekeeping(e, nowMs(e))));
   },
 };
