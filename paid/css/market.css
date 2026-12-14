@@ -13,7 +13,7 @@
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* filters */
-.mk-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 12px; align-items: end; margin-bottom: 16px; }
+.mk-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px 12px; align-items: end; margin-bottom: 16px; }
 .mk-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .mk-field label, .mk-legend { font-size: .82rem; color: var(--muted); }
 .mk-q { grid-column: 1 / -1; }
@@ -26,7 +26,7 @@
 .mk-actions button { margin: 0; min-height: 44px; }
 
 /* cards */
-.mk-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.mk-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: 12px; }
 .mk-card a { display: flex; flex-direction: column; gap: 3px; height: 100%; padding: 0 0 12px; border-radius: 12px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
 .mk-card a:hover { text-decoration: none; border-color: rgba(245, 180, 76, .5); }
 .mk-pic { display: grid; place-items: center; aspect-ratio: 4 / 3; background: linear-gradient(160deg, #1d3247, #0f1c2a); }

@@ -107,7 +107,7 @@ export class MarketUI {
       sel('mk-f-category', 'Category', C.CATEGORIES, f.category, 'All categories'),
       sel('mk-f-region', 'Region', C.REGIONS, f.region, 'All of Arizona'),
       sel('mk-f-lake', 'Near a lake', lakePairs, f.lake, 'Any lake'),
-      el(d, 'div', { class: 'mk-field mk-price' }, el(d, 'span', { class: 'mk-legend', id: 'mk-price-l', text: 'Price ($)' }),
+      el(d, 'div', { class: 'mk-field mk-pricef' }, el(d, 'span', { class: 'mk-legend', id: 'mk-price-l', text: 'Price ($)' }),
         el(d, 'span', { class: 'mk-range' }, el(d, 'label', { class: 'sr', for: 'mk-f-min', text: 'Lowest price' }), min, ' to ',
           el(d, 'label', { class: 'sr', for: 'mk-f-max', text: 'Highest price' }), max)),
       el(d, 'label', { class: 'switch mk-free', for: 'mk-f-free' }, free, ' Free only'),
