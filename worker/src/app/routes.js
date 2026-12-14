@@ -27,7 +27,7 @@ import { getHandle, formatHandle } from '../chat/handles.js';
 import { verifyIdentityToken, verifiedEmail, revokeAppleTokens } from './siwa.js';
 import { verifyTransaction } from './storekit.js';
 import { appAccountsEnabled, issueAppSession, appSession, endAppSession, endAppSessions, pruneAppSessions } from './session.js';
-import { crossEnabled, entitlementView, devicesRoute, revokedBefore, applyLapse } from '../cross/pass.js';
+import { linkExtras, crossEnabled, entitlementView, devicesRoute, revokedBefore, applyLapse } from '../cross/pass.js';
 import { appDbReady, overLimit, saveCode, takeAttempt, consumeCode, dropCode } from './store.js';
 
 export const CODE_TTL_SEC = 10 * 60;
@@ -274,6 +274,7 @@ export async function appRoute(env, req, p, h) {
       product_id: tx.product_id, environment: tx.environment, expires, linked_at: prev ? prev.linked_at : now, checked_at: now,
     };
     if (cross && prev && Array.isArray(prev.revoked_tx)) acct.app_store.revoked_tx = prev.revoked_tx;
+    if (cross) linkExtras(acct.app_store, prev, tx); // trial marker + auto-renew status (src/cross/pass.js)
     // Cross pass on: no grace, the App Store side ends on Apple's verified expiresDate.
     acct.app_paid_until = cross ? expires : expires + CONFIG.grace_days * 864e5;
     await putAccount(env, acct, now);

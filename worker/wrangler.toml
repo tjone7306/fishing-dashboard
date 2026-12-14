@@ -57,7 +57,8 @@ APPLE_SIWA_CLIENT_ID = "com.tim.lakeglance"
 # Store refunds end the membership. OFF = exactly today. The app half also needs SOCIAL_APP_ACCOUNTS = "on".
 # Keep paid/js/paid-config.js CROSS_PLATFORM_PASS and iOS SocialFlags.crossPlatformPass in step.
 CROSS_PLATFORM_PASS = "off"
-APP_STORE_NOTIFICATIONS = "off"   # App Store Server Notifications v2 STUB (src/cross/asn.js), untested against Apple; needs CROSS_PLATFORM_PASS too
+# App Store Server Notifications v2 (POST /app-store/notifications, src/cross/asn.js) is on with CROSS_PLATFORM_PASS;
+# Apple sends nothing until Tim sets the URL in App Store Connect. Optional: APP_APPLE_ID = "<numeric app id>" also checks data.appAppleId.
 
 [[kv_namespaces]]
 binding = "ACCOUNTS"

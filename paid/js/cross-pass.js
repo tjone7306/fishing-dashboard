@@ -20,6 +20,12 @@ export const REMOVE_ERRORS = {
   bad_handle: 'Could not remove that device; reload the page and try again.',
 };
 
+// DECISIONS 2: the Worker refuses Stripe checkout while an App Store subscription (or its 7-day trial) is active.
+export const CHECKOUT_REFUSED_APP = "You already have B4UFish through the App Store, so you're all set.";
+/** Message for a refused POST /checkout answer, or null (keep the page's own wording). Only the cross pass
+ *  Worker answers 409 with source "app", so with the flag off this is always null. */
+export const checkoutRefusal = (status, j) => (status === 409 && j && j.source === 'app' ? CHECKOUT_REFUSED_APP : null);
+
 const fmtDate = (ms) => {
   try { return new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch (e) { return ''; }
 };

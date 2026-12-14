@@ -19,16 +19,34 @@ export const crossEnabled = (env) => !!env && env.CROSS_PLATFORM_PASS === 'on';
 const HANDLE_RE = /^[0-9a-f]{22}$/;
 export const LABELS = { app: 'iPhone app', web: 'Web browser' };
 
-/** The App Store side, from the record. Flag on: no grace; ends on the verified expiresDate; revoked = off. */
+/** The App Store side, from the record. Flag on: ends on the verified expiresDate (or the end of Apple's billing
+ *  grace period, only when an App Store Server Notification reported one); revoked = off. `trial`: the current
+ *  period is the App Store introductory offer (the 7-day free trial); it unlocks the website too (DECISIONS 1). */
 export function appEntitlement(acct, now) {
   const s = acct && acct.app_store;
-  if (!s || !s.original_transaction_id) return { active: false, until: null, linked: false, revoked: false, environment: null };
+  if (!s || !s.original_transaction_id) return { active: false, until: null, linked: false, revoked: false, environment: null, trial: false, will_renew: null, grace_until: null };
   const revoked = !!s.revoked;
   const exp = Number(s.expires) || 0;
-  // Older records carry the flag-off 7-day grace in app_paid_until: clamp to Apple's own expiry.
-  const until = revoked ? null : Math.min(exp, Number(acct.app_paid_until) || 0) || null;
-  return { active: !!until && until > now, until, linked: true, revoked, environment: s.environment || null };
+  const grace = Number(s.grace_until) > exp ? Number(s.grace_until) : 0;
+  // Older records carry the flag-off 7-day grace in app_paid_until: clamp to Apple's own expiry (or billing grace).
+  const until = revoked ? null : Math.min(Math.max(exp, grace), Number(acct.app_paid_until) || 0) || null;
+  const active = !!until && until > now;
+  return {
+    active, until, linked: true, revoked, environment: s.environment || null,
+    trial: active && s.trial === true && exp > now,
+    will_renew: typeof s.auto_renew === 'boolean' ? s.auto_renew : null,
+    grace_until: !revoked && grace > now ? grace : null,
+  };
 }
+
+/** link-transaction (flag on): carry the trial marker of THIS transaction and the last known auto-renew status. */
+export function linkExtras(s, prev, tx) {
+  if (tx.offer_type === 1) s.trial = true;
+  if (prev && typeof prev.auto_renew === 'boolean') s.auto_renew = prev.auto_renew;
+}
+
+export const CHECKOUT_REFUSED_APP = "You already have B4UFish through the App Store, so you're all set.";
+export const IAP_ALREADY_WEB = 'Already active via your b4u.fish web pass.';
 
 /**
  * The entitlement every web pass gate uses. Flag off: exactly store.js entitlement(). Flag on: paid when the
@@ -60,6 +78,16 @@ export function entitlementView(env, acct, now) {
     web: { active: web.state === 'paid', state: web.state, until: web.until, cancel_at_period_end: !!acct.cancel_at_period_end },
     app,
     trial: { active: web.state === 'trial', until: web.state === 'trial' ? web.until : null },
+    // DECISIONS 2 (docs/CROSS-PLATFORM-PASS.md 3.1): what each store may sell to this account right now.
+    //   iap_allowed false = the web pass already covers the app: show IAP_ALREADY_WEB instead of the buy button
+    //   (Restore Purchases stays). web_checkout_allowed false = an App Store subscription (trial included) is
+    //   active: the web refuses Stripe checkout with CHECKOUT_REFUSED_APP.
+    purchase: {
+      iap_allowed: !(web.state === 'paid' && !app.active),
+      iap_message: web.state === 'paid' && !app.active ? IAP_ALREADY_WEB : null,
+      web_checkout_allowed: !app.active,
+      web_checkout_message: app.active ? CHECKOUT_REFUSED_APP : null,
+    },
     devices: { max: MAX_DEVICES, used: hasDeviceList(acct) ? acct.devices.filter(Boolean).length : 0 },
     checked_at: now,
   };
@@ -119,7 +147,7 @@ export async function devicesRoute(env, req, p, { out, body, acct, dev, save, pr
   return null;
 }
 
-// ---------- App Store refunds / revocations (used by link-transaction and the notifications stub) ----------
+// ---------- App Store refunds / revocations / renewals (used by link-transaction and src/cross/asn.js) ----------
 
 /** This transaction id was refunded/revoked earlier on this account (a copy signed before the refund). */
 export function revokedBefore(acct, tx) {
@@ -156,12 +184,19 @@ export function applyLapse(acct, tx, isRevoked, now) {
  * from a server notification). Never shortens a verified expiry; never restores a remembered revoked id.
  * Mutates `acct`; returns true when it changed.
  */
-export function applyRenewal(acct, tx, now) {
+export function applyRenewal(acct, tx, now, { restore = false } = {}) {
   const s = acct.app_store;
   if (!s || s.original_transaction_id !== tx.original_transaction_id || revokedBefore(acct, tx)) return false;
-  const expires = Math.max(tx.expires, s.revoked ? 0 : Number(s.expires) || 0);
-  if (!s.revoked && expires === Number(s.expires) && acct.app_paid_until === expires) return false;
+  const cur = s.revoked ? 0 : Number(s.expires) || 0;
+  // Not a new period (a replay or an older renewal arriving late): nothing changes, unless a refund reversal
+  // restores the current period.
+  if (tx.expires <= cur && !(restore && acct.app_paid_until !== Math.max(cur, tx.expires))) return false;
+  const expires = Math.max(tx.expires, cur);
   delete s.revoked;
+  delete s.grace_until;
+  delete s.billing_retry;
+  delete s.expired;
+  if (tx.offer_type === 1) s.trial = true; else delete s.trial;
   Object.assign(s, { last_transaction_id: tx.transaction_id, expires, checked_at: now, environment: tx.environment });
   acct.app_paid_until = expires;
   return true;

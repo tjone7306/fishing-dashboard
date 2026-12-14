@@ -25,8 +25,8 @@ const trustedRoots = (env) => (Array.isArray(env.__appleRootsDer) ? env.__appleR
 export const productIds = (env) => String(env.APP_STORE_PRODUCT_IDS || DEFAULT_PRODUCT_IDS).split(',').map((s) => s.trim()).filter(Boolean);
 
 /** Verify the signature + chain only. Returns {payload} or {error}. */
-export async function verifySignedJws(env, jws, now) {
-  const d = decodeJws(jws, 20000);
+export async function verifySignedJws(env, jws, now, maxLen = 20000) {
+  const d = decodeJws(jws, maxLen);
   if (!d) return { error: 'bad_transaction' };
   const x5c = d.header.x5c;
   if (d.header.alg !== 'ES256' || !Array.isArray(x5c) || x5c.length !== 3 || !x5c.every((c) => typeof c === 'string' && c.length < 8000)) {
@@ -79,6 +79,7 @@ export async function verifyTransaction(env, jws, now, { lenient = false } = {})
     original_transaction_id: orig, transaction_id: String(p.transactionId || ''), product_id: p.productId,
     expires, environment: envName, app_account_token: aat,
   };
+  if (lenient) tx.offer_type = p.offerType === undefined ? null : Number(p.offerType); // 1 = introductory offer (the 7-day trial)
   if (!lenient) return { tx };
   const revoked = !!p.revocationDate;
   if (revoked) { tx.revocation_date = Number(p.revocationDate) || now; tx.revocation_reason = p.revocationReason === undefined ? null : Number(p.revocationReason); }

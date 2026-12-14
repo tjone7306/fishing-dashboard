@@ -10,7 +10,7 @@ import {
   getProfile, setProfile, keepSession,
 } from './pass.js';
 import { track } from './analytics.js';
-import { mountCross } from './cross-pass.js'; // CROSS_PLATFORM_PASS (default false: does nothing)
+import { mountCross, checkoutRefusal } from './cross-pass.js'; // CROSS_PLATFORM_PASS (default false: does nothing)
 
 const $ = (id) => document.getElementById(id);
 const msg = (t) => { $('msg').textContent = t; };
@@ -154,6 +154,7 @@ async function buy() {
   track('checkout_start', {});
   const r = await post('/checkout', {}, true);
   if (r.ok && r.j.url) location.href = r.j.url;
+  else if (checkoutRefusal(r.status, r.j)) msg(checkoutRefusal(r.status, r.j)); // cross pass: App Store already active
   else msg(r.status === 401 ? 'Sign in with your email first.' : 'Could not open checkout; try again.');
 }
 

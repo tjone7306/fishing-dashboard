@@ -19,8 +19,8 @@
 //                                                     24 h link from the magic-link email; POST only)
 //   GET  /devices, POST /devices/remove {handle}    -> cross-platform pass device list (web + app installs);
 //                                                     404 unless CROSS_PLATFORM_PASS=on (docs/CROSS-PLATFORM-PASS.md)
-//   POST /app-store/notifications {signedPayload}  -> App Store Server Notifications v2 STUB (src/cross/asn.js);
-//                                                     404 unless APP_STORE_NOTIFICATIONS=on AND CROSS_PLATFORM_PASS=on
+//   POST /app-store/notifications {signedPayload}  -> App Store Server Notifications v2 (src/cross/asn.js);
+//                                                     404 unless CROSS_PLATFORM_PASS=on
 //   POST /refund          pulled Dec 13 2026: answers 410 Gone
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
 //   POST /plans/set {lake, date} (token)            -> "Planning to go" (src/plans.js; 404 unless SOCIAL_PLANS=on)
@@ -64,8 +64,8 @@ import { chatRoute, onScreenNameSaved, onAccountDeleted, afterAccountDeleted, ch
 import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
 import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
-import { crossEnabled, passEntitlement, devicesRoute } from './cross/pass.js'; // CROSS_PLATFORM_PASS (default off)
-import { asnEnabled, handleNotification } from './cross/asn.js'; // APP_STORE_NOTIFICATIONS stub (default off)
+import { crossEnabled, passEntitlement, devicesRoute, appEntitlement, CHECKOUT_REFUSED_APP } from './cross/pass.js'; // CROSS_PLATFORM_PASS (default off)
+import { asnEnabled, handleNotification, ASN_PATH } from './cross/asn.js'; // App Store Server Notifications v2 (CROSS_PLATFORM_PASS)
 import { appHousekeeping } from './app/store.js';
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
@@ -221,8 +221,9 @@ async function checkout(env, req) {
   if (await rateLimited(env, 'checkout', acct.id, 10, 3600)) return json(env, req, 429, { error: 'rate_limited' });
   const ent = entitlement(acct, nowMs(env));
   if (ent.state === 'paid' && acct.subscription_id) return json(env, req, 409, { error: 'already_paid' });
-  // Cross pass on: an active App Store subscription already unlocks the web pass; never bill twice.
-  if (crossEnabled(env) && passEntitlement(env, acct, nowMs(env)).source === 'app') return json(env, req, 409, { error: 'already_paid', source: 'app' });
+  // Cross pass on: an active App Store subscription (the 7-day App Store trial included) already unlocks the web
+  // pass; never bill twice (DECISIONS 2).
+  if (crossEnabled(env) && appEntitlement(acct, nowMs(env)).active) return json(env, req, 409, { error: 'already_paid', source: 'app', message: CHECKOUT_REFUSED_APP });
   const s = await createCheckoutSession(env, acct, CONFIG, fx(env));
   return json(env, req, 200, { url: s.url });
 }
@@ -532,7 +533,7 @@ export default {
       if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
       if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
       if (p === '/devices' || p === '/devices/remove') return await webDevicesRoute(env, req, p);
-      if (p === '/app-store/notifications' && req.method === 'POST' && asnEnabled(env)) {
+      if (p === ASN_PATH && req.method === 'POST' && asnEnabled(env)) {
         const [status, b] = await handleNotification(env, await body(req), nowMs(env));
         return json(env, req, status, b);
       }

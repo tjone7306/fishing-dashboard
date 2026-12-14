@@ -107,11 +107,24 @@ test('flag off: pass.html and terms.html keep today\'s wording (no cross markup 
   assert.ok(!/cross-pass|cross-devices|cross-terms|CROSS_PLATFORM/.test(terms));
 });
 
-test('pass-page.js calls the hook with the config flag (one line), nothing else changed there', () => {
+test('pass-page.js calls the hooks (mount + checkout refusal line), nothing else changed there', () => {
   const src = read('paid/js/pass-page.js');
-  assert.match(src, /import \{ mountCross \} from '\.\/cross-pass\.js';/);
+  assert.match(src, /import \{ mountCross, checkoutRefusal \} from '\.\/cross-pass\.js';/);
   assert.match(src, /mountCross\(\{ doc: document, cfg: PAID_CONFIG,/);
   assert.equal((src.match(/mountCross/g) || []).length, 2);
+  // buy(): one added line, before today's messages
+  assert.match(src, /else if \(checkoutRefusal\(r\.status, r\.j\)\) msg\(checkoutRefusal\(r\.status, r\.j\)\);[^\n]*\n  else msg\(r\.status === 401 \? 'Sign in with your email first\.' : 'Could not open checkout; try again\.'\);/);
+  assert.equal((src.match(/checkoutRefusal/g) || []).length, 3);
+});
+
+test('checkoutRefusal (DECISIONS 2): only the cross pass 409 source app gets the App Store message', () => {
+  assert.equal(X.checkoutRefusal(409, { error: 'already_paid', source: 'app' }), "You already have B4UFish through the App Store, so you're all set.");
+  assert.equal(X.CHECKOUT_REFUSED_APP, "You already have B4UFish through the App Store, so you're all set.");
+  // today's answers (flag off never sends source app): the page keeps its own wording
+  assert.equal(X.checkoutRefusal(409, { error: 'already_paid' }), null);
+  assert.equal(X.checkoutRefusal(401, { error: 'signin' }), null);
+  assert.equal(X.checkoutRefusal(409, null), null);
+  assert.equal(X.checkoutRefusal(200, { url: 'https://checkout.stripe.com/x', source: 'app' }), null);
 });
 
 // ---------- pure helpers ----------
