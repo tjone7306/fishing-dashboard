@@ -3,19 +3,22 @@ import { PAID_CONFIG } from './paid-config.js';
 import { refreshPass, getProfile, prependName, DEVICE_REMOVED_MESSAGE } from './pass.js';
 import { friendlyFor, renderFriendly } from './friendly.js';
 import { placeholderBox, ctaTarget, PREMIUM_PREVIEWS } from './placeholders.js';
+import { plansOn, fetchCounts, fetchMine, markGoing, cancelGoing, shortChip, chipText, dayWord, refusalText } from './plans.js';
 import { accessMode, statewideRows, availableDates, hourBars, lakeDay, dayLabel, TIER_COLORS, sharedBestWindow, sharedBestNote, astroLine } from './bite-model.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 let DOC = null, DATE = null, LAKE = null;
+// "Who's going" (flag PAID_CONFIG.SOCIAL_PLANS, off by default): null = feature off, nothing rendered.
+let PLANS = null; // {counts: {date: {lake: {count}|{few}}}, mine: {date: lake}, msg}
 
 function renderTable() {
   const rows = statewideRows(DOC, DATE);
   $('table').innerHTML = rows.map((r, i) => `
     <button class="row${r.key === LAKE ? ' sel' : ''}${r.score == null ? ' na' : ''}" data-key="${esc(r.key)}" type="button">
       <span class="rank">${r.score == null ? '' : i + 1}</span>
-      <span class="name">${esc(r.name)}${r.stale ? ' <span class="muted">(weather delayed)</span>' : ''}</span>
+      <span class="name">${esc(r.name)}${r.stale ? ' <span class="muted">(weather delayed)</span>' : ''}${goingChip(r.key)}</span>
       <span class="score" style="background:${TIER_COLORS[r.tier] || '#8a96a3'}">${r.score ?? '–'}</span>
       <span class="verdict">${r.score == null ? `<span class="muted">${esc(r.unavailable)}</span>`
         : `${esc(r.verdict)}${r.best_hours[0] ? `<br><span class="muted">Best ${esc(r.best_hours[0].text)}</span>` : ''}`}</span>
@@ -56,7 +59,51 @@ function renderDays() {
   for (const b of $('days').querySelectorAll('button')) b.onclick = () => { DATE = b.dataset.d; render(); };
 }
 
-function render() { renderDays(); renderTable(); renderHours(); }
+function goingChip(key) {
+  if (!PLANS) return '';
+  const t = shortChip((PLANS.counts[DATE] || {})[key]);
+  return t ? ` <span class="going-chip">${esc(t)}</span>` : '';
+}
+
+function renderGoing() {
+  const host = $('going');
+  if (!PLANS || !host) return;
+  host.hidden = false;
+  const lake = DOC.lakes.find((l) => l.key === LAKE);
+  const name = lake ? lake.name : LAKE;
+  const when = dayWord(DATE, DOC.today);
+  const mine = PLANS.mine[DATE];
+  const line = chipText((PLANS.counts[DATE] || {})[LAKE], name, when);
+  host.innerHTML = `<button type="button" id="going-btn" class="${mine === LAKE ? 'sel' : ''}">${mine === LAKE ? 'Planning to go &#10003;' : 'Planning to go'}</button>`
+    + (mine === LAKE ? ' <button type="button" id="going-cancel">Cancel</button>' : '')
+    + ` <span class="muted">${esc(line || (mine && mine !== LAKE ? `Your plan ${when}: ${(DOC.lakes.find((l) => l.key === mine) || {}).name || mine}` : ''))}</span>`
+    + (PLANS.msg ? `<p class="muted">${esc(PLANS.msg)}</p>` : '')
+    + '<p class="muted going-note">Members only see counts per lake and day, never who. Fewer than 3 shows as "a few".</p>';
+  $('going-btn').onclick = () => tapGoing(mine === LAKE ? null : LAKE);
+  if ($('going-cancel')) $('going-cancel').onclick = () => tapGoing(null);
+}
+
+async function loadCounts(date) {
+  if (!PLANS || PLANS.counts[date]) return;
+  const r = await fetchCounts(date).catch(() => null);
+  PLANS.counts[date] = r && r.ok ? r.body.lakes || {} : {};
+}
+
+async function tapGoing(lake) {
+  const r = await (lake ? markGoing(lake, DATE) : cancelGoing(DATE)).catch(() => null);
+  PLANS.msg = r && r.ok ? '' : refusalText(r ? r.status : 0, r && r.body);
+  if (r && r.ok) {
+    if (lake) PLANS.mine[DATE] = lake; else delete PLANS.mine[DATE];
+    delete PLANS.counts[DATE];
+    await loadCounts(DATE);
+  }
+  render();
+}
+
+function render() {
+  renderDays(); renderTable(); renderHours(); renderGoing();
+  if (PLANS && !PLANS.counts[DATE]) loadCounts(DATE).then(render);
+}
 
 async function main() {
   const pass = await refreshPass();
@@ -93,6 +140,12 @@ async function main() {
   const dates = availableDates(DOC);
   DATE = dates.includes(DOC.today) ? DOC.today : dates[0];
   LAKE = (DOC.ranking_today[0] || DOC.lakes[0] || {}).key;
+  if (plansOn(PAID_CONFIG) && mode === 'entitled') {
+    PLANS = { counts: {}, mine: {}, msg: '' };
+    const m = await fetchMine().catch(() => null);
+    if (m && m.ok) for (const p of m.body.plans || []) PLANS.mine[p.date] = p.lake;
+    else PLANS = null; // Worker side off or unreachable: show nothing
+  }
   $('status').textContent = `Updated ${new Date(DOC.generated_at).toLocaleString('en-US', { timeZone: 'America/Phoenix', dateStyle: 'medium', timeStyle: 'short' })} (Phoenix time)`;
   render();
 }

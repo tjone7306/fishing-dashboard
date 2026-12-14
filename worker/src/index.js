@@ -19,7 +19,16 @@
 //                                                     24 h link from the magic-link email; POST only)
 //   POST /refund          (token)                  -> self-serve refund within 7 days (src/refund.js)
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
+//   POST /plans/set {lake, date} (token)            -> "Planning to go" (src/plans.js; 404 unless SOCIAL_PLANS=on)
+//   POST /plans/cancel {date}   (token)             -> cancel that day's plan
+//   GET  /plans/mine            (token)             -> your plans for today .. today+6
+//   GET  /plans/counts?date=    (token)             -> banded per-lake counts ("a few" below 3)
+//   /chat/*                                        -> 1:1 member chat (src/chat/, docs/chat-api.md; 404 unless SOCIAL_CHAT=on)
+//   /app/*                                         -> B4UFish iPhone app accounts: Sign in with Apple, email code,
+//                                                     StoreKit 2 transaction link (src/app/, docs/chat-api.md
+//                                                     section 14; 404 unless SOCIAL_APP_ACCOUNTS=on)
 //   scheduled (hourly cron)                        -> trial-ending reminders ~48 h before the end
+//                                                     (+ plan-count reconcile when SOCIAL_PLANS=on)
 // Every token-authenticated route also checks the X-B4U-Device header against the record's device
 // list (newest 2 sign-ins); a removed device gets 401 {error:'device_removed'}.
 // Every answer that carries a token also carries `profile` {screen_name, display_name, name_source,
@@ -42,7 +51,18 @@ import {
   accountIdFromObject, subscriptionIdFromObject, stripeApi,
 } from './stripe.js';
 import { requestRefund } from './refund.js';
+import {
+  plansEnabled, planBlock, validDate, validLake, setPlan, cancelPlan, myPlans, bandedCounts, purgePlans,
+  reconcilePlans, phxDate,
+} from './plans.js';
 import { cleanScreenName, profileOf, greetingName } from './profile.js';
+import { chatRoute, onScreenNameSaved, onAccountDeleted, afterAccountDeleted, chatCron } from './chat/routes.js';
+import { chatEnabled } from './chat/service.js';
+import { appRoute, purgeAppAccount } from './app/routes.js';
+import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
+import { appHousekeeping } from './app/store.js';
+// 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
+export { ChatThread } from './chat/thread-do.js';
 
 export { CONFIG };
 const MAGIC_TTL_SEC = 15 * 60;
@@ -79,7 +99,8 @@ function json(env, req, status, body, extra = {}) {
   });
 }
 async function body(req) {
-  try { return await req.json(); } catch (e) { return {}; }
+  // Always an object: a JSON body of null, a number or an array would otherwise throw in the handlers (500).
+  try { const j = await req.json(); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch (e) { return {}; }
 }
 
 // ---------- abuse protection ----------
@@ -117,9 +138,17 @@ async function tokenFor(env, acct) {
   const st = ent.state === 'paid' ? 'paid' : ent.state === 'trial' ? 'trial' : 'free';
   return { token: await signToken(env.HMAC_SECRET, { sub: acct.id, st, exp, iat: Math.floor(now / 1000) }), state: st, until: ent.until, profile: profileOf(acct) };
 }
-/** Token + KV record + device check. Returns {acct} or {res} (a 401 to send back). */
-async function authAccount(env, req) {
-  const p = await verifyToken(tokenSecrets(env), bearer(req), Math.floor(nowMs(env) / 1000));
+/** Token + KV record + device check. Returns {acct} or {res} (a 401 to send back).
+ *  {app: true}: an app session token (src/app/session.js, only while SOCIAL_APP_ACCOUNTS="on") is accepted
+ *  too. Only the account routes the app needs take it (delete, profile); web pass routes (checkout,
+ *  portal, refund, topo) never do. */
+async function authAccount(env, req, { app = false } = {}) {
+  const tok = bearer(req);
+  if (app && typeof tok === 'string' && tok.startsWith('as1.')) {
+    const r = await appSession(env, req, tok, nowMs(env));
+    return r.error ? { res: json(env, req, 401, { error: r.error }) } : { acct: r.acct, appSid: r.sid };
+  }
+  const p = await verifyToken(tokenSecrets(env), tok, Math.floor(nowMs(env) / 1000));
   const acct = p ? await getAccount(env, p.sub) : null;
   if (!acct) return { res: json(env, req, 401, { error: 'signin' }) };
   if (!deviceAllowed(acct, deviceIdFrom(req))) return { res: json(env, req, 401, { error: 'device_removed' }) };
@@ -168,6 +197,7 @@ async function authConfirm(env, req) {
   // will then refuse that header-less client on its next request, and the fresh page signs in again).
   const dev = deviceIdFrom(req);
   if (dev) registerDevice(acct, dev, now);
+  await pruneAppSessions(env, acct); // an app device bumped by this sign-in loses its app session too
   await putAccount(env, acct, now);
   const t = await tokenFor(env, acct);
   return json(env, req, 200, { ...t, trial_started: trialStarted, had_trial: !!acct.trial_start && !trialStarted });
@@ -271,15 +301,22 @@ async function topo(env, req, path) {
 }
 
 async function deleteMe(env, req) {
-  const { acct, res } = await authAccount(env, req);
+  const { acct, res } = await authAccount(env, req, { app: true });
   if (res) return res;
   // Stripe keeps its own billing records (legal requirement); an active subscription should be
   // cancelled in the portal first.
   if (acct.subscription_id && entitlement(acct, nowMs(env)).state === 'paid' && !acct.cancel_at_period_end) {
     return json(env, req, 409, { error: 'cancel_first' });
   }
+  await purgePlans(env, acct, nowMs(env)); // "who's going" plans (none exist while SOCIAL_PLANS is off)
+  await onAccountDeleted(env, acct, nowMs(env)); // chat handle, settings, blocks, message bodies (whenever CHAT_DB is bound, even with chat off)
+  // App sessions, Sign in with Apple link (+ token revocation, a stub tonight), App Store link. The App Store
+  // keeps billing the subscription until the person cancels it in iPhone Settings: the answer says so.
+  const app = await purgeAppAccount(env, acct);
+  const appStoreActive = !!(acct.app_store && Number(acct.app_store.expires) > nowMs(env));
   await deleteAccount(env, acct);
-  return json(env, req, 200, { deleted: true });
+  await afterAccountDeleted(env, acct); // catches a chat write that raced the first purge
+  return json(env, req, 200, { deleted: true, ...(appStoreActive ? { app_store_subscription_active: true } : {}), ...(acct.apple_sub ? { apple_revoke: app.siwa_revoke.status } : {}) });
 }
 
 /**
@@ -289,7 +326,7 @@ async function deleteMe(env, req) {
  * answer says why in plain words. Nothing is written when nothing changed (KV writes are limited).
  */
 async function saveProfile(env, req) {
-  const { acct, res } = await authAccount(env, req); // token + KV re-check + device check
+  const { acct, res } = await authAccount(env, req, { app: true }); // token (web or app session) + KV re-check + device check
   if (res) return res;
   if (await rateLimited(env, 'profile', acct.id, 20, 3600)) return json(env, req, 429, { error: 'rate_limited' });
   const b = await body(req);
@@ -311,6 +348,7 @@ async function saveProfile(env, req) {
     }
   }
   if (changed) await putAccount(env, acct, nowMs(env));
+  if (changed && 'screen_name' in b) await onScreenNameSaved(env, acct, nowMs(env)); // chat handle follows the name (no-op while chat is off)
   return json(env, req, 200, { ok: true, profile: profileOf(acct) });
 }
 
@@ -339,6 +377,7 @@ async function devicesSignout(env, req) {
     const listed = Array.isArray(acct.devices) && acct.devices.find((d) => d && d.id === dev);
     kept = !!(dev && listed && p && p.sub === acct.id);
     acct.devices = kept ? [listed] : [];
+    await pruneAppSessions(env, acct); // app sessions on the signed-out devices end too
     await putAccount(env, acct, now);
   }
   return json(env, req, 200, { ok: true, kept_this_device: kept });
@@ -397,6 +436,33 @@ export async function runReminders(env) {
   return { sent, skipped };
 }
 
+/** "Who's going" (src/plans.js). Same answer as an unknown route while SOCIAL_PLANS is not "on". */
+async function plansRoute(env, req, p, url) {
+  if (!plansEnabled(env)) return json(env, req, 404, { error: 'not_found' });
+  const write = req.method === 'POST' && (p === '/plans/set' || p === '/plans/cancel');
+  const read = req.method === 'GET' && (p === '/plans/mine' || p === '/plans/counts');
+  if (!write && !read) return json(env, req, 404, { error: 'not_found' });
+  const { acct, res } = await authAccount(env, req); // token + KV re-check + device check
+  if (res) return res;
+  const now = nowMs(env);
+  const ent = entitlement(acct, now);
+  if (read) {
+    if (ent.state === 'free') return json(env, req, 402, { error: 'pass_required' });
+    if (p === '/plans/mine') return json(env, req, 200, { plans: await myPlans(env, acct, now) });
+    const date = url.searchParams.get('date') || phxDate(now);
+    if (!validDate(date, now)) return json(env, req, 400, { error: 'bad_date' });
+    return json(env, req, 200, await bandedCounts(env, date));
+  }
+  const block = planBlock(acct, ent, env);
+  if (block) return json(env, req, block === 'pass_required' ? 402 : 403, { error: block });
+  if (await rateLimited(env, 'plans', acct.id, 30, 3600)) return json(env, req, 429, { error: 'rate_limited' });
+  const b = await body(req);
+  if (!validDate(b.date, now)) return json(env, req, 400, { error: 'bad_date' });
+  if (p === '/plans/cancel') return json(env, req, 200, await cancelPlan(env, acct, b.date));
+  if (!validLake(b.lake)) return json(env, req, 400, { error: 'bad_lake' });
+  return json(env, req, 200, await setPlan(env, acct, b.lake, b.date));
+}
+
 /** /__e2e/* (local end-to-end harness only; 404 unless e2eEnabled: E2E_TEST_CLOCK=true + a TEST key). */
 async function e2eRoute(env, req, p) {
   if (!e2eEnabled(env)) return json(env, req, 404, { error: 'not_found' });
@@ -428,6 +494,9 @@ export default {
     try {
       env = await withE2EClock(env);
       if (p.startsWith('/__e2e/')) return await e2eRoute(env, req, p);
+      if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
+      if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
+      if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
         if (p === '/restore') return await authStart(env, req, 'signin');
@@ -454,5 +523,8 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(withE2EClock(env).then(runReminders));
+    if (plansEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => reconcilePlans(e, nowMs(e))));
+    if (chatEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => chatCron(e, nowMs(e))));
+    if (appAccountsEnabled(env)) ctx.waitUntil(withE2EClock(env).then((e) => appHousekeeping(e, nowMs(e))));
   },
 };

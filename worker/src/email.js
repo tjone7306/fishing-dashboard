@@ -98,3 +98,15 @@ export function trialReminderEmail({ trialEnd, buyLink, unsubscribeLink, priceTe
     text: `${greetText(name)}Your free b4u.fish trial ends on ${when} (Arizona time).\nNothing is charged automatically. Keep the web pass (${priceText}, renews yearly until you cancel): ${buyLink}\nStop trial reminders: ${unsubscribeLink}${TEXT_FOOTER}`,
   };
 }
+
+/** 6-digit sign-in code for the B4UFish iPhone app (src/app/routes.js). The code goes in the body only,
+ *  never in the subject line (subjects show on lock screens and in previews other people can see). */
+export function appCodeEmail({ code, minutes = 10, name = null }) {
+  return {
+    subject: 'Your B4UFish sign-in code',
+    html: wrap(greetHtml(name) + `<p>Enter this code in the B4UFish app to sign in. It works for ${minutes} minutes.</p>` +
+      `<p style="font-size:28px;letter-spacing:6px;font-weight:700;font-family:ui-monospace,Menlo,monospace">${esc(code)}</p>` +
+      `<p style="font-size:13px">If you didn't ask for this, ignore this email. Never share this code: b4u.fish will never ask you for it.</p>`),
+    text: `${greetText(name)}Your B4UFish app sign-in code: ${code}\nIt works for ${minutes} minutes. If you didn't ask for this, ignore this email. Never share this code.${TEXT_FOOTER}`,
+  };
+}

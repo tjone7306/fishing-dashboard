@@ -34,6 +34,7 @@ import { PAID_CONFIG } from './paid-config.js';
 import { getToken, passState, signedOutReason, getProfile, DEVICE_REMOVED_MESSAGE } from './pass.js';
 import { friendlyFor, renderFriendly } from './friendly.js';
 import { PREMIUM_PREVIEWS, ctaTarget, placeholderBox } from './placeholders.js';
+import { plansOn, fetchCounts, shortChip } from './plans.js';
 
 export { PREMIUM_PREVIEWS, ctaTarget, placeholderBox };
 
@@ -130,7 +131,34 @@ export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, to
       }
     }
   }
+  // "Who's going" chips on the home lake cards (SOCIAL.md phase 1). Only with PAID_CONFIG.SOCIAL_PLANS
+  // (off by default) and only for pass / trial holders; async, never blocks or breaks the page.
+  if (entitled && plansOn(cfg)) addGoingChips(doc).catch(() => {});
   return { inert: false, entitled, cta, added: added.length };
+}
+
+/** Arizona calendar date (UTC-7, no DST). */
+export const phxToday = (nowMs = Date.now()) => new Date(nowMs - 7 * 3600e3).toISOString().slice(0, 10);
+
+/** Adds "N going" / "A few going" (today) next to each lake card name. Returns the number added. */
+export async function addGoingChips(doc = document, load = fetchCounts, nowMs = Date.now()) {
+  const r = await load(phxToday(nowMs));
+  if (!r || !r.ok) return 0;
+  const lakes = (r.body && r.body.lakes) || {};
+  let n = 0;
+  for (const card of doc.querySelectorAll('details.lake-card[data-lake]')) {
+    const text = shortChip(lakes[card.getAttribute('data-lake')]);
+    const name = card.querySelector('.lk-name');
+    if (!text || !name || name.querySelector('.b4u-going')) continue;
+    const chip = doc.createElement('span');
+    chip.className = 'b4u-going';
+    chip.title = 'Web pass members planning this lake today (counts only, never who)';
+    chip.textContent = text + ' today';
+    chip.style.cssText = 'display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;border:1px solid rgba(245,180,76,.4);color:#ffc56b;font:600 11px/1.6 system-ui,sans-serif';
+    name.appendChild(chip);
+    n++;
+  }
+  return n;
 }
 
 if (typeof document !== 'undefined' && !globalThis.__B4U_GATE_NO_AUTORUN) {
