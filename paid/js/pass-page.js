@@ -10,6 +10,7 @@ import {
   getProfile, setProfile, keepSession,
 } from './pass.js';
 import { track } from './analytics.js';
+import { mountCross } from './cross-pass.js'; // CROSS_PLATFORM_PASS (default false: does nothing)
 
 const $ = (id) => document.getElementById(id);
 const msg = (t) => { $('msg').textContent = t; };
@@ -50,6 +51,7 @@ export function render() {
   else if (st.state === 'expired') $('status-text').textContent = 'Your trial or pass has ended.';
   if (st.state === 'expired') { $('signin-title').textContent = 'Get the web pass'; track('paywall_view', { state: st.state }); }
   renderProfile(signedIn);
+  mountCross({ doc: document, cfg: PAID_CONFIG, authedFetch, noteAuthFailure, rerender: render, signedIn: signedIn && !DEMO, paid: st.state === 'paid' });
 }
 
 /** "Signed in as <name>" + the screen-name card. The name comes from the cached Worker profile

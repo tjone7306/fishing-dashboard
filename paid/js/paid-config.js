@@ -31,4 +31,9 @@ export const PAID_CONFIG = {
   // CHAT RELEASE GATE (Tim, Dec 13 2026): keep false until BOTH the web client and the iOS chat client
   // (SocialFlags.chat) work against docs/chat-api.md; web and app chat launch on the same day.
   SOCIAL_CHAT: false,
+  // Cross-platform pass (paid/js/cross-pass.js, docs/CROSS-PLATFORM-PASS.md): "Your devices" on the pass page
+  // (web browsers + B4UFish iPhone app installs, each removable), "active through your App Store subscription",
+  // one-account wording. false = the pass page is exactly as before. Turn on only together with the Worker var
+  // CROSS_PLATFORM_PASS = "on" (and iOS SocialFlags.crossPlatformPass).
+  CROSS_PLATFORM_PASS: false,
 };

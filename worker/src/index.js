@@ -442,7 +442,8 @@ async function webDevicesRoute(env, req, p) {
   const now = nowMs(env);
   const out = (status, b) => json(env, req, status, b);
   const r = await devicesRoute(env, req, p, {
-    out, body, acct, dev: deviceIdFrom(req), pruneAppSessions, listPath: '/devices', removePath: '/devices/remove',
+    out: (status, b) => out(status, status === 200 ? { ...b, source: passEntitlement(env, acct, now).source } : b),
+    body, acct, dev: deviceIdFrom(req), pruneAppSessions, listPath: '/devices', removePath: '/devices/remove',
     save: (a) => putAccount(env, a, now),
   });
   return r || json(env, req, 404, { error: 'not_found' });

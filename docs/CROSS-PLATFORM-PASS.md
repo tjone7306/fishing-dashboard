@@ -120,7 +120,8 @@ Flag-on answers:
 
 ### 3.5 Web routes (pass page, web token)
 
-- `GET /devices` -> same body as 3.2 (`this_device` = this browser).
+- `GET /devices` -> same body as 3.2 (`this_device` = this browser) plus `source` (as in 3.1) for the
+  status line ("active through your App Store subscription").
 - `POST /devices/remove {handle}` -> same answers as 3.3 (`this_device` -> use "Sign out").
 - `POST /pass/refresh`, `/auth/confirm`, `/claim`: add `"source": "web"|"app"|"both"|"none"` to the
   answer when the flag is on (nothing added when off).

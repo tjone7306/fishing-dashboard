@@ -229,6 +229,8 @@ describe('device limit: the app is one of the 2 devices (flag on)', () => {
     const fromWeb = await webCall(t, 'GET', '/devices', { token: w.token, dev: w.dev });
     expect(fromWeb.status).toBe(200);
     expect(fromWeb.max).toBe(2);
+    expect(fromWeb.source).toBe('none'); // web only: the pass page's status line
+    expect((await appCall(t, 'GET', '/app/devices', { token: s.token, dev: s.dev })).source).toBeUndefined();
     expect(fromWeb.devices.map((d) => [d.kind, d.label, d.this_device])).toEqual([['app', 'iPhone app', false], ['web', 'Web browser', true]]);
     expect(fromWeb.devices[0].handle).toBe(await deviceHandle(t.env, s.dev));
     expect(JSON.stringify(fromWeb)).not.toContain(s.dev);
@@ -354,7 +356,7 @@ describe('device limit: the app is one of the 2 devices (flag on)', () => {
     const t = await crossEnv();
     const w = await webIn(t, 'legacy@example.com');
     await setAcct(t, 'legacy@example.com', { devices: undefined });
-    expect(await webCall(t, 'GET', '/devices', { token: w.token, dev: w.dev })).toEqual({ status: 200, max: 2, devices: [] });
+    expect(await webCall(t, 'GET', '/devices', { token: w.token, dev: w.dev })).toEqual({ status: 200, max: 2, devices: [], source: 'none' });
     expect((await webCall(t, 'POST', '/devices/remove', { token: w.token, dev: w.dev, body: { handle: 'b'.repeat(22) } })).error).toBe('unknown_device');
   });
 });
