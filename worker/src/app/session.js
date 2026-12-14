@@ -68,7 +68,15 @@ export async function appSession(env, req, token, now) {
   if (!acct || acct.created !== p.c) return { error: 'signin' };
   const dev = deviceIdFrom(req);
   if (!dev || dev !== s.d || !deviceAllowed(acct, dev)) return { error: 'device_removed' };
-  return { acct, sid: p.sid };
+  return { acct, sid: p.sid, exp: p.exp };
+}
+
+/** For open chat sockets: null while the session is live, else 'signin' | 'device_removed'. */
+export async function appSessionLive(env, sid, accountId) {
+  if (!appAccountsEnabled(env)) return 'signin';
+  const s = await env.ACCOUNTS.get(sessKey(sid), 'json');
+  if (!s || s.a !== accountId) return 'signin';
+  return s.bumped ? 'device_removed' : null;
 }
 
 export async function endAppSession(env, acct, sid) {
@@ -105,5 +113,5 @@ export async function pruneAppSessions(env, acct) {
 registerAppSessionVerifier(async (env, token, now, req) => {
   if (!req || !String(token).startsWith('as1.')) return null;
   const r = await appSession(env, req, token, now);
-  return r.acct ? r.acct.id : null;
-});
+  return r.acct ? { id: r.acct.id, sid: r.sid, exp: r.exp } : null;
+}, appSessionLive);

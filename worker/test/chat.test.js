@@ -9,7 +9,8 @@ import { withChat } from './chat-fakes.js';
 import { parseHandle, handleName, claimHandle } from '../src/chat/handles.js';
 import { cleanBody, cleanClientId } from '../src/chat/text.js';
 import { decide, moderate } from '../src/chat/moderation.js';
-import { signTicket, verifyTicket, registerAppSessionVerifier } from '../src/chat/auth.js';
+import { signTicket, verifyTicket, registerAppSessionVerifier, socketCheck } from '../src/chat/auth.js';
+import { notifyThread } from '../src/chat/thread-do.js';
 import { LIMITS } from '../src/chat/limits.js';
 
 const call = (env, r) => worker.fetch(r, env);
@@ -158,7 +159,7 @@ describe('chat units', () => {
   it('ws tickets are signed, thread-bound and expire after 60 s', async () => {
     const env = { HMAC_SECRET: 'test-hmac-secret-not-real' };
     const tk = await signTicket(env, 'acct1', 'th_aaaaaaaaaaaaaaaaaaaa', 1000_000);
-    expect(await verifyTicket(env, tk, 1000_000)).toEqual({ a: 'acct1', t: 'th_aaaaaaaaaaaaaaaaaaaa' });
+    expect(await verifyTicket(env, tk, 1000_000)).toMatchObject({ a: 'acct1', t: 'th_aaaaaaaaaaaaaaaaaaaa' });
     expect(await verifyTicket(env, tk, 1000_000 + 61_000)).toBeNull();
     expect(await verifyTicket({ HMAC_SECRET: 'other-secret-not-real-x' }, tk, 1000_000)).toBeNull();
     const [p, b, s] = tk.split('.');
@@ -438,6 +439,67 @@ describe('WebSocket via the ChatThread Durable Object', () => {
     await wsSend(t, thread.id, tim, { type: 'send', body: 'hold me', client_id: 'c_hold_0001' });
     expect(ct.last()).toMatchObject({ type: 'ack', message: { state: 'held' } });
     expect(ca.inbox.length).toBe(before);
+  });
+  it('a live socket stops when its sign-in ends: device removed, credential expired, pass lapsed', async () => {
+    const t = chatEnv();
+    const { tim, ann, thread } = await pair(t);
+    const ct = await connect(t, tim, thread.id);
+    const ca = await connect(t, ann, thread.id);
+    const timSock = () => serverSockets(t, thread.id).find((s) => s.att.account === tim.id);
+    expect(timSock().att).toMatchObject({ d: tim.dev, s: null, x: expect.any(Number) });
+    // Tim's device is bumped off the two-device list (lost phone, "sign out other devices")
+    const a = await getAccount(t.env, tim.id);
+    a.devices = [{ id: 'devOTHER0000000000000001', at: t.now }];
+    await putAccount(t.env, a, t.now);
+    const before = ct.inbox.length;
+    await post(t, ann, `/chat/threads/${thread.id}/messages`, { body: 'are you there?' });
+    expect(ct.inbox.length).toBe(before); // nothing delivered to the removed device
+    expect(timSock().closed).toEqual({ code: 4001, reason: 'device_removed' });
+    expect(ca.inbox.length).toBeGreaterThan(0);
+    // ...and a ticket it asked for a moment earlier no longer opens a socket
+    a.devices = [{ id: tim.dev, at: t.now }];
+    await putAccount(t.env, a, t.now);
+    const tk = await J(await post(t, tim, `/chat/threads/${thread.id}/ws-ticket`));
+    a.devices = [{ id: 'devOTHER0000000000000001', at: t.now }];
+    await putAccount(t.env, a, t.now);
+    const u = new URL(tk.url);
+    const up = await J(await call(t.env, new Request(`https://b4ufish-pass.test-acct.workers.dev${u.pathname}${u.search}`, { headers: { Upgrade: 'websocket' } })));
+    expect(up).toMatchObject({ status: 401, error: 'device_removed' });
+  });
+  it('expired credential closes with 4002 (reconnect); a lapsed pass with 4003; ws sends re-check too', async () => {
+    const t = chatEnv();
+    const { tim, ann, thread } = await pair(t);
+    await connect(t, tim, thread.id);
+    await connect(t, ann, thread.id);
+    const sock = (m) => serverSockets(t, thread.id).find((s) => s.att.account === m.id && !s.closed);
+    const timWs = sock(tim);
+    t.advance(8 * 864e5); // web tokens last at most 7 days
+    await notifyThread(t.env, thread.id, { to: { [tim.id]: [{ type: 'read', up_to: 1 }] } });
+    expect(timWs.closed).toEqual({ code: 4002, reason: 'reauth' });
+    // Ann's pass lapses: her own next frame closes her socket
+    const annWs = sock(ann);
+    annWs.att.x = null; // isolate the membership check from the token expiry
+    const a = await getAccount(t.env, ann.id);
+    a.paid_until = t.now - 1000; a.trial_end = null;
+    await putAccount(t.env, a, t.now);
+    await t.ns.object(thread.id).webSocketMessage(annWs, JSON.stringify({ type: 'send', body: 'hi', client_id: 'c_lapsed_001' }));
+    expect(annWs.closed).toEqual({ code: 4003, reason: 'pass_required' });
+    expect(t.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE body = 'hi'").get().n).toBe(0);
+  });
+  it('socketCheck: legacy records without a device list, app sessions, chat switched off', async () => {
+    const t = chatEnv();
+    const now = t.now;
+    const acct = { id: 'x'.repeat(32), paid_until: now + 864e5 };
+    expect(await socketCheck(t.env, { d: null }, acct, now)).toBeNull();
+    expect(await socketCheck(t.env, { d: null }, null, now)).toEqual({ code: 4001, reason: 'signin' });
+    // app session id with the app flag off: never live -> reconnect, which then fails sign-in
+    expect(await socketCheck(t.env, { s: 'sid_x' }, acct, now)).toEqual({ code: 4002, reason: 'reauth' });
+    const { tim, ann, thread } = await pair(t);
+    const ct = await connect(t, tim, thread.id);
+    t.env.SOCIAL_CHAT = 'off';
+    await notifyThread(t.env, thread.id, { to: { [tim.id]: [{ type: 'read', up_to: 1 }] } });
+    expect(serverSockets(t, thread.id)[0].closed).toEqual({ code: 4003, reason: 'chat_off' });
+    expect(ct.frames().some((f) => f.type === 'read')).toBe(false);
   });
   it('the DO sets the ping/pong auto-response when the runtime has it', () => {
     globalThis.WebSocketRequestResponsePair = class { constructor(a, b) { this.a = a; this.b = b; } };

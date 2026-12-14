@@ -3,7 +3,7 @@
 // no auth, no D1, no Durable Object.
 import { safeEqual } from '../crypto.js';
 import { getAccount } from '../store.js';
-import { chatPrincipal, signTicket, verifyTicket } from './auth.js';
+import { chatPrincipal, signTicket, verifyTicket, socketCheck } from './auth.js';
 import { claimHandle, getHandle, formatHandle } from './handles.js';
 import { MAX_BODY } from './limits.js';
 import * as S from './service.js';
@@ -43,6 +43,10 @@ export async function chatRoute(env, req, p, url, h) {
     if ((req.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') return json(env, req, 426, { error: 'bad_request', message: 'WebSocket upgrade expected.' });
     const acct = await getAccount(env, t.a);
     if (!acct) return err('signin');
+    // The ticket is tied to the sign-in that asked for it (device, app session, expiry): refuse it if that
+    // sign-in ended in the last 60 seconds. The Durable Object re-checks the same on every frame.
+    const bad = await socketCheck(env, { d: t.d, s: t.s, x: t.x }, acct, now);
+    if (bad) return err(bad.code === 4003 ? bad.reason : bad.reason === 'device_removed' ? 'device_removed' : 'signin');
     const g = await S.gateCode(env, acct, now);
     if (g) return err(g);
     const thread = await S.loadThread(env, t.t, acct.id);
@@ -50,6 +54,7 @@ export async function chatRoute(env, req, p, url, h) {
     const hd = new Headers(req.headers);
     hd.set('X-Chat-Account', acct.id);
     hd.set('X-Chat-Thread', thread.id);
+    hd.set('X-Chat-Auth', JSON.stringify({ d: t.d, s: t.s, x: t.x }));
     const stub = env.CHAT_THREAD.get(env.CHAT_THREAD.idFromName(thread.id));
     return stub.fetch('https://chat-do/connect', { headers: hd });
   }
@@ -142,7 +147,7 @@ export async function chatRoute(env, req, p, url, h) {
     if (sub === 'ws-ticket' && req.method === 'POST') {
       const wait = await S.retryAfter(env, 'ticket', me, now);
       if (wait) return send(S.fail('rate_limited', { retry_after: wait }));
-      const ticket = await signTicket(env, me, thread.id, now);
+      const ticket = await signTicket(env, me, thread.id, now, who);
       const origin = new URL(req.url).origin.replace(/^http/, 'ws');
       return json(env, req, 200, { ticket, url: `${origin}/chat/ws?ticket=${encodeURIComponent(ticket)}`, expires_in: 60 });
     }

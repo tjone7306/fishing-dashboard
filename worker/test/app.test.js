@@ -596,6 +596,61 @@ describe('one system: an App Store member chats with a web member', () => {
   });
 });
 
+describe('hardening (A3): an app chat socket follows its session', () => {
+  it('refresh keeps the app reconnecting (4002), sign-out stops delivery, a device bump is final (4001)', async () => {
+    const t = await appEnv();
+    await withStore(t);
+    const web = await webMember(t, 'w3@example.com', { name: 'Wes' });
+    const wpost = (p, b) => call(t.env, req('POST', p, { body: b || {}, token: web.token, headers: { [DEVICE_HEADER]: web.dev } }));
+    await wpost('/chat/settings', { age_confirmed: true });
+    const wh = (await J(await wpost('/chat/handle'))).handle;
+    const s = await apple(t, { claims: { sub: '000555.sock.0001', email: 'sock@example.com' } });
+    await linkTx(t, s);
+    const apost = (p, b, tok = s.token) => appCall(t, 'POST', p, { token: tok, dev: s.dev, body: b });
+    await apost('/account/profile', { screen_name: 'Sal' });
+    await apost('/chat/settings', { age_confirmed: true });
+    await apost('/chat/handle');
+    const th = (await apost('/chat/threads', { handle: wh })).thread;
+    const open = async (tok) => {
+      const tk = await apost(`/chat/threads/${th.id}/ws-ticket`, {}, tok);
+      expect(tk.status).toBe(200);
+      const u = new URL(tk.url);
+      const r = await call(t.env, new Request(`https://b4ufish-pass.test-acct.workers.dev${u.pathname}${u.search}`, { headers: { Upgrade: 'websocket' } }));
+      expect(r.status).toBe(200);
+      return t.env.CHAT_THREAD.object(th.id).ctx.sockets.at(-1);
+    };
+    const say = (body) => wpost(`/chat/threads/${th.id}/messages`, { body });
+    // token refresh: the old session ends, the socket asks the app to reconnect (not a sign-out)
+    const ws1 = await open(s.token);
+    expect(ws1.att.s).toEqual(expect.any(String));
+    const fresh = await apost('/app/session/refresh');
+    expect(fresh.status).toBe(200);
+    await say('one');
+    expect(ws1.closed).toEqual({ code: 4002, reason: 'reauth' });
+    expect(ws1.sent.some((f) => f.includes('"one"'))).toBe(false);
+    // the reconnect with the new token works; after sign-out nothing more is delivered
+    const ws2 = await open(fresh.token);
+    await say('two');
+    expect(ws2.sent.some((f) => f.includes('"two"'))).toBe(true);
+    expect((await apost('/app/auth/signout', {}, fresh.token)).status).toBe(200);
+    await say('three');
+    expect(ws2.sent.some((f) => f.includes('"three"'))).toBe(false);
+    expect(ws2.closed).toEqual({ code: 4002, reason: 'reauth' });
+    expect((await apost(`/chat/threads/${th.id}/ws-ticket`, {}, fresh.token)).status).toBe(401); // the reconnect fails: signed out
+    // signed in again, then bumped off the two-device list by two web sign-ins: final close
+    const s2 = await apple(t, { dev: s.dev, claims: { sub: '000555.sock.0001', email: 'sock@example.com' } });
+    const ws3 = await open(s2.token);
+    for (const d of ['devBUMPa000000000000000001', 'devBUMPb000000000000000001']) {
+      await call(t.env, req('POST', '/auth/start', { body: { email: 'sock@example.com', turnstile: 'tok', intent: 'signin' } }));
+      const nonce = /#confirm=([A-Za-z0-9_-]+)/.exec(lastEmail(t).text)[1];
+      expect((await call(t.env, req('POST', '/auth/confirm', { body: { nonce }, headers: { [DEVICE_HEADER]: d } }))).status).toBe(200);
+    }
+    await say('four');
+    expect(ws3.closed).toEqual({ code: 4001, reason: 'device_removed' });
+    expect(ws3.sent.some((f) => f.includes('"four"'))).toBe(false);
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
 describe('review fixes: atomic limits, sessions, normalized address, bad bodies', () => {
   it('parallel wrong guesses can spend at most 5 attempts per code (atomic in D1)', async () => {

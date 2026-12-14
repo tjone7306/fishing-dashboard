@@ -17,19 +17,60 @@ import { TICKET_TTL_SEC } from './limits.js';
  * app session tokens (src/app/session.js, only verifies while SOCIAL_APP_ACCOUNTS="on").
  */
 const APP_SESSION = [];
-export function registerAppSessionVerifier(fn) { if (typeof fn === 'function' && !APP_SESSION.includes(fn)) APP_SESSION.push(fn); }
+/** A verifier returns an account id, or {id, sid, exp} (exp in seconds) so live sockets can be tied to the
+ *  session; `live` (optional) is async (env, sid, accountId) => null | 'signin' | 'device_removed'. */
+export function registerAppSessionVerifier(fn, live = null) {
+  if (typeof fn === 'function' && !APP_SESSION.includes(fn)) APP_SESSION.push(fn);
+  if (typeof live === 'function') APP_SESSION_LIVE = live;
+}
+let APP_SESSION_LIVE = null;
 
-/** Returns {acct} or {status, error}. */
+/**
+ * Returns {acct, dev, sid, exp} or {status, error}. dev = the request's device id, sid = the app session
+ * id (null for a web token), exp = when the credential expires (seconds). A WebSocket ticket carries all
+ * three so the open socket ends when the credential would (see socketCheck below).
+ */
 export async function chatPrincipal(env, req, nowMs) {
   const tok = bearer(req);
-  let id = null;
+  let id = null, sid = null, exp = null;
   const p = await verifyToken(tokenSecrets(env), tok, Math.floor(nowMs / 1000));
-  if (p) id = p.sub;
-  for (const v of APP_SESSION) { if (id || !tok) break; id = await v(env, tok, nowMs, req).catch(() => null); }
+  if (p) { id = p.sub; exp = p.exp; }
+  for (const v of APP_SESSION) {
+    if (id || !tok) break;
+    const r = await v(env, tok, nowMs, req).catch(() => null);
+    if (r && typeof r === 'object') { id = r.id || null; sid = r.sid || null; exp = r.exp || null; } else id = r || null;
+  }
   const acct = id ? await getAccount(env, id) : null;
   if (!acct) return { status: 401, error: 'signin' };
-  if (!deviceAllowed(acct, deviceIdFrom(req))) return { status: 401, error: 'device_removed' };
-  return { acct };
+  const dev = deviceIdFrom(req);
+  if (!deviceAllowed(acct, dev)) return { status: 401, error: 'device_removed' };
+  return { acct, dev, sid, exp };
+}
+
+/**
+ * Is an open socket (or a ticket about to become one) still backed by a live sign-in? `att` = {d: device,
+ * s: app session id, x: credential expiry in seconds}. Returns null, or {code, reason} to close with:
+ *   4001 signin / device_removed  final: the device was signed out, removed or the account deleted
+ *   4002 reauth                   the credential expired or the app session ended: the client fetches a new
+ *                                 ticket with its current token and reconnects (a dead token then gets 401)
+ *   4003 <membership code>        the pass or subscription ended
+ * Re-checked on every frame the socket sends and every frame fanned out to it, so a lost phone that was
+ * signed out stops receiving messages at the next one.
+ */
+export async function socketCheck(env, att, acct, nowMs) {
+  if (!acct) return { code: 4001, reason: 'signin' };
+  if (att.x && nowMs / 1000 >= att.x) return { code: 4002, reason: 'reauth' };
+  if (!deviceAllowed(acct, att.d || null)) return { code: 4001, reason: 'device_removed' };
+  if (att.s) {
+    // A session that ended (sign-out, refresh rotation) closes with 4002: the app then asks for a new ticket
+    // with whatever token it holds now, which works after a refresh and answers 401 after a sign-out.
+    const r = APP_SESSION_LIVE ? await APP_SESSION_LIVE(env, att.s, acct.id).catch(() => 'signin') : 'signin';
+    if (r === 'device_removed') return { code: 4001, reason: r };
+    if (r) return { code: 4002, reason: 'reauth' };
+  }
+  const m = memberBlock(env, acct, nowMs);
+  if (m) return { code: 4003, reason: m };
+  return null;
 }
 
 /**
@@ -51,12 +92,17 @@ export function memberBlock(env, acct, nowMs) {
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-export async function signTicket(env, acctId, threadId, nowMs) {
-  const body = b64url(enc.encode(JSON.stringify({ a: acctId, t: threadId, exp: Math.floor(nowMs / 1000) + TICKET_TTL_SEC, n: randomId(6) })));
+/** `auth` = {dev, sid, exp} from chatPrincipal(): the socket stays tied to that sign-in (socketCheck). */
+export async function signTicket(env, acctId, threadId, nowMs, auth = {}) {
+  const p = { a: acctId, t: threadId, exp: Math.floor(nowMs / 1000) + TICKET_TTL_SEC, n: randomId(6) };
+  if (auth.dev) p.d = auth.dev;
+  if (auth.sid) p.s = auth.sid;
+  if (auth.exp) p.x = auth.exp;
+  const body = b64url(enc.encode(JSON.stringify(p)));
   return `ct1.${body}.${b64url(await hmac(env.HMAC_SECRET, 'chatws1.' + body))}`;
 }
 
-/** {a, t} or null (bad, tampered or expired). Accepts HMAC_SECRET_PREVIOUS during a rotation. */
+/** {a, t, d, s, x} or null (bad, tampered or expired). Accepts HMAC_SECRET_PREVIOUS during a rotation. */
 export async function verifyTicket(env, ticket, nowMs) {
   if (typeof ticket !== 'string' || ticket.length > 400) return null;
   const parts = ticket.split('.');
@@ -69,5 +115,5 @@ export async function verifyTicket(env, ticket, nowMs) {
   let p;
   try { p = JSON.parse(dec.decode(b64urlToBytes(parts[1]))); } catch (e) { return null; }
   if (!p || typeof p.a !== 'string' || typeof p.t !== 'string' || !(p.exp > nowMs / 1000)) return null;
-  return { a: p.a, t: p.t };
+  return { a: p.a, t: p.t, d: typeof p.d === 'string' ? p.d : null, s: typeof p.s === 'string' ? p.s : null, x: Number(p.x) || null };
 }

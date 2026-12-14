@@ -8,6 +8,7 @@
 //   GET  https://chat-do/connect     Upgrade: websocket, X-Chat-Account, X-Chat-Thread (already verified)
 //   POST https://chat-do/broadcast   {to: {<account id>: [frame, ...]}, close?: {account, code, reason}}
 import { getAccount } from '../store.js';
+import { socketCheck } from './auth.js';
 import { chatEnabled, sendMessage, messageFrames, markRead, loadThread, lastVisibleId, gateCode, STATUS } from './service.js';
 
 export const PING = '{"type":"ping"}';
@@ -35,35 +36,59 @@ export class ChatThread {
       if ((req.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') return new Response('expected websocket', { status: 426 });
       const account = req.headers.get('X-Chat-Account'), thread = req.headers.get('X-Chat-Thread');
       if (!account || !thread) return new Response('bad request', { status: 400 });
+      let auth = {};
+      try { auth = JSON.parse(req.headers.get('X-Chat-Auth') || '{}') || {}; } catch (e) { auth = {}; }
       const Pair = this.env.__WebSocketPair || globalThis.WebSocketPair;
       const pair = new Pair();
       const client = pair[0], server = pair[1];
       this.ctx.acceptWebSocket(server, [account]);
-      server.serializeAttachment({ account, thread });
+      // d/s/x: the sign-in behind the ticket (device, app session, expiry), re-checked by socketCheck().
+      server.serializeAttachment({ account, thread, d: auth.d || null, s: auth.s || null, x: auth.x || null });
       const last = await lastVisibleId(this.env, account, thread).catch(() => 0);
       server.send(JSON.stringify({ type: 'hello', thread_id: thread, last_id: last }));
       return upgradeResponse(this.env, client);
     }
     if (url.pathname === '/broadcast' && req.method === 'POST') {
       const payload = await req.json();
-      return Response.json({ sent: this.fanout(payload) });
+      return Response.json({ sent: await this.fanout(payload) });
     }
     return new Response('not found', { status: 404 });
   }
 
-  /** Send each socket the frames meant for its account; optionally close one account's sockets. */
-  fanout({ to = {}, close = null, origin = null }) {
+  /**
+   * Send each socket the frames meant for its account; optionally close one account's sockets. Before a
+   * socket gets anything, the sign-in behind it is re-checked (socketCheck): a device that was signed out
+   * or removed, an expired credential, a deleted account or a lapsed pass gets the socket closed instead.
+   */
+  async fanout({ to = {}, close = null, origin = null }) {
     let n = 0;
+    const env = this.env;
+    const now = nowMs(env);
+    const accts = new Map();
+    const acctOf = (id) => {
+      if (!accts.has(id)) accts.set(id, getAccount(env, id).catch(() => undefined));
+      return accts.get(id);
+    };
     for (const ws of this.ctx.getWebSockets()) {
       const att = safeAttachment(ws);
       if (!att) continue;
-      for (const frame of to[att.account] || []) {
-        if (origin && ws === origin.ws && frame.type === 'message') continue; // the sending socket gets the ack instead
-        try { ws.send(JSON.stringify(frame)); n++; } catch (e) { /* closed meanwhile */ }
+      const closeMe = close && (close.account === '*' || close.account === att.account);
+      const frames = to[att.account] || [];
+      if (frames.length) {
+        let bad = null;
+        if (!chatEnabled(env)) bad = { code: 4003, reason: 'chat_off' };
+        else {
+          const acct = await acctOf(att.account);
+          if (acct === undefined) continue; // storage hiccup: skip this frame, the client catches up from history
+          bad = await socketCheck(env, att, acct, now).catch(() => null);
+        }
+        if (bad) { try { ws.close(bad.code, bad.reason); } catch (e) {} continue; }
+        for (const frame of frames) {
+          if (origin && ws === origin.ws && frame.type === 'message') continue; // the sending socket gets the ack instead
+          try { ws.send(JSON.stringify(frame)); n++; } catch (e) { /* closed meanwhile */ }
+        }
       }
-      if (close && (close.account === '*' || close.account === att.account)) {
-        try { ws.close(close.code || 4003, close.reason || 'closed'); } catch (e) {}
-      }
+      if (closeMe) { try { ws.close(close.code || 4003, close.reason || 'closed'); } catch (e) {} }
     }
     return n;
   }
@@ -81,7 +106,8 @@ export class ChatThread {
     try {
       if (f.type === 'ping') return send(ws, { type: 'pong' });
       const acct = await getAccount(env, att.account);
-      if (!acct) return ws.close(4001, 'signin');
+      const bad = await socketCheck(env, att, acct, now);
+      if (bad) return ws.close(bad.code, bad.reason);
       if (f.type === 'send') {
         const res = await sendMessage(env, acct, att.thread, f.body, f.client_id, now, env.__fetch);
         if (res.error) {
@@ -92,7 +118,7 @@ export class ChatThread {
         const frames = messageFrames(res);
         const mine = frames.to[acct.id] && frames.to[acct.id][0];
         send(ws, { type: 'ack', client_id: f.client_id || null, message: mine ? mine.message : null });
-        if (!res.duplicate) this.fanout({ ...frames, origin: { ws } });
+        if (!res.duplicate) await this.fanout({ ...frames, origin: { ws } });
         return;
       }
       if (f.type === 'read') {
@@ -103,7 +129,7 @@ export class ChatThread {
         const r = await markRead(env, acct.id, thread, Number(f.up_to));
         if (r.error) return send(ws, errFrame(r));
         const other = thread.a_id === acct.id ? thread.b_id : thread.a_id;
-        this.fanout({ to: { [other]: [{ type: 'read', up_to: r.up_to }] } });
+        await this.fanout({ to: { [other]: [{ type: 'read', up_to: r.up_to }] } });
         return;
       }
       send(ws, { type: 'error', error: 'bad_request' });
