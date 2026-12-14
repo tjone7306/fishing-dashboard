@@ -218,6 +218,34 @@ it does need the `CHAT_DB` database and migrations 0001 + 0200 applied.
 - **Leaderboard**: a section on the pass page with tabs Week / Season / All-time, my row highlighted and
   pinned, "Report name" per row, paging.
 
+### Web files (all new; the only shared-file edits are one script tag per page and one config line)
+- `paid/js/derby-boot.js`: loaded by `pass.html` and `bite.html`; with `SOCIAL_DERBY: false` it imports
+  nothing, changes nothing and makes no request (tested: the page HTML is byte-for-byte unchanged).
+- `paid/js/derby-core.js`: DOM-free logic (API calls with injectable fetch, copy, lock countdown, result
+  and share lines, error texts).
+- `paid/js/derby.js`: the card, leaderboard and bite-page hook. Every Worker string goes in with
+  `textContent`. Band choices are real radio groups in a `fieldset`/`legend` per lake (arrow keys work,
+  44 px+ targets, visible focus ring); the board tabs follow the ARIA tab pattern (arrows, Home, End);
+  status messages are `aria-live="polite"`; motion only with `prefers-reduced-motion: no-preference`.
+- `paid/css/derby.css`: loaded by derby.js only when the flag is on; every selector is derby-only (tested).
+- Signed-out visitors on the pass page see nothing; the board is members only. The bite-page hook reads
+  the public `GET /derby/week` (lakes + lock, no account data) and appears only for a featured lake
+  before the lock.
+
+## 6b. Tests
+- Worker `worker/test/derby.test.js` (40): rules (bands, points, streak, results incl. void and
+  same-day vs forecast, week/lock maths, deterministic lake draw, seasons, ties, pick cleaning,
+  conditions file parsing, share line), flag off (every route 404 with no D1 access, cron idle, defaults,
+  deletion purge with the flag off), routes (signed-out week, frozen lakes, join, who may play, locks and
+  the lock race, rate limits, device/token, admin tick), scoring + boards (capture, forecast at lock,
+  Monday scoring, ties, paging, streaks, partial/void weeks, provider failure, cron gating), privacy
+  (hide me, bans, report a name, deletion, renames, Friendly).
+- Web `paid/test/derby.test.mjs` (18): flag off on both pages (no DOM change, no request), Worker
+  off/unreachable, helpers, API paths, card layout + a11y, save/validation/Friendly copy, lock race,
+  join flow, blocked members, hide-me revert, results + share/copy (no HTML injection), leaderboard tabs
+  (keyboard), ties, report a name, paging, hidden rank, empty first week, bite-page hook, CSS scope.
+- Totals at the end of C2: worker 249 passed, paid 167 passed / 0 failed, python 40 OK.
+
 ## 7. Defaults chosen (Tim can change any)
 1. Free members can play (`SOCIAL_DERBY_WHO=members`).
 2. 4 lakes/week, at least one Phoenix-area lake, tiebreak on the first.
