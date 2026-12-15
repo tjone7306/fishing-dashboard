@@ -87,6 +87,14 @@ export async function vapidAuth(env, endpoint, nowMs) {
   return `vapid t=${head}.${body}.${b64url(sig)}, k=${env.VAPID_PUBLIC_KEY}`;
 }
 
+/** Seconds a push service may hold the message for an offline phone: 12 hours, but never past the end of the
+ *  fishing day it is about (a score for a day that is over is noise). */
+export function pushTtl(message, nowMs) {
+  const end = /^\d{4}-\d{2}-\d{2}$/.test(String(message && message.day)) ? Date.parse(message.day + 'T07:00:00Z') + 864e5 : NaN; // Arizona midnight
+  const left = Number.isFinite(end) ? Math.floor((end - nowMs) / 1000) : Infinity;
+  return Math.max(0, Math.min(43200, left));
+}
+
 /**
  * Send one push. `sub` = {endpoint, p256dh, auth}; `message` = small JSON object (the service worker
  * shows it). Returns {ok, status, gone} (gone = the browser unsubscribed: delete the row).
@@ -98,7 +106,7 @@ export async function sendWebPush(env, sub, message, nowMs, fetchFn) {
     headers: {
       Authorization: await vapidAuth(env, sub.endpoint, nowMs),
       'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
-      TTL: '43200', Urgency: 'normal',
+      TTL: String(pushTtl(message, nowMs)), Urgency: 'normal',
     },
     body,
   });

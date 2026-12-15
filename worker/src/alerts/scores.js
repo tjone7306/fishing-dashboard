@@ -10,7 +10,7 @@
 //
 // Safety: a file older than SCORES_MAX_AGE_H, a lake marked weather_stale / not ok, or a missing day gives
 // NO score for that lake (no alert from stale data).
-import { SCORES_MAX_AGE_H, validLake } from './config.js';
+import { SCORES_MAX_AGE_H, validLake, phxDate } from './config.js';
 
 const LOCAL = /^http:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?\//;
 
@@ -18,6 +18,15 @@ export function scoresUrl(env) {
   const u = String((env && env.ALERTS_SCORES_URL) || `${(env && env.SITE_ORIGIN) || 'https://b4u.fish'}/lake/az/bite-statewide.json`);
   if (!/^https:\/\//.test(u) && !LOCAL.test(u)) throw new Error('ALERTS_SCORES_URL must be https');
   return u;
+}
+
+/** The best window to put in a message: the first one that isn't over yet, '' when none is left. The file's
+ *  best_window covers the whole day (often dawn), so it is only used for a day that hasn't started. */
+export function bestText(d, nowMs) {
+  const list = Array.isArray(d.best_hours) ? d.best_hours.filter((w) => w && typeof w.text === 'string') : [];
+  const next = list.find((w) => !(Date.parse(w.end) <= nowMs));
+  if (next) return next.text.slice(0, 40);
+  return !list.length && d.date > phxDate(nowMs) && typeof d.best_window === 'string' ? d.best_window.slice(0, 40) : '';
 }
 
 /**
@@ -37,7 +46,7 @@ export function scoresForDay(doc, day, nowMs) {
     out[l.key] = {
       score: Math.round(d.score), verdict: String(d.verdict || ''), tier: String(d.tier || ''),
       name: String(l.name || l.key).slice(0, 40),
-      best: d.best_hours && d.best_hours[0] && typeof d.best_hours[0].text === 'string' ? d.best_hours[0].text.slice(0, 40) : (typeof d.best_window === 'string' ? d.best_window.slice(0, 40) : ''),
+      best: bestText(d, nowMs),
     };
   }
   return { lakes: out, generated_at: doc.generated_at };

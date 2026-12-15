@@ -8,5 +8,5 @@ export function shouldLoad(cfg = PAID_CONFIG) {
 }
 if (shouldLoad() && !globalThis.__B4U_ALERTS_NO_AUTORUN) {
   // After the page's own script had its turn (pass state, lake table).
-  setTimeout(() => { import('./alerts.js').then((m) => m.mountAlerts(document)).catch(() => {}); }, 0);
+  setTimeout(() => { import('./alerts.js').then((m) => m.startAlerts(document)).catch(() => {}); }, 0);
 }

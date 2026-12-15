@@ -186,7 +186,7 @@ describe('alerts: routes', () => {
     const t = alertsEnv();
     const m = await member(t, 'rl@example.com');
     let last;
-    for (let i = 0; i < 31; i++) last = await post(t, m, '/alerts/prefs', { paused: i % 2 === 0 });
+    for (let i = 0; i < 31; i++) last = await post(t, m, '/alerts/prefs', { quiet: null });
     expect(last.status).toBe(429);
     expect(Number(last.headers.get('Retry-After'))).toBeGreaterThan(0);
     t.advance(3601e3);
@@ -293,7 +293,7 @@ describe('alerts: evaluator', () => {
     expect(f.sent.email.length).toBe(1);
     // expiry: queue another, then jump two days
     const t2 = await setup();
-    await post(t2.t, t2.m, '/alerts/prefs', { quiet: { start: 0, end: 1439 } });
+    await post(t2.t, t2.m, '/alerts/prefs', { quiet: { start: 0, end: 1380 } });
     await runAlerts(t2.t.env, t2.t.now, { scores: provider({ saguaro: 80 }), ...t2.f });
     await post(t2.t, t2.m, '/alerts/prefs', { quiet: null });
     t2.t.advance(2 * 864e5);
@@ -338,7 +338,7 @@ describe('alerts: evaluator', () => {
     expect(f.sent.email.length).toBe(0);
     // queued, then the pass lapses before delivery: skipped at send time
     a.paid_until = t.now + 864e5; await putAccount(t.env, a, t.now);
-    await post(t, m, '/alerts/prefs', { quiet: { start: 0, end: 1439 } });
+    await post(t, m, '/alerts/prefs', { quiet: { start: 0, end: 1380 } });
     await runAlerts(t.env, t.now, { scores: provider({ saguaro: 90 }), ...f });
     expect(rows(t, 'SELECT status FROM alert_deliveries')).toEqual([{ status: 'queued' }]);
     a.paid_until = t.now - 1; await putAccount(t.env, a, t.now);
@@ -378,7 +378,7 @@ describe('alerts: evaluator', () => {
   });
   it('unsubscribed between queue and delivery = skipped', async () => {
     const { t, m, sub, f } = await setup();
-    await post(t, m, '/alerts/prefs', { quiet: { start: 0, end: 1439 } });
+    await post(t, m, '/alerts/prefs', { quiet: { start: 0, end: 1380 } });
     await runAlerts(t.env, t.now, { scores: provider({ saguaro: 90 }), ...f });
     await post(t, m, `/alerts/subscriptions/${sub.id}/delete`);
     expect(rows(t, 'SELECT * FROM alert_deliveries').length).toBe(0); // queued rows go with the subscription
@@ -470,7 +470,7 @@ describe('alerts: evaluator', () => {
     expect(f.sent.email.length).toBe(3);
     expect(f.sent.email[0].subject).toBe('Test alert from b4u.fish');
     expect(f.sent.email[0].headers['List-Unsubscribe']).toMatch(/t=au1\.all\./);
-    expect(rows(t, 'SELECT * FROM alert_deliveries')).toEqual([]); // tests never count toward the daily limit
+    expect(rows(t, "SELECT * FROM alert_deliveries WHERE channel != 'test-email'")).toEqual([]); // logged apart: never toward the daily limit
   });
 });
 
@@ -571,8 +571,8 @@ describe('alerts: pure parts', () => {
   });
   it('messages: plain words, the lake and score in the subject, no personal data', () => {
     const msg = alertMessage({ lakeName: 'Saguaro', score: 78, verdict: 'Solid bite', best: '5:00 AM – 7:00 AM', day: '2026-12-14', today: '2026-12-13', threshold: 70, site: 'https://b4u.fish', lake: 'saguaro' });
-    expect(msg).toMatchObject({ title: 'Saguaro turned on: 78', url: 'https://b4u.fish/paid/bite.html#lake=saguaro', tag: 'b4u-alert-saguaro-2026-12-14' });
-    expect(msg.body).toBe('Bite score 78/100 tomorrow (Solid bite). Best: 5:00 AM – 7:00 AM. You asked for 70+.');
+    expect(msg).toMatchObject({ title: 'Saguaro turned on: 78', url: 'https://b4u.fish/paid/bite.html#lake=saguaro&day=2026-12-14', tag: 'b4u-alert-saguaro-2026-12-14' });
+    expect(msg.body).toBe('Bite score 78/100 tomorrow, Mon, Dec 14 (Solid bite). Best: 5:00 AM – 7:00 AM. You asked for 70+.');
     expect(dayWords('2026-12-13', '2026-12-13')).toBe('today');
     expect(dayWords('2026-12-16', '2026-12-13')).toBe('Wednesday');
     const e = alertEmail({ msg, unsubLake: 'https://w/u?t=1', unsubAll: 'https://w/u?t=2', manage: 'https://b4u.fish/paid/pass.html#alerts', lakeName: '<b>Saguaro</b>' });

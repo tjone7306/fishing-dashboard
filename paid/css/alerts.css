@@ -1,5 +1,5 @@
 /* "Your lake turned on" alerts (paid/js/alerts.js). Loaded only when PAID_CONFIG.SOCIAL_ALERTS is true. */
-.b4u-alert-bell { display:inline-flex; align-items:center; gap:7px; font-size:13px; padding:6px 13px; border-radius:999px; margin:2px 0 8px;
+.b4u-alert-bell { display:inline-flex; align-items:center; gap:7px; font-size:14px; min-height:44px; padding:6px 15px; border-radius:999px; margin:2px 0 8px;
   background:transparent; color:var(--gold-2, #f8c76f); border:1px solid rgba(245,180,76,.45); cursor:pointer; }
 .b4u-alert-bell:hover { background:rgba(245,180,76,.1); }
 .b4u-alert-bell.on { background:var(--gold); color:#0a1420; border-color:var(--gold); font-weight:600; }
@@ -14,6 +14,11 @@
 .b4u-alert-err { color:var(--bad); font-size:13px; margin:6px 0 0; min-height:0; }
 .b4u-alert-err:empty, .b4u-alert-status:empty { display:none; }
 .b4u-alert-status { font-size:13px; color:var(--good); margin:4px 0 8px; }
+.b4u-alert-status.bad { color:var(--bad); }
+/* The card is taller than a phone screen: keep the answer to a tap in view. */
+.b4u-alerts-card .b4u-alert-status { position:sticky; bottom:10px; margin:10px 0 0; padding:10px 12px; border-radius:10px; background:#0d1826; border:1px solid var(--border-2); }
+.b4u-alert-warn { flex:1 1 100%; font-size:14px; color:var(--bad); }
+.b4u-alert-warn button { margin-left:4px; }
 .b4u-alert-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .b4u-alerts-card h2 { display:flex; align-items:center; gap:8px; }
 .b4u-alerts-card h2 svg { color:var(--gold); }
@@ -21,11 +26,18 @@
 .b4u-alerts-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:9px 0; border-bottom:1px solid var(--border); }
 .b4u-alerts-row.paused .b4u-alerts-lake { opacity:.6; }
 .b4u-alerts-lake { flex:1 1 160px; min-width:0; }
-.b4u-alerts-row button, .b4u-alerts-row select { margin:0; font-size:13px; }
+.b4u-alerts-row button, .b4u-alerts-row select { margin:0; font-size:14px; }
+.b4u-alerts-card button, .b4u-alerts-card select, .b4u-alert-panel button, .b4u-alert-panel select { min-height:44px; }
+.b4u-alerts-card .switch, .b4u-alert-panel .switch { min-height:44px; margin:4px 0 0; }
+.b4u-alerts-card h2:focus { outline:none; }
 .b4u-alerts-add { display:grid; grid-template-columns:1fr; gap:4px; margin:10px 0 14px; max-width:360px; }
 .b4u-alerts-add button { justify-self:start; margin-top:6px; }
 .b4u-alerts-how h3 { font-size:15px; margin:14px 0 4px; }
 .b4u-alerts-times { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:4px 0 0 30px; }
 .b4u-alerts-times select { margin:0; }
-@media (prefers-reduced-motion: no-preference) { .b4u-alert-panel { animation:b4u-alert-in .16s ease-out; } }
+@media (prefers-reduced-motion: no-preference) {
+  .b4u-alert-panel { animation:b4u-alert-in .16s ease-out; }
+  .b4u-alert-warn { animation:b4u-alert-pulse 2.8s ease-in-out infinite; }
+}
+@keyframes b4u-alert-pulse { 50% { opacity:.65; } }
 @keyframes b4u-alert-in { from { opacity:0; transform:translateY(-3px); } to { opacity:1; transform:none; } }

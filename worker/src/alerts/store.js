@@ -72,7 +72,10 @@ export async function deleteAllSubs(env, acctId) {
 
 // ---------- account preferences ----------
 export async function getPrefs(env, acctId) {
-  const r = await db(env).prepare('SELECT * FROM alert_prefs WHERE account_id = ?').bind(acctId).first();
+  return prefsFrom(await db(env).prepare('SELECT * FROM alert_prefs WHERE account_id = ?').bind(acctId).first());
+}
+/** {quiet, paused} from an alert_prefs row (null / no row = the defaults). */
+export function prefsFrom(r) {
   return {
     quiet: r && r.quiet_start != null && r.quiet_end != null ? { start: r.quiet_start, end: r.quiet_end } : { start: QUIET_DEFAULT.start, end: QUIET_DEFAULT.end },
     paused: !!(r && r.paused),
@@ -125,6 +128,12 @@ export async function retryAfter(env, kind, acctId, now) {
     return post;
   }
   return 0;
+}
+
+/** Log a test send: it uses the same daily email / push quota as real alerts, but never a member's daily limit. */
+export async function logTest(env, acctId, channel, row, now) {
+  await db(env).prepare("INSERT INTO alert_deliveries (sub_id, account_id, lake, day, fired_day, score, channel, status, attempts, not_before, created_at, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'sent', 1, ?, ?, ?)")
+    .bind('test_' + randomId(12), acctId, row.lake, row.day, row.fired_day, row.score, 'test-' + channel, now, now, now).run();
 }
 
 // ---------- account deletion ----------

@@ -23,11 +23,11 @@ import { chatPrincipal } from '../chat/auth.js';
 import {
   alertsEnabled, alertsDb, memberBlock, validLake, validThreshold, validMinutes, pushEnabled, emailEnabled, apnsEnabled,
   THRESHOLD_DEFAULT, THRESHOLD_MIN, THRESHOLD_MAX, PRESETS, LIMITS, limitFrom, ALERT_LAKES, LAKE_NAMES, CHANNELS, HYSTERESIS,
-  phxDate, targetDay,
+  phxDate, targetDay, awakeMinutes, MIN_AWAKE,
 } from './config.js';
 import * as St from './store.js';
 import { verifyUnsub } from './tokens.js';
-import { runAlerts, buildMessage, sendOn } from './evaluate.js';
+import { runAlerts, buildMessage, sendOn, sentToday, channelCaps } from './evaluate.js';
 import { sendWebPush, cleanPushSub } from './webpush.js';
 import { sendEmail } from '../email.js';
 
@@ -40,6 +40,7 @@ const MESSAGES = {
   pass_required: 'Lake alerts come with the web pass or the B4UFish app subscription.',
   paid_only: 'Lake alerts start when your pass does.',
   too_many: `You can have up to ${LIMITS.subsPerAccount} lake alerts.`,
+  bad_quiet: 'Quiet hours have to leave at least an hour a day for alerts to arrive.',
   exists: 'You already have an alert for this lake.',
   push_unavailable: 'Browser notifications are not available yet. Email works.',
   rate_limited: 'Slow down a little. Try again in a moment.',
@@ -53,10 +54,12 @@ function cleanChannels(env, v) {
   if (!out.every((c) => CHANNELS.includes(c))) return null;
   return out;
 }
+/** {start, end} in minutes, or null. start == end means "no quiet hours" and is kept as written: on one alert
+ *  it differs from null (= follow the account's quiet hours). */
 function cleanQuiet(v) {
   if (v === null) return { ok: true, value: null };
-  if (!v || typeof v !== 'object' || !validMinutes(v.start) || !validMinutes(v.end)) return { ok: false };
-  return { ok: true, value: v.start === v.end ? null : { start: v.start, end: v.end } };
+  if (!v || typeof v !== 'object' || !validMinutes(v.start) || !validMinutes(v.end) || awakeMinutes(v) < MIN_AWAKE) return { ok: false };
+  return { ok: true, value: { start: v.start, end: v.end } };
 }
 
 async function meView(env, acct, now) {
@@ -142,12 +145,13 @@ export async function alertsRoute(env, req, p, url, h) {
   if (req.method === 'GET') return ok(await meView(env, acct, now));
 
   const block = memberBlock(env, acct, now);
-  // Turning things OFF always works, member or not: delete, stop all, pause, remove a browser.
-  const offOnly = (m && m[2]) || p === '/alerts/unsubscribe-all' || p === '/alerts/push/unsubscribe';
+  // Turning things OFF always works, member or not, and is never rate limited: delete, stop all, pause (one
+  // or all), remove a browser.
   const b = await body(req);
-  const pauseOnly = p === '/alerts/prefs' && Object.keys(b).every((k) => k === 'paused') && b.paused === true;
-  if (block && !offOnly && !pauseOnly) return send(fail(block));
-  const wait = await St.retryAfter(env, p === '/alerts/test' ? 'test' : 'writes', acct.id, now);
+  const pauseOnly = (p === '/alerts/prefs' || (m && !m[2])) && b.paused === true && Object.keys(b).length === 1;
+  const off = (m && m[2]) || p === '/alerts/unsubscribe-all' || p === '/alerts/push/unsubscribe' || pauseOnly;
+  if (block && !off) return send(fail(block));
+  const wait = off ? 0 : await St.retryAfter(env, p === '/alerts/test' ? 'test' : 'writes', acct.id, now);
   if (wait) return send(fail('rate_limited', { retry_after: wait }));
 
   if (p === '/alerts/subscriptions') {
@@ -208,13 +212,16 @@ export async function alertsRoute(env, req, p, url, h) {
     if (!channel) return send(fail('bad_channels'));
     if (channel === 'push' && !pushEnabled(env)) return send(fail('push_unavailable'));
     if (channel === 'email' && !(emailEnabled(env) && acct.email)) return send(fail('bad_channels'));
+    if (await sentToday(env, channel, now) >= channelCaps(env)[channel]) return ok({ sent: false, reason: 'daily_cap' });
     const lake = validLake(b.lake) ? b.lake : 'saguaro';
     const day = targetDay(now);
     const row = { account_id: acct.id, lake, day, fired_day: phxDate(now), score: 72 };
     const built = await buildMessage(env, row, null, { test: true, today: phxDate(now) });
     const fx = h.fx;
     const r = await sendOn(env, { fx, push: env.__alertsPush || sendWebPush, email: env.__alertsEmail || ((e, mail) => sendEmail(e, mail, fx)) }, channel, acct, built, now);
-    return r.ok ? ok({ sent: true }) : json(env, req, 200, { sent: false, reason: r.skip || r.retry });
+    if (!r.ok) return ok({ sent: false, reason: r.skip || r.retry });
+    await St.logTest(env, acct.id, channel, row, now);
+    return ok({ sent: true });
   }
   return json(env, req, 404, { error: 'not_found' });
 }

@@ -36,7 +36,8 @@ export const LIMITS = Object.freeze({
   pushPerAccount: 5,                  // browsers with push on
   alertsPerDay: 3,                    // alerts per account per Arizona day (all lakes, any channel counts once)
   attempts: 3,                        // delivery tries before 'failed'
-  perRun: 400,                        // deliveries handled per evaluator run (subrequest budget)
+  perRun: 120,                        // deliveries handled per evaluator run (D1 query budget, see evaluate.js)
+  firesPerRun: 120,                   // new alerts queued per run; the rest stay armed and go in the next run
   emailPerDay: 50,                    // global email cap per day (Resend free tier is 100/day, shared with sign-in)
   pushPerDay: 5000,                   // global push cap per day
   writes: [{ n: 30, win: 3600 }],     // subscription / prefs / push writes per account
@@ -71,6 +72,13 @@ export function quietEndsAt(nowMs, start, end) {
   const m = phxMinutes(nowMs);
   return phxAt(nowMs, end, start > end && m >= start ? 1 : 0);
 }
+
+/** Awake minutes a quiet period leaves in a day. The cron is hourly, so a shorter gap could be missed every
+ *  day and the alert would never arrive: the routes refuse quiet hours that leave less than MIN_AWAKE. */
+export const MIN_AWAKE = 60;
+export const awakeMinutes = (q) => (q && q.start !== q.end ? 1440 - ((q.end - q.start + 1440) % 1440) : 1440);
+/** The quiet hours that apply: the alert's own (start == end: none for this alert), else the account's. */
+export const quietOf = (sub, prefs) => (sub && sub.quiet_start != null && sub.quiet_end != null ? { start: sub.quiet_start, end: sub.quiet_end } : prefs.quiet);
 
 export const validMinutes = (v) => Number.isInteger(v) && v >= 0 && v < 1440;
 export const validThreshold = (v) => Number.isInteger(v) && v >= THRESHOLD_MIN && v <= THRESHOLD_MAX;
