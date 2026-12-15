@@ -25,7 +25,7 @@ class LakePages(unittest.TestCase):
         self.assertEqual([s for s, _, _ in refresh.GUIDE_NAV], site_audit.LAKE_SLUGS)
         self.assertEqual([u for u, _ in refresh.SITEMAP_URLS], list(site_audit.INDEXABLE.values())[:2]
                          + [f"https://b4u.fish/lake/az/{s}/" for s in site_audit.LAKE_SLUGS]
-                         + ["https://b4u.fish/privacy/"])
+                         + ["https://b4u.fish/add-to-home/", "https://b4u.fish/widgets/", "https://b4u.fish/privacy/"])
 
     def test_pages_match_generator_output(self):
         for slug, name, _ in refresh.GUIDE_NAV:

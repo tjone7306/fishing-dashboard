@@ -26,7 +26,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ALLOW = ['127.0.0.1', 'tjone7306.github.io', 'unpkg.com'];
 const arg = (name, dflt) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : dflt; };
-const PAGES = arg('pages', '/,/lake/az/,/lake/az/roosevelt/,/lake/az/alamo/,/lake/az/canyon/,/lake/az/lake-pleasant/,/privacy/').split(',');
+const PAGES = arg('pages', '/,/lake/az/,/lake/az/roosevelt/,/lake/az/alamo/,/lake/az/canyon/,/lake/az/lake-pleasant/,/privacy/,/add-to-home/,/widgets/').split(',');
 const WIDTHS = arg('widths', '320,375,430').split(',').map(Number);
 const SHOTS = arg('shots', null);
 const JSON_OUT = arg('json', null);

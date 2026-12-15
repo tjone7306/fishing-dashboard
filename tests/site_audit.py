@@ -40,6 +40,8 @@ LAKE_SLUGS = ["lake-pleasant", "roosevelt", "apache", "canyon", "saguaro", "bart
 INDEXABLE = {"index.html": f"{SITE}/", "lake/az/index.html": f"{SITE}/lake/az/",
              "privacy/index.html": f"{SITE}/privacy/"}
 INDEXABLE.update({f"lake/az/{s}/index.html": f"{SITE}/lake/az/{s}/" for s in LAKE_SLUGS})
+# Help pages: "Use b4u.fish like an app" and the B4UFish iPhone widgets.
+INDEXABLE.update({"add-to-home/index.html": f"{SITE}/add-to-home/", "widgets/index.html": f"{SITE}/widgets/"})
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
         "track", "wbr"}

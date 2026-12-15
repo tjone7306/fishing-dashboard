@@ -1183,6 +1183,7 @@ def guide_siblings_html(slug):
 def guide_footer_nav_html():
     return (f'<p class="foot-nav"><a href="{SITE_URL}/">Live dashboard</a> '
             f'<a href="{SITE_URL}/lake/az/">All Arizona lakes</a> '
+            f'<a href="{SITE_URL}/add-to-home/">Add to Home Screen</a> '
             f'<a href="{SITE_URL}/privacy/">Privacy</a></p>')
 
 
@@ -1266,6 +1267,8 @@ SITEMAP_URLS = [
     ("https://b4u.fish/lake/az/saguaro/", "0.8"),
     ("https://b4u.fish/lake/az/bartlett/", "0.8"),
     ("https://b4u.fish/lake/az/alamo/", "0.8"),
+    ("https://b4u.fish/add-to-home/", "0.5"),
+    ("https://b4u.fish/widgets/", "0.5"),
     ("https://b4u.fish/privacy/", "0.3"),
 ]
 
