@@ -99,6 +99,7 @@ const ERRORS = {
   media_unavailable: 'Photos are unavailable right now. Try again later.',
   bad_lake: 'Pick a lake.', bad_species: 'Check the species name.', bad_length: 'Length must be between 0 and 120 inches.',
   bad_date: 'Pick a date in the last two years, not in the future.', bad_reason: 'Pick a reason.',
+  already_uploaded: 'That photo is already saved. You can find it under "Your catches" on the pass page.',
   already_appealed: 'You already asked for a second look.', not_found: 'That photo is no longer here.',
 };
 export function errorText(res) {

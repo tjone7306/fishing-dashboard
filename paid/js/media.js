@@ -29,7 +29,7 @@ const CSS = `
 .b4u-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
 .b4u-btn{min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:#18293a;color:#eaf1f8;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer}
 .b4u-btn.primary{background:#f5b44c;border-color:#f5b44c;color:#0a1420}
-.b4u-btn.link{min-height:auto;padding:4px 2px;border:0;background:none;color:#ffc56b;text-decoration:underline}
+.b4u-btn.link{min-height:44px;padding:4px 2px;border:0;background:none;color:#ffc56b;text-decoration:underline}
 .b4u-btn:focus-visible{outline:2px solid #ffc56b;outline-offset:2px}
 .b4u-quiet{margin:0;font:500 13px/1.45 system-ui,sans-serif;color:#8ea6be}
 .b4u-dlg{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:18px 18px 16px;border:1px solid rgba(255,255,255,.16);border-radius:16px;background:#13202e;color:#eaf1f8;font:15px/1.5 system-ui,sans-serif}
@@ -37,12 +37,12 @@ const CSS = `
 .b4u-dlg h2{margin:0 0 4px;font:600 20px/1.25 Oswald,system-ui,sans-serif}
 .b4u-dlg label,.b4u-dlg legend{display:block;margin:12px 0 4px;font-size:13.5px;color:#8ea6be}
 .b4u-dlg input[type=text],.b4u-dlg input[type=number],.b4u-dlg input[type=date],.b4u-dlg select,.b4u-dlg textarea{width:100%;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#0a1420;color:#eaf1f8;font:16px/1.3 system-ui,sans-serif}
-.b4u-dlg input[type=file]{width:100%;font-size:15px}
+.b4u-dlg input[type=file]{width:100%;min-height:44px;padding:8px 0;font-size:15px}
 .b4u-dlg fieldset{margin:12px 0 0;padding:0;border:0}
 .b4u-dlg .b4u-opt{display:flex;gap:10px;align-items:flex-start;margin:6px 0;color:#eaf1f8;font-size:15px}
 .b4u-dlg .b4u-opt input{margin-top:4px;width:20px;height:20px;accent-color:#f5b44c}
 .b4u-dlg .b4u-opt small{display:block;color:#8ea6be;font-size:13px}
-.b4u-dlg .b4u-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.b4u-dlg .b4u-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
 .b4u-status{min-height:1.4em;margin:12px 0 0;color:#f5e2b8}
 .b4u-status.bad{color:#ff9a9a}
 .b4u-view img{display:block;max-width:100%;max-height:70dvh;margin:6px auto 8px;border-radius:10px}
@@ -56,7 +56,7 @@ const CSS = `
 .b4u-mine .ph{width:72px;height:72px;border-radius:8px;object-fit:cover;background:#18293a}
 .b4u-mine .ph.gone{display:flex;align-items:center;justify-content:center;color:#8ea6be;font-size:12px;text-align:center}
 .b4u-mine p{margin:0 0 4px}
-.b4u-mine select{min-height:40px;max-width:100%;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:#0a1420;color:#eaf1f8;font-size:15px}
+.b4u-mine select{min-height:44px;max-width:100%;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:#0a1420;color:#eaf1f8;font-size:15px}
 @media (prefers-reduced-motion:no-preference){.b4u-thumb img{transition:opacity .2s}}
 `;
 
