@@ -12,6 +12,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="./css/paid.css">
+<link rel="modulepreload" href="./js/paid-config.js">
+<link rel="modulepreload" href="./js/pass.js">
+<link rel="modulepreload" href="./js/topo-core.js">
+<link rel="modulepreload" href="./js/gestures.js">
+<link rel="modulepreload" href="./js/analytics.js">
+<link rel="modulepreload" href="./js/analytics-config.js">
+<link rel="modulepreload" href="./js/anglers.js">
+<link rel="modulepreload" href="./js/plans.js">
 <style>
   html, body { height:100%; overflow:hidden; }
   body { display:flex; flex-direction:column; font-size:15px; }
@@ -54,13 +62,15 @@
   #attr ul { margin:0; padding-left:16px; }
   #hint { margin-left:auto; }
   @media (max-width:520px){ #hint { display:none; } }
-  /* a11y (Dec 15 2026): 44 px touch targets on phones without changing the compact layout. The two
-     disclosure rows get a taller hit area through padding cancelled by a negative margin. */
-  @media (pointer:coarse){
-    .pbar select, .pbar button { min-height:44px; }
-    #lakeinfo > summary, #credits > summary { padding:14px 0; margin:-14px 0; }
+  /* a11y (Dec 15 2026): 44 px touch targets on phones and touch devices without changing the compact
+     desktop layout. The two disclosure rows get a taller hit area through padding cancelled by a
+     negative margin. */
+  @media (pointer:coarse), (max-width:768px){
+    .pbar select, .pbar button { min-height:44px; min-width:44px; }
+    #lakeinfo > summary, #credits > summary { display:block; padding:14px 0; margin:-14px 0; }
   }
   #lock .card a.btn { margin-top:0; }
+  #lock .card a:not(.btn) { display:inline-flex; align-items:center; min-height:44px; padding:10px 0; margin:-10px 0; }
 </style>
 </head>
 <body>

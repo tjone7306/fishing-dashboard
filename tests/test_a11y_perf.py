@@ -31,7 +31,8 @@ def text(rel):
 
 
 def strip_scripts(html):
-    """Markup only: inline scripts and JSON blobs can contain tag-like strings."""
+    """Markup only: inline scripts, JSON blobs and HTML comments can contain tag-like strings."""
+    html = re.sub(r"<!--.*?-->", "", html, flags=re.S)
     return re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S | re.I)
 
 

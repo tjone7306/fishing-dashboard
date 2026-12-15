@@ -3,12 +3,9 @@
 // the grid datum), tap two points for a depth profile, orbit/drag, phone tilt.
 // Round 3: touch gestures like the B4UFish app's Topo map (gestures.js): one finger orbits (OrbitControls),
 // two fingers pinch-zoom / twist / pan together, two fingers sliding up or down tilt; +/- zoom buttons.
-import {
-  WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, Float32BufferAttribute,
-  Mesh, MeshLambertMaterial, MeshBasicMaterial, PlaneGeometry, Color, Fog, HemisphereLight,
-  DirectionalLight, SRGBColorSpace, Vector2, Raycaster, Line, LineBasicMaterial, SphereGeometry,
-  Texture, LinearFilter, LinearMipmapLinearFilter, OrbitControls,
-} from '../vendor/three-lite.min.js';
+// three-lite.min.js (578 KB raw / 143 KB gzip) is loaded dynamically ONLY after entitlement is
+// confirmed in main(), so locked visitors see the paywall immediately without downloading three.js.
+let T = null;
 import {
   isGzip, decodeHeights, gridLevel, profile, thinStep, thinGrid, range, makeFrame, waterStats,
   tiltToOrbit, tiltMode, isMobileish,
@@ -75,17 +72,18 @@ let renderer, scene, camera, controls, terrain, water, line, markers = [];
 let lake = null, frame = null, waterFt = null;
 
 function initRenderer() {
-  renderer = new WebGLRenderer({ canvas, antialias: !MOBILE, powerPreference: 'high-performance' });
+  ray = new T.Raycaster();
+  renderer = new T.WebGLRenderer({ canvas, antialias: !MOBILE, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MOBILE ? 2 : 2));
-  renderer.outputColorSpace = SRGBColorSpace;
-  scene = new Scene();
-  scene.background = new Color(SKY);
-  camera = new PerspectiveCamera(50, 1, 10, 200000);
-  controls = new OrbitControls(camera, canvas);
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  scene = new T.Scene();
+  scene.background = new T.Color(SKY);
+  camera = new T.PerspectiveCamera(50, 1, 10, 200000);
+  controls = new T.OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.49;
-  scene.add(new HemisphereLight(0xffffff, 0x445566, 1.6));
-  const sun = new DirectionalLight(0xffffff, 1.4);
+  scene.add(new T.HemisphereLight(0xffffff, 0x445566, 1.6));
+  const sun = new T.DirectionalLight(0xffffff, 1.4);
   sun.position.set(-1, 2, 1);
   scene.add(sun);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); status('Graphics reset, reloading view...'); });
@@ -140,19 +138,19 @@ function buildTerrain(L) {
       idx[k++] = b; idx[k++] = d; idx[k++] = e;
     }
   }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new BufferAttribute(uv, 2));
-  geo.setIndex(new BufferAttribute(idx, 1));
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  geo.setIndex(new T.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
-  const tex = new Texture(img);
-  tex.colorSpace = SRGBColorSpace;
+  const tex = new T.Texture(img);
+  tex.colorSpace = T.SRGBColorSpace;
   tex.flipY = false; // createImageBitmap already flipped it
-  tex.minFilter = LinearMipmapLinearFilter;
-  tex.magFilter = LinearFilter;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.magFilter = T.LinearFilter;
   tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   tex.needsUpdate = true;
-  terrain = new Mesh(geo, new MeshLambertMaterial({ map: tex }));
+  terrain = new T.Mesh(geo, new T.MeshLambertMaterial({ map: tex }));
   scene.add(terrain);
   return g;
 }
@@ -160,9 +158,9 @@ function buildTerrain(L) {
 function buildWater(L) {
   const { meta } = L;
   if (waterFt == null) return;
-  const geo = new PlaneGeometry((meta.width - 1) * meta.cell_m, (meta.height - 1) * meta.cell_m);
+  const geo = new T.PlaneGeometry((meta.width - 1) * meta.cell_m, (meta.height - 1) * meta.cell_m);
   geo.rotateX(-Math.PI / 2);
-  water = new Mesh(geo, new MeshBasicMaterial({ color: 0x1d6fa5, transparent: true, opacity: 0.55, depthWrite: false }));
+  water = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0x1d6fa5, transparent: true, opacity: 0.55, depthWrite: false }));
   water.position.y = frame.yFromFt(waterFt);
   water.renderOrder = 2;
   scene.add(water);
@@ -175,7 +173,7 @@ function frameCamera(meta) {
   camera.position.set(0, s * 0.75, s * 0.95);
   controls.target.set(0, waterFt != null ? frame.yFromFt(waterFt) : 0, 0);
   controls.maxDistance = s * 3; controls.minDistance = s / 60;
-  scene.fog = new Fog(SKY, s * 1.5, s * 6);
+  scene.fog = new T.Fog(SKY, s * 1.5, s * 6);
   controls.update();
 }
 
@@ -230,15 +228,15 @@ async function show(id) {
 }
 
 // ---------- tap two points -> cross-section ----------
-const ray = new Raycaster();
+let ray = null;
 let picks = [];
 let downAt = null;
 canvas.addEventListener('pointerdown', (e) => { downAt = touches.size ? null : [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', (e) => {
-  if (!downAt || !terrain || multiTouched) return;
+  if (!downAt || !terrain || !ray || multiTouched) return;
   if (Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return; // that was a drag
   const r = canvas.getBoundingClientRect();
-  ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  ray.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
   const hit = ray.intersectObject(terrain)[0];
   if (!hit) return;
   addPick(frame.toGrid(hit.point.x, hit.point.z), hit.point);
@@ -247,7 +245,7 @@ canvas.addEventListener('pointerup', (e) => {
 function addPick(g, p) {
   if (picks.length === 2) { picks = []; for (const m of markers) scene.remove(m); markers = []; if (line) scene.remove(line); line = null; }
   picks.push(g);
-  const m = new Mesh(new SphereGeometry(frame.sizeM / 300, 12, 8), new MeshBasicMaterial({ color: picks.length === 1 ? 0xffcc00 : 0xff5533 }));
+  const m = new T.Mesh(new T.SphereGeometry(frame.sizeM / 300, 12, 8), new T.MeshBasicMaterial({ color: picks.length === 1 ? 0xffcc00 : 0xff5533 }));
   m.position.set(p.x, p.y, p.z);
   m.renderOrder = 3;
   scene.add(m); markers.push(m);
@@ -263,9 +261,9 @@ function drawProfile() {
     const col = picks[0].x + (picks[1].x - picks[0].x) * t, row = picks[0].y + (picks[1].y - picks[0].y) * t;
     pts.push(...frame.toWorld(col, row, q.ground_ft + 3));
   }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new Float32BufferAttribute(pts, 3));
-  line = new Line(geo, new LineBasicMaterial({ color: 0xff3355 }));
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
+  line = new T.Line(geo, new T.LineBasicMaterial({ color: 0xff3355 }));
   line.renderOrder = 3;
   scene.add(line);
   drawChart(pr);
@@ -428,8 +426,13 @@ async function main() {
   } else {
     $('passnote').textContent = 'Local demo mode (no pass check)';
   }
+  const [threeMod, man, lv] = await Promise.all([
+    import('../vendor/three-lite.min.js'),
+    loadManifest(),
+    loadLevels(),
+  ]);
+  T = threeMod;
   initRenderer();
-  const [man, lv] = await Promise.all([loadManifest(), loadLevels()]);
   levels = lv;
   const sel = $('lake');
   for (const l of man.lakes) sel.add(new Option(l.name, l.id));

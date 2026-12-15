@@ -82,7 +82,7 @@ export function passBar(doc, st, name = null) {
   }
   for (const [href, label] of links) {
     const a = doc.createElement('a'); a.href = href; a.textContent = label;
-    a.style.cssText = 'margin-left:8px;font-weight:600;color:#ffc56b';
+    a.style.cssText = 'display:inline-flex;align-items:center;min-height:44px;margin:-8px 0 -8px 8px;padding:10px 0;box-sizing:border-box;font-weight:600;color:#ffc56b';
     bar.append(a);
   }
   return bar;
@@ -170,6 +170,10 @@ export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, to
   if (line) added.push(line);
   const offer = heroOffer(doc, cfg, st);
   if (offer) added.push(offer);
+  try {
+    const ls = doc.defaultView && doc.defaultView.localStorage;
+    if (ls) ls.setItem('b4u_hero_line', (line || offer) ? '1' : '0');
+  } catch (e) {}
   if (!entitled) {
     // An ended pass or trial is never offered a trial: swap the box's trial link for keep / renew
     // (an App Store link, when there is one, stays as it is).

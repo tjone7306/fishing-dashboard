@@ -12,12 +12,19 @@
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="./css/paid.css">
+<link rel="modulepreload" href="./js/paid-config.js">
+<link rel="modulepreload" href="./js/pass.js">
+<link rel="modulepreload" href="./js/analytics.js">
+<link rel="modulepreload" href="./js/analytics-config.js">
 <style>
   main { max-width:520px; margin:0 auto; padding:16px 14px 40px; }
   label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:4px; }
   #msg { min-height:1.5em; }
   #msg:not(:empty) { color:var(--gold-soft); }
   ul { padding-left:20px; }
+  #features { min-height:96px; }
+  @media (max-width:350px) { #features { min-height:120px; } }
+  @media (min-width:560px) { #features { min-height:72px; } }
   li::marker { color:var(--gold); }
   #status-text b { color:var(--gold-2); }
   #who { margin:0 0 6px; }

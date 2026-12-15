@@ -69,7 +69,7 @@ export function loadPublic(cfg = PAID_CONFIG, f = globalThis.fetch) {
 export const _resetCache = () => { cached = null; };
 
 const LINE_CSS = 'margin:10px 0 0;font-size:.86rem;color:var(--muted,#9aa7b4);line-height:1.5';
-const BTN_CSS = 'margin-left:8px;padding:2px 10px;border-radius:999px;border:1px solid rgba(245,180,76,.45);'
+const BTN_CSS = 'margin-left:8px;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid rgba(245,180,76,.45);'
   + 'background:transparent;color:#ffc56b;font:600 12px/1.6 system-ui,sans-serif;cursor:pointer';
 
 /** Where the line goes: inside the "Today's live conditions" card, after the facts list. */
