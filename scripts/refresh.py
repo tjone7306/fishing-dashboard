@@ -30,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import emit_lakes_json as emitter  # noqa: E402
+import seo  # noqa: E402
 
 MST = timezone(timedelta(hours=-7))  # Phoenix: no DST
 UA = "b4u.fish-refresh (github.com/tjone7306/fishing-dashboard; tjones7306@yahoo.com)"
@@ -1058,7 +1059,7 @@ def guide_tournaments_html(events):
         )
     return (
         '<div class="card" data-upcoming-tournaments>'
-        "<strong>Upcoming tournaments</strong>"
+        f"<h2 {seo.H2_STYLE}>Upcoming tournaments</h2>"
         # "tourneys": on narrow phones the guide CSS stacks the date above the event name
         f'<ul class="facts tourneys" style="margin:10px 0 0">{"".join(items)}</ul>'
         "</div>"
@@ -1257,35 +1258,22 @@ def ensure_all_pageviews_beacons():
             log(f"pageviews beacon: updated {path.relative_to(ROOT)}")
 
 
-SITEMAP_URLS = [
-    ("https://b4u.fish/", "1.0"),
-    ("https://b4u.fish/lake/az/", "0.8"),
-    ("https://b4u.fish/lake/az/lake-pleasant/", "0.8"),
-    ("https://b4u.fish/lake/az/roosevelt/", "0.8"),
-    ("https://b4u.fish/lake/az/apache/", "0.8"),
-    ("https://b4u.fish/lake/az/canyon/", "0.8"),
-    ("https://b4u.fish/lake/az/saguaro/", "0.8"),
-    ("https://b4u.fish/lake/az/bartlett/", "0.8"),
-    ("https://b4u.fish/lake/az/alamo/", "0.8"),
-    ("https://b4u.fish/add-to-home/", "0.5"),
-    ("https://b4u.fish/widgets/", "0.5"),
-    ("https://b4u.fish/privacy/", "0.3"),
-]
+# The page list lives in scripts/seo.py (SITEMAP); add a new page there.
+SITEMAP_URLS = [(SITE_URL + path, pri) for path, pri, _freq, _stamped in seo.SITEMAP]
 
 
 def write_sitemap():
-    lastmod = NOW.isoformat(timespec="seconds")
-    parts = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ]
-    for loc, pri in SITEMAP_URLS:
-        parts.append(
-            f"<url><loc>{loc}</loc><lastmod>{lastmod}</lastmod>"
-            f"<changefreq>daily</changefreq><priority>{pri}</priority></url>"
-        )
-    parts.append("</urlset>")
-    (ROOT / "sitemap.xml").write_text("\n".join(parts) + "\n", encoding="utf-8")
+    (ROOT / "sitemap.xml").write_text(seo.sitemap_xml(NOW.isoformat(timespec="seconds")), encoding="utf-8")
+
+
+def apply_seo():
+    """Titles, descriptions, share tags, JSON-LD, the dated report line on the lake guides and the static
+    homepage hero (scripts/seo.py), from the lakes.json and tournaments.json just written. Best effort."""
+    try:
+        changed = seo.apply_site(ROOT, guard=public_forbidden_hits)
+        log(f"seo: {len(changed)} file(s) updated")
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN seo not refreshed: {e}")
 
 
 def _stamp_date_modified(html, iso):
@@ -1788,6 +1776,7 @@ def main():
     ensure_search_console_verification()
     (ROOT / "lakes.json").write_bytes(raw)
     write_bite_statewide(doc, bs)
+    apply_seo()
     # guides.json: static guide copy for the app (docs/guides-json.md). Best-effort: a failure only
     # warns and leaves the previous guides.json; it never aborts the refresh. Writes only on change.
     try:

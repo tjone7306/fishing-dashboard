@@ -9,7 +9,7 @@
 <url><loc>https://b4u.fish/lake/az/saguaro/</loc><lastmod>2026-12-15T12:37:32-07:00</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>
 <url><loc>https://b4u.fish/lake/az/bartlett/</loc><lastmod>2026-12-15T12:37:32-07:00</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>
 <url><loc>https://b4u.fish/lake/az/alamo/</loc><lastmod>2026-12-15T12:37:32-07:00</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>
-<url><loc>https://b4u.fish/add-to-home/</loc><lastmod>2026-12-15T12:37:32-07:00</lastmod><changefreq>daily</changefreq><priority>0.5</priority></url>
-<url><loc>https://b4u.fish/widgets/</loc><lastmod>2026-12-15T12:37:32-07:00</lastmod><changefreq>daily</changefreq><priority>0.5</priority></url>
-<url><loc>https://b4u.fish/privacy/</loc><lastmod>2026-12-15T12:37:32-07:00</lastmod><changefreq>daily</changefreq><priority>0.3</priority></url>
+<url><loc>https://b4u.fish/add-to-home/</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+<url><loc>https://b4u.fish/widgets/</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+<url><loc>https://b4u.fish/privacy/</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>

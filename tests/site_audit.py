@@ -415,7 +415,7 @@ def meta_issues(root: Path = REPO):
 
 
 # ---------------------------------------------------------------- lake pages
-LAKE_H2 = ["About {name}", "Fish species", "Best times & seasonal patterns", "Getting there",
+LAKE_H2 = ["{name} water level today", "Upcoming tournaments", "About {name}", "Fish species", "Best times & seasonal patterns", "Getting there",
            "Frequently asked questions", "Other Arizona lakes"]
 LAKE_H3 = ["Spring (Feb–Apr)", "Summer (May–Sep)", "Fall & winter (Oct–Jan)"]
 LAKE_LIVE = ["elev", "pct", "stor", "bite", "wx", "asof"]          # alamo adds "cons" after pct
@@ -451,9 +451,10 @@ def lake_issues(root: Path = REPO):
             add(f"h1 is not '<Lake> Fishing Report & Water Level': {h1!r}")
             continue
         name = m.group(1)
-        if pg.title != f"{h1} — b4u.fish":
-            add(f"title {pg.title!r} does not match the h1")
-        want_h2 = [h.format(name=name) for h in LAKE_H2]
+        if pg.title != f"{name} Water Level Today & Fishing Report — b4u.fish":
+            add(f"title {pg.title!r} is not the shared form")
+        want_h2 = [h.format(name=name) for h in LAKE_H2
+                   if h != "Upcoming tournaments" or "data-upcoming-tournaments" in text]
         got_h2 = [t for lvl, t in pg.headings if lvl == 2]
         if got_h2 != want_h2:
             add(f"h2 sections are {got_h2}, want {want_h2}")
@@ -521,7 +522,8 @@ def lake_issues(root: Path = REPO):
                     vis = len(re.findall(r"<details[^>]*>\s*<summary", text))
                     if len(n.get("mainEntity", [])) != vis:
                         add(f"FAQ JSON-LD has {len(n.get('mainEntity', []))} questions, page shows {vis}")
-        if types != ["WebPage", "LakeBodyOfWater", "BreadcrumbList", "FAQPage"]:
+        fixed = ["WebPage", "LakeBodyOfWater", "BreadcrumbList", "FAQPage", "Organization", "WebSite"]
+        if types[:6] != fixed or set(types[6:]) - {"SportsEvent"}:
             add(f"JSON-LD node types are {types}")
         styles[slug] = re.sub(r"\n  \.lk-note[^\n]*", "", _style(text))
     if len(set(styles.values())) > 1:

@@ -30,7 +30,7 @@ import refresh  # noqa: E402
 import site_audit  # noqa: E402
 import wind  # noqa: E402
 
-COPY = ["index.html", "lake", "privacy", "add-to-home", "widgets", "lakes.json", "tournaments.json", "guides.json", "sitemap.xml",
+COPY = ["index.html", "404.html", "lake", "privacy", "add-to-home", "widgets", "lakes.json", "tournaments.json", "guides.json", "sitemap.xml",
         "robots.txt", "manifest.webmanifest", "googled43ffc228b61c489.html", "og-b4u-v2.png", "og-b4u.png",
         "favicon.svg", "favicon-16.png", "favicon-32.png", "icon-192.png", "icon-limitlock-104.png", "icon-b4u-192.png",
         "icon-b4u-512.png", "apple-touch-icon-b4u.png", "pv.js", "sw.js", "habitat", "cst-logo.png",
@@ -141,6 +141,13 @@ class RefreshOffline(unittest.TestCase):
             r"marker|insertion point|label for|not found|could not insert", m)]
         self.assertEqual(bad, [])
 
+    def test_seo_step_ran_and_agrees_with_the_refresh(self):
+        """scripts/seo.py ran inside the refresh, and running it again by hand changes nothing."""
+        self.assertTrue(any(m.startswith("seo: ") for m in self.log), [m for m in self.log if "seo" in m])
+        self.assertEqual(refresh.seo.apply_site(self.site, check=True), [])
+        for p in self.pages():
+            self.assertEqual(refresh.public_forbidden_hits((self.site / p).read_text(encoding="utf-8")), [], p)
+
     def test_guides_json_content_unchanged(self):
         self.assertIn("guides.json unchanged", self.log)
         a = json.loads((ROOT / "guides.json").read_text(encoding="utf-8"))
@@ -160,6 +167,7 @@ class RefreshOffline(unittest.TestCase):
             for name in ("upcoming-tournaments", "level-note", "level-tag", "alamo-cons", "app-teaser",
                          "apps-toolkit"):
                 html = re.sub(rf"<!--{name}-->.*?<!--/{name}-->", "", html, flags=re.S)
+            html = re.sub(r'(<svg class="hour-graph"[^>]*>).*?(</svg>)', r"\1\2", html, flags=re.S)  # today's curve
             tags = re.findall(r"<[a-zA-Z/][^>]*>", html)
             return [re.sub(r'(class="(?:pill|lk-pct|lk-asof|delta)[^"]*"|style="(?:width:\d+%|color:var\(--[a-z]+\))"|'
                            r'class="(?:good|warn|bad)"|data-surface="[^"]*")', "", t) for t in tags]
