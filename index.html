@@ -568,6 +568,10 @@
   .hour-graph line{stroke:#ffffff !important;stroke-opacity:.34 !important}
   .hour-graph path[fill^="url"]{display:none !important}
   #hero-hourly .hx-kick{color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.9)}
+  .hx-now{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:2px;margin-top:8px;padding:8px 12px;background:#0d1826;border:1px solid rgba(255,255,255,.1);border-radius:13px;color:#eaf1f8;font-size:15px;line-height:1.3}
+  .hx-now-k{flex:1 1 100%;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:#dbe6f1}
+  .hx-now-v b{font-size:28px;font-weight:700;color:#fff}
+  .hx-now-l,.hx-now-sky{font-size:15px;color:#eaf1f8}
   .hx-col{display:contents}
   @keyframes hxpulse{0%,100%{box-shadow:0 0 0 0 rgba(245,180,76,.5)}50%{box-shadow:0 0 22px 3px rgba(245,180,76,.32)}}
   @media(max-width:780px){.hx-hero,.hx-layer{min-height:0}.hx-layer{justify-content:flex-start;gap:16px}.hx-gauge{width:138px;height:138px}}
@@ -670,10 +674,137 @@
       <text x="620" y="198" text-anchor="end"    fill="#eaf1f8" font-size="17" font-weight="700">11P</text>
     </svg>
       </div>
+      <div class="hx-now" id="hero-airnow" aria-live="polite">
+        <span class="hx-now-k">Air now near Saguaro Lake</span>
+        <span class="hx-now-v"><b id="hero-airnow-t">&mdash;</b> <span class="hx-now-l" id="hero-airnow-lbl"></span></span>
+        <span class="hx-now-sky" id="hero-airnow-sky"></span>
+      </div>
     </div>
     </div>
   </div>
 </div>
+<script id="airnow-js">
+/* B4UAirNow: honest current air temperature (Tim, Dec 15 2026: "I don't want to be lying").
+   Same rules as the iOS app (Shared/Weather/AirTempNow.swift):
+   - the nearest NWS station's observation counts as "now" only when it is at most 90 minutes old,
+     judged by this browser's clock (so a cached or saved page counts its age), and it is labelled
+     with its time and station: "6:11 AM · Tonto Basin stn, 19 mi";
+   - otherwise the NWS hourly forecast hour (the lake's own grid point) that contains now,
+     labelled "forecast, 7 AM"; otherwise a dash, never a stale or other number;
+   - a sky word comes only from that forecast hour and says so ("forecast: sunny"); the
+     station's own sky field is never shown as current.
+   Data: the weather.json lake block the 7-Day Outlook script already loads (no extra requests).
+   Pure functions are exported for tests/test_airnow.py (node). */
+(function(){
+  var MAX_AGE_MS = 90 * 60 * 1000;
+  var DASH = '—', DOT = ' · ';
+  var AIRPORT_WORDS = [' Municipal Airport', ' International Airport', ' Regional Airport',
+                       ' Industrial Airpark', ' Airport', ' Airpark'];
+  function phx(ms){ return new Date(ms - 7*3600e3); } // Arizona = UTC-7, no DST; read with getUTC*
+  function hourLabel(ms){ var h = phx(ms).getUTCHours(); return (h%12||12) + ' ' + (h<12?'AM':'PM'); }
+  function timeLabel(ms){
+    var p = phx(ms), h = p.getUTCHours(), m = p.getUTCMinutes();
+    return (h%12||12) + ':' + (m<10?'0':'') + m + ' ' + (h<12?'AM':'PM');
+  }
+  function titleCase(s){
+    var out = '', start = true;
+    for(var i=0;i<s.length;i++){
+      var ch = s.charAt(i);
+      if(ch.toLowerCase() !== ch.toUpperCase()){ out += start ? ch.toUpperCase() : ch.toLowerCase(); start = false; }
+      else { out += ch; start = !(ch === "'" || ch === '’'); }
+    }
+    return out;
+  }
+  function stationName(raw){
+    var s = (raw == null ? '' : String(raw)).trim();
+    if(!s) return null;
+    var c = s.indexOf(', ');
+    if(c >= 0){ var tail = s.slice(c+2).trim(); if(tail) s = tail; }
+    for(var i=0;i<AIRPORT_WORDS.length;i++){
+      var w = AIRPORT_WORDS[i];
+      if(s.length > w.length && s.toLowerCase().slice(-w.length) === w.toLowerCase()){ s = s.slice(0, -w.length); break; }
+    }
+    if(s === s.toUpperCase() && s !== s.toLowerCase()) s = titleCase(s);
+    return s;
+  }
+  function miles(d){ return (typeof d === 'number' && isFinite(d) && d >= 0) ? Math.round(d) : null; }
+  function observedLabel(ms, station, dist){
+    var t = timeLabel(ms), n = stationName(station);
+    if(!n) return t + DOT + 'nearest stn';
+    var mi = miles(dist);
+    return t + DOT + n + ' stn' + (mi != null ? ', ' + mi + ' mi' : '');
+  }
+  function forecastLabel(ms){ return 'forecast, ' + hourLabel(ms); }
+  function num(v){ return (typeof v === 'number' && isFinite(v)) ? v : null; }
+  // Observation may be shown as current: it has a time and is not more than 90 minutes old.
+  function isCurrent(obsMs, nowMs){ return obsMs != null && isFinite(obsMs) && (nowMs - obsMs) <= MAX_AGE_MS; }
+  // The hourly[] entry (with a temperature) whose hour contains now: start <= now < start + 1 h.
+  function forecastHour(hourly, nowMs){
+    var pick = null;
+    (hourly || []).forEach(function(h){
+      if(!h || num(h.temp_f) == null) return;
+      var t = Date.parse(h.time); if(isNaN(t)) return;
+      var age = nowMs - t;
+      if(age >= 0 && age < 3600e3) pick = {ms: t, temp_f: h.temp_f, short: h.short};
+    });
+    return pick;
+  }
+  // NWS short forecast -> WMO code -> sky word: the same table as the 7-Day Outlook (nwsToWmo) and
+  // the same words as the app (AirTempCopy.skyWord).
+  var NWS_WMO = [
+    [/thunder|t-storm/, 95], [/freezing rain|freezing drizzle|sleet|ice pellets/, 66],
+    [/snow shower|flurr/, 85], [/heavy snow|blizzard/, 75], [/snow/, 73],
+    [/heavy rain/, 65], [/rain shower|showers/, 80], [/drizzle/, 51], [/light rain/, 61], [/rain/, 63],
+    [/fog/, 45], [/partly sunny|partly cloudy/, 2], [/mostly sunny|mostly clear/, 1],
+    [/cloudy|overcast/, 3], [/haze|smoke|dust/, 3], [/sunny|clear|fair/, 0]
+  ];
+  function wmoWord(c){
+    if(c == null) return null;
+    if(c === 0) return 'sunny'; if(c === 1) return 'mostly sunny'; if(c === 2) return 'partly cloudy';
+    if(c === 3) return 'cloudy'; if(c === 45 || c === 48) return 'fog'; if(c >= 51 && c <= 57) return 'drizzle';
+    if((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return 'rain';
+    if((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow'; if(c >= 95 && c <= 99) return 'storms';
+    return null;
+  }
+  function skyWord(short){
+    var codes = [];
+    String(short || '').toLowerCase().split(/\bthen\b/).forEach(function(part){
+      part = part.trim(); if(!part) return;
+      if(part.indexOf('slight chance') >= 0){ codes.push(2); return; }
+      for(var i=0;i<NWS_WMO.length;i++){ if(NWS_WMO[i][0].test(part)){ codes.push(NWS_WMO[i][1]); return; } }
+    });
+    return codes.length ? wmoWord(Math.max.apply(null, codes)) : null;
+  }
+  // weather.json lake block + now -> {text, label, sky, source}. text is "34°" or the dash.
+  function airNow(lake, nowMs){
+    lake = lake || {};
+    var obs = lake.observed || null, st = lake.station || {};
+    var fh = forecastHour(lake.hourly, nowMs);
+    var w = fh ? skyWord(fh.short) : null;
+    var sky = w ? 'forecast: ' + w : '';
+    var oms = obs && obs.time ? Date.parse(obs.time) : null;
+    if(obs && num(obs.temp_f) != null && isCurrent(oms, nowMs)){
+      return {text: Math.round(obs.temp_f) + '°', label: observedLabel(oms, st.name, st.distance_mi), sky: sky, source: 'observed'};
+    }
+    if(fh) return {text: Math.round(fh.temp_f) + '°', label: forecastLabel(fh.ms), sky: sky, source: 'forecast'};
+    return {text: DASH, label: '', sky: '', source: 'none'};
+  }
+  function render(lake, nowMs){
+    if(typeof document === 'undefined') return;
+    var r = airNow(lake, nowMs == null ? Date.now() : nowMs);
+    var t = document.getElementById('hero-airnow-t'), l = document.getElementById('hero-airnow-lbl'),
+        s = document.getElementById('hero-airnow-sky');
+    if(t) t.textContent = r.text;
+    if(l) l.textContent = r.label;
+    if(s) s.textContent = r.sky;
+  }
+  var api = {MAX_AGE_MS: MAX_AGE_MS, stationName: stationName, timeLabel: timeLabel, hourLabel: hourLabel,
+             observedLabel: observedLabel, forecastLabel: forecastLabel, isCurrent: isCurrent,
+             forecastHour: forecastHour, skyWord: skyWord, airNow: airNow, render: render};
+  if(typeof module !== 'undefined' && module.exports) module.exports = api;
+  else window.B4UAirNow = api;
+})();
+</script>
 <script>
 (function(){
   function run(){
@@ -807,7 +938,10 @@
         if(lo&&hi&&lo.h!==hi.h)t=lo.temp+(hi.temp-lo.temp)*((nowHf-lo.h)/(hi.h-lo.h));
         else t=lo?lo.temp:(hi?hi.temp:null);
         if(t!=null){
-          var nx=X(nowHf),ny=Y(t),nTxt=Math.round(t)+'° now',nw=tw(nTxt,14);
+          // The cursor marks the time only: the curve is one regional line baked at refresh time
+          // (Phoenix airport readings for past hours, NWS forecast after), so it carries no "now"
+          // temperature. The honest current reading is the "Air now" box under the graph.
+          var nx=X(nowHf),ny=Y(t),nTxt='now',nw=tw(nTxt,14);
           function curveY(x){var a=null,b2=null;
             hrs.forEach(function(o){var ox=X(o.h);if(ox<=x&&(a==null||ox>X(a.h)))a=o;if(ox>=x&&(b2==null||ox<X(b2.h)))b2=o;});
             if(a&&b2&&a.h!==b2.h)return Y(a.temp)+(Y(b2.temp)-Y(a.temp))*((x-X(a.h))/(X(b2.h)-X(a.h)));
@@ -837,6 +971,8 @@
       var bs; try{bs=JSON.parse(document.getElementById('bs-data').textContent);}catch(e){return;}
       var phx=new Date(Date.now()-7*3600000);
       var hf=phx.getUTCHours()+phx.getUTCMinutes()/60;
+      // No "now" cursor on another day's curve (a saved or cached copy of the page).
+      if(bs.today_date&&bs.today_date!==phx.toISOString().slice(0,10)) hf=null;
       var inner=build(bs,hf);
       if(inner) svg.innerHTML=inner;
     }
@@ -1662,11 +1798,24 @@
     return r.json();
   }).then(function(j){
     var lk = pickLake(j);
+    airNow(lk);
     var d = lk && adapt(lk);
     if(!d || !usableDaily(d.daily)) throw new Error('no daily');
     showLive(d);
     try { localStorage.setItem(LS_KEY, JSON.stringify({as_of: lk.updated_at || j.generated_at, lake: lk})); } catch(e){}
-  }).catch(runFallback);
+  }).catch(function(){ if(!airNowShown) airNowFromSaved(); runFallback(); });
+
+  // "Air now" under Today's hourly (B4UAirNow, above): live weather.json lake block, else the copy
+  // saved in this browser (same 90-minute rule by this browser's clock, so an old copy can only
+  // show a forecast hour that still covers now), else the dash already in the markup.
+  var airNowShown = false;
+  function airNow(lk){
+    if(!lk || !window.B4UAirNow) return;
+    try { window.B4UAirNow.render(lk); airNowShown = true; } catch(e){}
+  }
+  function airNowFromSaved(){
+    try { var c = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if(c && c.lake) airNow(c.lake); } catch(e){}
+  }
 
   function renderDaily(dly){
     var html = '';
