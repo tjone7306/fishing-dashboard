@@ -1,114 +1,102 @@
-# b4u-web-add-to-home-1215: /add-to-home/ and /widgets/ pages (Dec 15 2026)
+# x-web-docktalk-social (AGY): Social "what's working" reports for Dock Talk
 
-Branch `web/add-to-home-1215` (from `origin/main` e6898eb). PREVIEW ONLY: nothing merged, nothing
-deployed, no force-push. `paid/`, `worker/`, `netlify/`, `manifest.webmanifest`, `sw.js` and the
-icons were not touched.
+Branch `web/docktalk-social-1215-agy` (from `origin/main` `41b8aaf`). Everything ships **OFF** by default; nothing was deployed, published, or merged to `main`, and no live or paid API calls were made.
+
+---
 
 ## What landed
 
-1. **`/add-to-home/` "Use b4u.fish like an app"** (`add-to-home/index.html`)
-   - Four tabs: iPhone Safari, iPhone Chrome (iOS 16.4 or later), Android Chrome, Samsung Internet.
-     4 steps each, with simple inline SVG line icons (no screenshots).
-   - Detects the phone and browser and opens the matching tab first. A `#android-chrome` style
-     hash also opens a tab. On a computer it shows a "open b4u.fish on your phone" note.
-   - Android: a one-tap "Install b4u.fish" button appears only when the browser fires
-     `beforeinstallprompt`. It is never shown on iPhone.
-   - Already installed (`display-mode: standalone` or `navigator.standalone`): the guide is hidden
-     and a "You're all set" note shows instead.
-   - Without JavaScript all four guides show stacked, so nothing is lost.
-   - The page carries the same manifest and apple-mobile-web-app tags as the dashboard, so adding
-     from this page still installs the dashboard (manifest `start_url` is the site root).
-2. **Footer link "Add to Home Screen"** to `/add-to-home/`: homepage `#lake-links` footer (next
-   to Privacy), plus the footers of the lake index, the 7 lake guides and the privacy page. No
-   pop-up, no banner. The homepage has no header nav, so the footer was the fit.
-3. **`/widgets/` "B4UFish iPhone widgets"** (`widgets/index.html`): Lake Card (small, medium,
-   large, Lock Screen circle / rectangle / one line), Dusk (small, medium), Dock Brief (small,
-   medium, large), each described from the WidgetKit code only; iOS 26 add-widget steps; App Store
-   placeholder (see below). Size outlines are plain shapes, not screenshots.
-4. Both pages are in `sitemap.xml`. No sale bar or sale bubble on either page. No mention of
-   water temperature ("temperature" is called air temperature). Body type is 17px, step titles
-   larger.
+1. **Data pipeline (`scripts/social_reports.py`)**
+   - Covers all 7 site lakes using the existing `lakes.json` / `scripts/refresh.py` `LAKES7` keys (`pleasant`, `roosevelt`, `apache`, `canyon`, `saguaro`, `bartlett`, `alamo`).
+   - **YouTube adapter (`YouTubeAdapter`)**: searches the official YouTube Data API v3 (`search.list`, `publishedAfter = now - 14d`, `relevanceLanguage=en`, `q="<lake name> Arizona bass fishing"`, `maxResults=15`) using `YOUTUBE_API_KEY` only, then calls `videos.list` for full descriptions. Captions are skipped because official `captions.download` requires OAuth as the video owner. If `YOUTUBE_API_KEY` is unset or blank, exits `0` cleanly and writes nothing.
+   - **Planned X adapter (`XAdapter`)**: implements the shared `SourceAdapter` interface as a disabled-by-default stub (`SOCIAL_X_ENABLED == 'true'` + `X_BEARER_TOKEN`), ready to implement against X API v2 recent search if Tim ever enables a paid X API tier.
+   - **Pluggable LLM summarizer (`Summarizer`, `OpenAICompatSummarizer`)**: follows the repo's existing OpenAI convention (`worker/src/chat/moderation.js` — `OPENAI_API_KEY` + optional `OPENAI_API_BASE`, defaulting to `https://api.openai.com` and `gpt-4o-mini`; supports `/v1`, `/openai`, or full `/chat/completions` base URLs). If `OPENAI_API_KEY` is unset/blank or `SOCIAL_LLM_PROVIDER=none`, exits `0` cleanly and writes nothing.
+   - **Deterministic pre- and post-filters**:
+     - 14-day cutoff enforced on fetch, video parsing, selection, failure carry-over, and page display.
+     - Lake matching requires the lake name, rejects cross-lake title/description-footer matches, requires an Arizona marker for shared names (`pleasant`, `roosevelt`, `canyon`), and drops conflicting-state posts. Lakes with 0 matching posts skip the LLM entirely.
+     - Post-LLM verification: cited post `ref` must match an item sent for that lake (creator, URL, platform, and publish date always come from the API, never the LLM); drops `about_this_lake != true`, low confidence (`< 0.7`), missing technique, length outside `15–140` chars, quote marks/URLs/handles/hashtags, any temperature wording, or any **8-word consecutive run** shared with any source post sent for that lake.
+     - Keeps at most 2 tips per source and 3 tips per lake (ranked by confidence first, then newest-first).
+   - **Once-a-day freshness guard & failure isolation**: skips runs when `data/social_reports.json` is under `SOCIAL_REPORTS_MIN_HOURS` (default `20` h; bypass with `--force`). One lake failing carries over only its still-fresh (`<= 14d`) prior tips; if every lake fails, nothing is written. API keys are scrubbed from error logs.
+   - **Schema v1 validator**: `python3 scripts/social_reports.py --validate FILE`.
+
+2. **Schema v1 & documentation (`docs/SOCIAL-REPORTS.md`)**
+   - Documents schema v1 (`{"schema":1,"generated":ISO,"lakes":{"<slug>":{"tips":[{"text","species","source":{"platform":"youtube","creator","url","published"}}]}}}`), matching the iOS app's `SocialReportsFeed` (`https://b4u.fish/data/social_reports.json`).
+   - Documents all flags, secrets, adapter architecture (YouTube active, X stub & paid API requirement, why Facebook is not possible via Meta Graph API / ToS), guardrails, daily quota/cost, and local preview steps.
+   - `data/social_reports.json` is intentionally not committed while flags are off.
+
+3. **Workflow hook (`.github/workflows/daily-refresh.yml`)**
+   - Added a `Social reports` step between `Refresh data` and `Commit if changed`, gated on `steps.guard.outputs.skip != 'true' && vars.SOCIAL_REPORTS_ENABLED == 'true'` (default off).
+   - Checks secret presence (`YOUTUBE_API_KEY` and `OPENAI_API_KEY`) inside `run:` before invoking Python (GitHub Actions rejects `secrets.*` in step-level `if:`), uses `continue-on-error: true`, `timeout-minutes: 5`, and `|| echo "::warning::..."` so it can never fail the daily refresh.
+   - `Commit if changed` conditionally stages `data/social_reports.json` (`if [ -e data/social_reports.json ]`).
+
+4. **Site display behind off flag (`paid/js/paid-config.js`, `scripts/social_reports_hook.py`, `scripts/build_site.sh`)**
+   - Added `SHOW_SOCIAL_REPORTS: false` in `paid/js/paid-config.js`.
+   - `scripts/social_reports_hook.py` (invoked by `scripts/build_site.sh` before `deployed-hash.txt`) leaves all 7 lake pages **byte-identical** while the flag is `false` (does not even rewrite them; repo copies carry no block).
+   - When turned on with valid `data/social_reports.json`, inserts one static `<div class="card" data-social-reports>` card (**"What's working (from local anglers)"**) before `<h2>About ...</h2>` on each lake page with fresh tips, crediting the creator and linking to the original post (`target="_blank" rel="noopener noreferrer nofollow"`, `min-height:44px` tap target, `overflow-wrap:anywhere`). Filters out app-only terms (`PUBLIC_FORBIDDEN_RE`) and metric units so free pages stay clean and pass `tests/site_audit.py`. Idempotent and cleanly removable when turned back off.
+
+5. **Fixture-only tests (`tests/test_social_reports.py`, `tests/fixtures/social/*`)**
+   - 47 tests covering YouTube parsing, OpenAI-compatible request/base URL variants, 14-day boundaries, lake matching (including cross-lake footers and shared-name AZ disambiguation), 8-word no-copy enforcement (single- and cross-post), temperature/quote/link/technique/length/confidence checks, schema v1 validation, end-to-end failure/carry-over/freshness/scrubbing, `XAdapter` stub, workflow gating, and flag-off byte-identical / flag-on rendering + `site_audit` checks.
+   - Issues caught and fixed while continuing prior uncommitted work: fixed `social_reports_hook.py` `BLOCK_RE` whitespace bug (leading indent was left behind on repeat runs/removal, breaking idempotency and flag-off restoration), fixed `select_tips` to sort by confidence before per-source capping, fixed `llm_saguaro.json` over-140-char fixture length, tightened secret checks in `daily-refresh.yml` and `social_reports.py`, and fixed two test assertions (`test_once_a_day_skip_and_force`, `test_build_site_runs_the_hook`).
+
+---
 
 ## Files changed
 
-- New: `add-to-home/index.html`, `widgets/index.html`
-- `index.html`: one footer link added
-- `lake/az/index.html`, `lake/az/*/index.html` (7), `privacy/index.html`: one footer link each
-- `sitemap.xml`: two URLs added
-- `scripts/refresh.py`: `SITEMAP_URLS` (+2) and `guide_footer_nav_html()` (+ link). Needed because
-  the daily refresh rewrites the sitemap and the lake guide footers; without this the next refresh
-  would drop the new pages and the link.
-- `tests/site_audit.py` (INDEXABLE +2), `tests/test_lake_pages.py`, `tests/test_refresh_offline.py`,
-  `tests/browser_audit.mjs` (default page list +2)
+- New: `scripts/social_reports.py`
+- New: `scripts/social_reports_hook.py`
+- New: `docs/SOCIAL-REPORTS.md`
+- New: `tests/test_social_reports.py`
+- New: `tests/fixtures/social/youtube_search.json`, `youtube_videos.json`, `llm_saguaro.json`, `social_reports_valid.json`
+- Modified: `.github/workflows/daily-refresh.yml`
+- Modified: `paid/js/paid-config.js`
+- Modified: `scripts/build_site.sh`
+- Replaced: `RESULT.md`
 
-## Checks run
+---
+
+## Checks run (offline / fixtures only)
 
 | Check | Result |
 |---|---|
-| `python3 -m unittest discover -s tests` | 67 tests, OK |
-| `python3 tests/site_audit.py` | meta 0 issues, lakes 0 issues, links 1 issue: `paid/3d.html` links to `./pass.html#signin`, which has no such id. In `paid/`, not touched by this job. |
-| `python3 scripts/sync_copperstate_sale.py --check` | in sync (active=False) |
-| `node tests/browser_audit.mjs` on both new pages at 320, 390, 412 px | overflow 0, tap targets under 44px 0, small text 0, contrast 0 |
-| Headless Chrome, 23 screenshots at 390 and 412 px | no horizontal overflow, 0 console errors, 0 JS exceptions, 0 failed local requests on both pages |
+| `python3 -m unittest tests/test_social_reports.py -v` | 47 tests, OK |
+| `python3 -m unittest discover -s tests` | 130 tests, OK |
+| `ruby -ryaml -e 'YAML.load_file(".github/workflows/daily-refresh.yml")'` | Valid YAML (8 steps) |
+| `node --test paid/test/round4.test.mjs paid/test/seller.test.mjs paid/test/bite-model.test.mjs paid/test/topo-core.test.mjs` | 27 tests, OK (`PAID_CONFIG.SHOW_SOCIAL_REPORTS === false`) |
+| `python3 scripts/sync_copperstate_sale.py --check` | in sync (`active=False`) |
+| `env -u YOUTUBE_API_KEY -u OPENAI_API_KEY python3 scripts/social_reports.py` | Exit `0`, writes nothing (`data/social_reports.json` absent) |
+| `python3 scripts/social_reports.py --validate tests/fixtures/social/social_reports_valid.json` | Exit `0`, `valid` |
+| `bash scripts/build_site.sh` (flag OFF) | `social reports hook: off, 0 lake page(s) changed`; no block in `_site/lake/az/` |
+| `scripts/social_reports_hook.py --site-dir _site --force-on` + `python3 tests/site_audit.py _site` | 2 fixture lakes updated; `meta: 0`, `lakes: 0` (only pre-existing `paid/3d.html` link issue); `_site` removed afterward |
 
-In the headless runs the only failed requests were the pageview beacon's outside calls
-(`pv.js` to geojs and Firestore), which the test blocks on purpose so no fake pageviews are
-recorded. `pv.js` is the same beacon every other page has.
+No Xcode builds or live network/API calls were run (not applicable to this web repo).
 
-Not run: nothing was deployed, so the pages were not tested on a real iPhone or Android phone.
-The step wording for iPhone Chrome and Samsung Internet menus is from general knowledge of those
-browsers, not checked on a device.
+---
 
-## PWA check findings (nothing was broken, nothing changed)
+## How Tim turns it on
 
-- `manifest.webmanifest`: `display: standalone`, `start_url: ./?src=pwa`, `scope: ./`, icons
-  `icon-b4u-192.png` (192x192) and `icon-b4u-512.png` (512x512). Both files exist with the right
-  sizes. Good.
-- `apple-touch-icon-b4u.png`: 180x180, no transparency, is the B4U sunset icon. Good.
-- `index.html` has the manifest link, `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
-  status bar style and title `B4U.FISH`, and registers `sw.js`. Good.
-- Live site: manifest, `sw.js` and all three icons return 200 with correct content types
-  (`application/manifest+json` for the manifest).
-- Headless Chrome fired a real `beforeinstallprompt` on the local copy, which means Chrome
-  considers the site installable.
-- Two things worth knowing, left alone because they are not broken:
-  - The lake guide pages and the privacy page have the apple-touch-icon but no manifest link or
-    web-app tags. Someone who adds a lake guide page to their Home Screen (instead of the main
-    page) gets that page as a bookmark-style icon. The guide steps say "open the main page".
-  - The manifest icons have no `maskable` variant, so some Android launchers put the square icon
-    inside a white circle. Cosmetic only.
+1. **Get a YouTube Data API v3 key** in Google Cloud Console (enable YouTube Data API v3 and restrict the key to that API).
+2. **Add GitHub repository secrets** (`Settings → Secrets and variables → Actions → Secrets`):
+   - `YOUTUBE_API_KEY` — YouTube Data API v3 key
+   - `OPENAI_API_KEY` — OpenAI API key (or another OpenAI-compatible provider key; optionally set repo variables `OPENAI_API_BASE` and `SOCIAL_LLM_MODEL`)
+3. **Enable the data job** (`Settings → Secrets and variables → Actions → Variables`):
+   - Set `SOCIAL_REPORTS_ENABLED` = `true`.
+4. **Test the first run**: trigger `daily-refresh` via `workflow_dispatch` and inspect the generated `data/social_reports.json` (which Pages will then serve at `https://b4u.fish/data/social_reports.json` for both the site and the iOS app).
+5. **Turn on web lake-page display** (optional, separate from the iOS app flag): set `SHOW_SOCIAL_REPORTS: true` in `paid/js/paid-config.js` and push to `main`.
 
-## App Store link finding
+---
 
-There is **no B4UFish App Store URL anywhere**: not in this repo, not in the app repo, and not
-on the live site. https://b4u.fish (checked Dec 15) has only the LimitLock and Live BMS store
-links and says "Coming soon to the App Store" for B4UFish; the refresh script enforces that text.
+## Estimated daily quota and cost
 
-So `/widgets/` shows a "Coming soon to the App Store" badge that is **not a link**, marked in the
-HTML with `<!-- TODO(APP-STORE-LINK) PLACEHOLDER ... -->` and
-`id="app-store-placeholder" data-app-store-link="PLACEHOLDER"`. No id was guessed. When the app is
-live, replace that span with the real link.
+Because `SOCIAL_REPORTS_MIN_HOURS` defaults to `20` hours, the job runs **at most once per day** across all 7 lakes regardless of how many `daily-refresh.yml` cron slots run:
 
-## Decisions for Tim
+- **YouTube Data API v3**: 7 × `search.list` (100 units each = 700) + up to 7 × `videos.list` (1 unit each = 7) = **≤ 707 units/day** out of the **10,000 units/day free quota** (~7.1% used, **$0/month**).
+- **LLM summarizer (`gpt-4o-mini` default)**: up to 7 calls/day (~15k–25k input tokens + ~1.5k–2k output tokens total) ≈ **$0.003–$0.005/day (~$0.10–$0.15/month)**.
+- **GitHub Actions**: ~5–15 seconds once/day inside the existing `daily-refresh` job (**$0 extra**).
+- **X API v2**: disabled stub (**$0** unless Tim later enables a paid X API tier).
+- **Total once enabled**: **under $0.20/month** ($0 while flags are off).
 
-- `/widgets/` is linked only from `/add-to-home/` and the two new pages' footers (the task asked
-  for one new site link). Say if you want it in the homepage footer or the app toolkit card.
-- `/widgets/` says widgets need an active B4UFish subscription and otherwise show a "Subscribe in
-  B4UFish" card. That is what the widget code does; remove the line if you'd rather not say it.
-- The page describes the Lake Card large size with wind-blown banks, satellite view and best
-  times. The refresh script keeps those app-only items off the free dashboard pages; here they are
-  only described as app features, no data is shown.
+---
 
-## Screenshots
+## Coordination with `x-b4u-docktalk-social` (iOS app)
 
-In `/Users/tim/dev/b4u-web-add-to-home-1215-shots/` (each at `-390.png` iPhone width and
-`-412.png` Android width):
-
-- `add-to-home-detected-iphone-safari`, `-iphone-chrome`, `-android-chrome`, `-samsung`: the tab
-  each browser gets first
-- `add-to-home-android-install-button`: the one-tap Install button
-- `add-to-home-already-installed`, `add-to-home-already-installed-android`: the installed note
-- `add-to-home-tab-click-samsung`, `add-to-home-hash-android`: switching tabs by tap and by link
-- `widgets`: the full widgets page
-- `home-footer-link`: the new link in the homepage footer
-- `add-to-home-desktop-1280.png`: the page on a computer
+Checked read-only against the app worktree's `SocialReportsFeed.swift`: URL (`https://b4u.fish/data/social_reports.json`), schema v1 keys (`schema`, `generated`, `lakes.<slug>.tips[].{text,species,source.{platform,creator,url,published}}`), lake keys (`pleasant`, `roosevelt`, `apache`, `canyon`, `saguaro`, `bartlett`, `alamo`), ISO-8601 `Z` timestamps, and 14-day cutoff match 100%. The app repo was not modified.
