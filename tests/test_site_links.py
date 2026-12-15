@@ -11,6 +11,8 @@ import site_audit  # noqa: E402
 # paid-tier work. Listed here so a NEW broken link still fails; remove an entry when it is fixed.
 KNOWN = {
     ("paid/3d.html", "./pass.html#signin"),   # pass.html has no id="signin" (link still opens the page)
+    # Views of the marketplace page, opened by paid/js/market.js from the hash (docs/SOCIAL-MARKET.md), not element ids.
+    ("paid/market.html", "#browse"), ("paid/market.html", "#new"), ("paid/market.html", "#mine"),
 }
 
 

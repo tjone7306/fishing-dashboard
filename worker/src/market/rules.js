@@ -1,7 +1,9 @@
 // Marketplace listing rules (docs/SOCIAL-MARKET.md section 3): fields, text cleaning, prohibited items,
 // contact info, scam signals. Pure functions, no I/O.
-import { hasProfanity } from '../profile.js';
 import { PLAN_LAKES } from '../plans.js';
+import { hasContact, hasStreetAddress, looksLikeAddress, notFamilyFriendly } from './screen.js';
+// The text checks (contact info, addresses, prohibited items) live in screen.js.
+export { hasContact, looksLikeAddress, hasStreetAddress, checkProhibited, REFUSE, REVIEW } from './screen.js';
 
 export const CATEGORIES = Object.freeze([
   ['rods_reels', 'Rods and reels'], ['tackle', 'Tackle'], ['electronics', 'Electronics'],
@@ -37,110 +39,36 @@ const CAT_KEYS = keys(CATEGORIES), COND_KEYS = keys(CONDITIONS), REGION_KEYS = k
 const count = (s) => [...s].length;
 
 // ---------- cleaning ----------
-// Control, format (bidi overrides, zero-width), private use, surrogates, line/paragraph separators.
-const STRIP = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}]/gu;
+// Invisible characters (format: bidi overrides, zero-width; private use, lone surrogates) are dropped, not turned
+// into a space, so "g\u200bun" reads as one word. Controls and line/paragraph separators become a space.
+const INVISIBLE = /[\p{Cf}\p{Co}\p{Cs}]/gu;
+const CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
+// The zero-width joiner stays only inside an emoji (the description keeps 👨‍👩‍👧 whole), never between letters or digits.
+const INVISIBLE_EXCEPT_EMOJI = /(?:(?<![\p{Extended_Pictographic}\u{FE0F}\u{1F3FB}-\u{1F3FF}])\u200D|\u200D(?!\p{Extended_Pictographic})|(?!\u200D)[\p{Cf}\p{Co}\p{Cs}])/gu;
 // Never needed in a listing; everything is shown with textContent anyway (defence in depth). Quotes stay:
 // rod lengths are written 7'2" and screens 12".
 const ANGLE = /[<>`\\]/g;
 
 /** One line: NFKC, control characters and <>`\ removed, whitespace collapsed, trimmed. */
 export function cleanLine(raw) {
-  return String(raw).normalize('NFKC').replace(STRIP, ' ').replace(ANGLE, '').replace(/\s+/g, ' ').trim();
+  return String(raw).normalize('NFKC').replace(INVISIBLE, '').replace(CONTROL, ' ').replace(ANGLE, '').replace(/\s+/g, ' ').trim();
 }
 /** Several lines (description): like a chat message; up to 2 blank lines in a row. */
 export function cleanMultiline(raw) {
   return String(raw).normalize('NFKC')
     .replace(/\r\n?/g, '\n').replace(/\t/g, ' ')
-    .replace(STRIP, (c) => (c === '\n' || c === '‍' ? c : ''))
+    .replace(INVISIBLE_EXCEPT_EMOJI, '').replace(/[\p{Zl}\p{Zp}]/gu, '\n').replace(/(?!\n)\p{Cc}/gu, '')
     .replace(ANGLE, '')
     .split('\n').map((l) => l.replace(/[^\S\n]+/g, ' ').replace(/\s+$/u, '')).join('\n')
     .replace(/\n{4,}/g, '\n\n\n')
     .trim();
 }
 
-// ---------- contact info ----------
-const TLDS = 'com|net|org|io|co|us|fish|info|biz|me|tv|xyz|ly|gg|app|shop|site|online|club|live|link|edu|gov';
-const LINK = [
-  /:\/\//, /\bwww\s*\./i, /\bhttps?\b/i,
-  new RegExp(String.raw`[a-z0-9-]\.(?:${TLDS})\b`, 'i'),              // name.com
-  new RegExp(String.raw`\b(?:dot|d0t)\s+(?:${TLDS})\b`, 'i'),         // "name dot com"
-];
-const EMAIL = /[a-z0-9._%+-]+\s*(?:@|\(at\)|\[at\])\s*[a-z0-9.-]+\s*(?:\.|\bdot\b)\s*[a-z]{2,}/i;
-const SOCIAL = /(?:^|\s)@[a-z0-9_.]{3,}/i;                              // @someone
-const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/;  // US numbers: 602 555 1234
-const SPELLED = /\b(?:zero|one|two|three|four|five|six|seven|eight|nine)(?:[\s,.-]+(?:zero|one|two|three|four|five|six|seven|eight|nine)){6,}\b/i;
-/** True when `s` holds a link, email, @handle or phone number. Model and serial numbers pass. */
-export function hasContact(s) {
-  return LINK.some((re) => re.test(s)) || EMAIL.test(s) || SOCIAL.test(s) || PHONE.test(s) || SPELLED.test(s);
-}
-const STREET = /\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|pl|place|cir|circle|hwy|highway|pkwy|parkway|trl|trail)\b/i;
-/** An area must not be a street address ("1234 W Main St"). */
-export const looksLikeAddress = (s) => /^\s*\d{2,6}\s+\p{L}/u.test(s) || (/\d/.test(s) && STREET.test(s));
-
-// ---------- prohibited items and scam signals ----------
-// Matched on whole words of a normalized copy (lower case, accents removed, anything but a-z0-9 a space).
-// Phrases that are fine (gear) are blanked out first; a match right after "no", "not", "never", "won't",
-// "don't", "without" ("No shipping, local pickup only") doesn't count.
-const ALLOW = ['live bait tank', 'live bait tanks', 'live bait bucket', 'live bait buckets', 'live bait well', 'live bait cooler',
-  'live bait container', 'live bait aerator', 'live bait pump', 'live bait net', 'live bait trap', 'shotgun rig', 'spear gun', 'speargun', 'flare gun', 'glue gun', 'heat gun', 'grease gun', 'caulk gun',
-  'staple gun', 'paint gun', 'ammo can', 'ammo cans', 'ammo box', 'ammo boxes', 'ammo crate', 'gun metal', 'gunmetal',
-  'weed guard', 'weedless', 'beer cooler', 'wine cooler', 'can cooler', 'live well', 'livewell', 'live scope',
-  'livescope', 'live sonar', 'live view', 'live imaging', 'bait well', 'baitwell'];
-export const REFUSE = Object.freeze([
-  { rule: 'firearms', message: 'Firearms, gun parts and ammunition can\'t be listed.',
-    words: ['gun', 'guns', 'firearm', 'firearms', 'handgun', 'handguns', 'pistol', 'pistols', 'rifle', 'rifles', 'shotgun',
-      'shotguns', 'revolver', 'revolvers', 'ar15', 'ar 15', 'ak47', 'ak 47', 'glock', 'ammo', 'ammunition', 'bullets',
-      'gunpowder', 'gun powder', 'suppressor', 'silencer', 'explosive', 'explosives', 'dynamite', 'fireworks'] },
-  { rule: 'drugs', message: 'Drugs, cannabis and prescription medicine can\'t be listed.',
-    words: ['marijuana', 'cannabis', 'thc', 'cbd', 'kratom', 'cocaine', 'meth', 'heroin', 'fentanyl', 'xanax', 'adderall',
-      'oxycodone', 'oxy', 'percocet', 'psilocybin', 'shrooms'] },
-  { rule: 'live_animals', message: 'Live animals and live bait can\'t be listed (Arizona restricts moving live baitfish and crayfish).',
-    words: ['live bait', 'live fish', 'live minnow', 'live minnows', 'live shiners', 'live shad', 'live crayfish', 'live crawdads',
-      'live crawdad', 'live crawfish', 'live waterdogs', 'live goldfish', 'live bluegill', 'puppy', 'puppies', 'kitten', 'kittens'] },
-  { rule: 'licenses', message: 'Fishing licenses, tags and permits can\'t be sold.',
-    words: ['fishing license', 'fishing licenses', 'hunting license', 'hunting tag', 'big game tag'] },
-  { rule: 'shipping', message: 'Local pickup only: no shipping, escrow, wire transfers, gift cards or crypto.',
-    words: ['will ship', 'can ship', 'shipping', 'ship it', 'ships free', 'ship to you', 'escrow', 'western union',
-      'moneygram', 'wire transfer', 'wire the', 'gift card', 'gift cards', 'bitcoin', 'crypto', 'cryptocurrency', 'usdt'] },
-]);
-export const REVIEW = Object.freeze([
-  { rule: 'payment_signal', words: ['zelle only', 'venmo only', 'paypal only', 'cash app only', 'cashapp only', 'deposit to hold',
-    'deposit required', 'cashier s check', 'cashiers check', 'certified check', 'money order', 'my agent', 'pickup agent',
-    'overpay', 'overpayment', 'paypal friends', 'out of state', 'out of town', 'deployed'] },
-  { rule: 'alcohol_tobacco', words: ['beer', 'wine', 'liquor', 'whiskey', 'whisky', 'vodka', 'tequila', 'moonshine', 'alcohol',
-    'tobacco', 'cigar', 'cigars', 'cigarettes', 'vape', 'vapes', 'edibles'] },
-  { rule: 'recall', words: ['recall', 'recalled'] },
-]);
-const NEG = new Set(['no', 'not', 'never', 'wont', 'dont', 'without', 'nor']);
-
+/** Lower-case words (accents removed, anything but a-z0-9 a space): text search. */
 export function normalizeWords(s) {
   return ' ' + String(s).toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
     .replace(/won't|won’t/g, 'wont').replace(/don't|don’t/g, 'dont')
     .replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
-}
-function stripAllowed(n) {
-  let s = n;
-  for (const a of ALLOW) s = s.split(' ' + a + ' ').join(' _ ');
-  return s;
-}
-/** Does normalized text `n` contain `phrase` as whole words, not negated? */
-function hasPhrase(n, phrase) {
-  const needle = ' ' + phrase + ' ';
-  let i = n.indexOf(needle);
-  while (i >= 0) {
-    // Negated when one of the 3 words before it is a negation ("no shipping", "will not ship", "no trades or shipping").
-    const before = n.slice(0, i).trim().split(' ').slice(-3);
-    if (!before.some((w) => NEG.has(w))) return true;
-    i = n.indexOf(needle, i + 1);
-  }
-  return false;
-}
-/** {verdict:'ok'} | {verdict:'refuse', rule, message} | {verdict:'review', rule} for listing text. */
-export function checkProhibited(text) {
-  const n = stripAllowed(normalizeWords(text));
-  for (const r of REFUSE) if (r.words.some((w) => hasPhrase(n, w))) return { verdict: 'refuse', rule: r.rule, message: r.message };
-  for (const r of REVIEW) if (r.words.some((w) => hasPhrase(n, w))) return { verdict: 'review', rule: r.rule };
-  return { verdict: 'ok' };
 }
 
 // ---------- fields ----------
@@ -159,7 +87,7 @@ export function validateListing(b, cur = null) {
   if (typeof title !== 'string' || title.length > TITLE_MAX * 4) return bad('title', `Give it a title (${TITLE_MIN}-${TITLE_MAX} characters).`);
   v.title = cleanLine(title);
   if (count(v.title) < TITLE_MIN || count(v.title) > TITLE_MAX || !/[\p{L}\p{N}]/u.test(v.title)) return bad('title', `Titles are ${TITLE_MIN} to ${TITLE_MAX} characters.`);
-  if (/^(?:wanted|wtb|iso|looking for)\b/i.test(v.title)) return bad('title', 'Listings are for things you are selling. "Wanted" posts aren\'t allowed.');
+  if (/^(?:wanted|wtb|iso|looking for|want to buy|in search of)\b/i.test(v.title)) return bad('title', 'Listings are for things you are selling. "Wanted" posts aren\'t allowed.');
 
   v.category = pick('category');
   if (!CAT_KEYS.includes(v.category)) return bad('category', 'Pick a category.');
@@ -167,7 +95,8 @@ export function validateListing(b, cur = null) {
   if (!COND_KEYS.includes(v.condition)) return bad('condition', 'Pick a condition.');
 
   let price = pick('price');
-  if (typeof price === 'string' && /^\s*\$?\s*\d{1,6}\s*$/.test(price)) price = Number(price.replace(/[\s$]/g, ''));
+  // "$1,250" and "1250.00" are fine; "12,50" or "1.250" are not guessed at.
+  if (typeof price === 'string' && /^\s*\$?\s*(?:\d{1,6}|\d{1,3},\d{3})(?:\.00)?\s*$/.test(price)) price = Number(price.replace(/[\s$,]/g, ''));
   if (!Number.isInteger(price) || price < 0 || price > PRICE_MAX) return bad('price', `Enter a price in whole dollars (0 for free, up to $${PRICE_MAX.toLocaleString('en-US')}).`);
   v.price = price;
 
@@ -181,7 +110,8 @@ export function validateListing(b, cur = null) {
   if (lake === '' || lake === undefined) lake = null;
   if (lake !== null && !LAKES.includes(lake)) return bad('lake', 'Pick a lake from the list, or none.');
   v.lake = lake;
-  let region = pick('region');
+  // Picking another lake in an edit brings its region along unless the region is sent too.
+  let region = cur && b.lake !== undefined && b.region === undefined && lake ? LAKE_REGION[lake] : pick('region');
   if ((region === undefined || region === null || region === '') && lake) region = LAKE_REGION[lake];
   if (!REGION_KEYS.includes(region)) return bad('region', 'Pick a region.');
   if (lake && LAKE_REGION[lake] !== region) return bad('region', 'That lake is in a different region.');
@@ -193,6 +123,8 @@ export function validateListing(b, cur = null) {
   v.description = desc ? cleanMultiline(desc) : '';
   if (count(v.description) > DESC_MAX) return bad('description', `Descriptions can be up to ${DESC_MAX} characters.`);
 
+  // Photos only: a listing never carries video.
+  if (['video', 'videos', 'media'].some((k) => b[k] !== undefined && b[k] !== null)) return bad('photos', 'Listings take photos only, no video.');
   let photos = pick('photos');
   if (photos === undefined || photos === null) photos = [];
   if (typeof photos === 'string') { try { photos = JSON.parse(photos); } catch (e) { photos = null; } }
@@ -205,8 +137,11 @@ export function validateListing(b, cur = null) {
   for (const [field, s] of [['title', v.title], ['area', v.area], ['description', v.description]]) {
     if (hasContact(s)) return { error: 'contact_info', field, message: 'No links, emails, @names or phone numbers. Buyers reach you with "Message seller".' };
   }
+  for (const [field, s] of [['title', v.title], ['description', v.description]]) {
+    if (hasStreetAddress(s)) return bad(field, 'Leave out street addresses. Agree on a public place to meet in messages.');
+  }
   for (const [field, s] of [['title', v.title], ['area', v.area], ['description', v.description]]) {
-    if (hasProfanity(s)) return bad(field, 'Please keep it family friendly.');
+    if (notFamilyFriendly(s)) return bad(field, 'Please keep it family friendly.');
   }
   return { value: v };
 }

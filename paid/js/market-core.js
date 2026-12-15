@@ -144,8 +144,20 @@ export function route(hash) {
 }
 
 // ---------- words ----------
-/** "Free" or "$1,250". */
-export const priceText = (p) => (Number(p) === 0 ? 'Free' : '$' + Number(p).toLocaleString('en-US'));
+/** "Free" or "$1,250"; "" for anything that isn't a price (never "$NaN", and a missing price never reads as Free). */
+export function priceText(p) {
+  if (p === null || p === undefined || p === '' || typeof p === 'boolean') return '';
+  const n = Number(p);
+  if (!Number.isFinite(n) || n < 0) return '';
+  return n === 0 ? 'Free' : '$' + Math.round(n).toLocaleString('en-US');
+}
+/** What a seller typed -> whole dollars, or null. "$1,250", "1250" and "1250.00" are 1250; "12,50" or "1.250" are not guessed at. */
+export function parsePrice(raw) {
+  const s = String(raw === undefined || raw === null ? '' : raw).trim().replace(/^\$\s*/, '');
+  if (!/^(?:\d{1,6}|\d{1,3},\d{3})(?:\.00)?$/.test(s)) return null;
+  const n = Number(s.replace(/,/g, ''));
+  return n <= PRICE_MAX ? n : null;
+}
 /** "today", "yesterday", "3 days ago", "Nov 2". */
 export function agoText(ms, now = Date.now()) {
   const days = Math.floor((now - ms) / 864e5);
@@ -154,10 +166,11 @@ export function agoText(ms, now = Date.now()) {
   if (days < 14) return `${days} days ago`;
   return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
-/** "Expires in 5 days" / "Expires tomorrow" / "Expired". */
+/** "Expires in 5 days" / "Expires tomorrow" / "Expires today" / "Expired". */
 export function expiresText(ms, now = Date.now()) {
   const days = Math.ceil((ms - now) / 864e5);
   if (days <= 0) return 'Expired';
+  if (new Date(ms).toDateString() === new Date(now).toDateString()) return 'Expires today';
   if (days === 1) return 'Expires tomorrow';
   return `Expires in ${days} days`;
 }
@@ -179,6 +192,8 @@ const TEXT = {
   market_paused: 'New listings and edits are paused for a moment. Try again later.',
   market_unavailable: 'The marketplace is not available right now.',
   too_many_listings: 'You have the most listings allowed up at once. Mark one sold or remove one first.',
+  duplicate_listing: 'You already have this exact listing up. Edit that one, or say how many you have.',
+  handle_unavailable: 'That screen name is taken too many times. Pick another one on your web pass page.',
   photos_unavailable: 'Photos are coming soon. Post it without photos for now.',
   prohibited_item: "That item can't be listed on b4u.fish.",
   contact_info: 'Leave out links, email addresses and phone numbers. Buyers reach you with "Message seller".',
@@ -202,7 +217,10 @@ export function errorText(res) {
 }
 
 // ---------- the listing form ----------
-const LINKY = /(:\/\/|\bwww\s*\.|[a-z0-9-]\.(?:com|net|org|io|co|us|fish|info|biz|me)\b|@[a-z0-9_.]{3,}|\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b)/i;
+const LINKY = /(:\/\/|\bwww\s*\.|[a-z0-9-]\.(?:com|net|org|io|co|us|fish|info|biz|me)\b|(?:^|[^a-z0-9.])@(?=[a-z0-9_.]*[a-z])[a-z0-9_.]{3,}|[a-z0-9._%+-]@[a-z0-9-]+\.[a-z]{2,}|\b\d{3}\)?[\s.-]{0,3}\d{3}[\s.-]{0,3}\d{4}\b)/i;
+// Fine in a listing: our own name, and a missing space after a full stop ("Smooth reel.Net included").
+const NOT_LINKY = /(?<![a-z0-9.@-])b4u\.fish(?![\w/-]|\.\w)|\.(?=(?:Net|Fish|Me|Us|Info)\b)/g;
+const looksLinky = (s) => LINKY.test(s.replace(NOT_LINKY, ' '));
 /**
  * Light client-side check before sending (the Worker re-checks everything and is the only authority).
  * Returns {ok:true, body} or {ok:false, field, message}.
@@ -212,15 +230,14 @@ export function formBody(v) {
   const area = String(v.area || '').trim().replace(/\s+/g, ' ');
   const description = String(v.description || '').replace(/\r\n?/g, '\n').trim();
   const free = !!v.free;
-  const priceRaw = String(v.price === undefined || v.price === null ? '' : v.price).replace(/[$,\s]/g, '');
   const len = (s) => [...s].length;
   if (len(title) < TITLE_MIN || len(title) > TITLE_MAX) return { ok: false, field: 'title', message: `Give it a title of ${TITLE_MIN} to ${TITLE_MAX} characters.` };
   if (!CATEGORIES.some((c) => c[0] === v.category)) return { ok: false, field: 'category', message: 'Pick a category.' };
   if (!CONDITIONS.some((c) => c[0] === v.condition)) return { ok: false, field: 'condition', message: 'Pick the condition.' };
   let price = 0;
   if (!free) {
-    if (!/^\d{1,6}$/.test(priceRaw) || Number(priceRaw) > PRICE_MAX) return { ok: false, field: 'price', message: `Enter a price in whole dollars (up to $${PRICE_MAX.toLocaleString('en-US')}), or tick Free.` };
-    price = Number(priceRaw);
+    price = parsePrice(v.price);
+    if (price === null) return { ok: false, field: 'price', message: `Enter a price in whole dollars (up to $${PRICE_MAX.toLocaleString('en-US')}), or tick Free.` };
   }
   if (len(area) < AREA_MIN || len(area) > AREA_MAX) return { ok: false, field: 'area', message: 'Enter your city or area (not a street address).' };
   const lake = v.lake && LAKE_REGION[v.lake] ? v.lake : '';
@@ -228,7 +245,7 @@ export function formBody(v) {
   if (!REGIONS.some((r) => r[0] === region)) return { ok: false, field: 'region', message: 'Pick a region or a nearby lake.' };
   if (len(description) > DESC_MAX) return { ok: false, field: 'description', message: `Keep the description under ${DESC_MAX} characters.` };
   for (const [field, s] of [['title', title], ['area', area], ['description', description]]) {
-    if (LINKY.test(s)) return { ok: false, field, message: TEXT.contact_info };
+    if (looksLinky(s)) return { ok: false, field, message: TEXT.contact_info };
   }
   // lake '' = none (also clears it on edit); the region always goes with it.
   return { ok: true, body: { title, category: v.category, condition: v.condition, price, area, region, lake, description } };

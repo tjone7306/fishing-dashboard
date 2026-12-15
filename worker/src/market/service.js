@@ -40,7 +40,7 @@ export function maxActive(env) {
 export const STATUS = {
   bad_request: 400, bad_field: 400, bad_filter: 400, bad_cursor: 400, bad_reason: 400,
   signin: 401, device_removed: 401, pass_required: 402, paid_only: 403, banned: 403, terms_required: 403,
-  not_found: 404, screen_name_required: 409, handle_unavailable: 409, too_many_listings: 409,
+  not_found: 404, screen_name_required: 409, handle_unavailable: 409, too_many_listings: 409, duplicate_listing: 409,
   photos_unavailable: 409, cannot_renew: 409, cannot_edit: 409,
   prohibited_item: 422, contact_info: 422, listing_rejected: 422,
   rate_limited: 429, market_paused: 503, market_unavailable: 503, server: 500,
@@ -136,13 +136,19 @@ async function blockedEither(env, x, y) {
   return !!(await db(env).prepare('SELECT 1 AS x FROM chat_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1')
     .bind(x, y, y, x).first());
 }
+// Row `l`: a block either way between l.seller_id and ?, ?; a live ban on the seller at ?.
+const BLOCKED_SQL = 'EXISTS (SELECT 1 FROM chat_blocks b WHERE (b.blocker_id = ? AND b.blocked_id = l.seller_id) OR (b.blocker_id = l.seller_id AND b.blocked_id = ?))';
+const BANNED_SQL = 'EXISTS (SELECT 1 FROM chat_bans x WHERE x.account_id = l.seller_id AND (x.until IS NULL OR x.until > ?))';
+/** Live or sold; a sold row that never cleared review stays hidden (defence in depth). */
+function statusVisible(row, now) {
+  const st = effectiveStatus(row, now);
+  return st === 'active' || (st === 'sold' && !row.mod_note);
+}
 /** May `me` see `row`? The seller always; others: live or sold, no block either way, seller not banned. */
 export async function visibleTo(env, me, row, now) {
   if (!row) return false;
   if (row.seller_id === me) return true;
-  const st = effectiveStatus(row, now);
-  if (st !== 'active' && st !== 'sold') return false;
-  if (st === 'sold' && row.mod_note) return false; // never cleared review: stays hidden (defence in depth)
+  if (!statusVisible(row, now)) return false;
   if (await blockedEither(env, me, row.seller_id)) return false;
   return !(await isBanned(env, row.seller_id, now));
 }
@@ -164,15 +170,16 @@ async function cardsFor(env, rows, now) {
   return rows.map((r) => card(r, urls, now));
 }
 
-/** Full listing JSON for `me`. */
-export async function renderListing(env, me, row, now) {
+/** What a listing page shows about its seller: [handle row, live listings]. */
+const sellerInfo = (env, id, now) => Promise.all([
+  getHandle(db(env), id),
+  db(env).prepare(`SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND ${LIVE(now)[0]}`).bind(id, now).first(),
+]);
+/** Full listing JSON for `me`. `known` = {seller, urls} when the caller already has them (a list of one seller's rows). */
+export async function renderListing(env, me, row, now, known = {}) {
   const st = effectiveStatus(row, now);
   const mine = row.seller_id === me;
-  const [h, active, urls] = await Promise.all([
-    getHandle(db(env), row.seller_id),
-    db(env).prepare(`SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND ${LIVE(now)[0]}`).bind(row.seller_id, now).first(),
-    photoUrls(env, photosOf(row)),
-  ]);
+  const [[h, active], urls] = await Promise.all([known.seller || sellerInfo(env, row.seller_id, now), known.urls || photoUrls(env, photosOf(row))]);
   const out = {
     ...card(row, urls, now),
     description: row.description,
@@ -219,8 +226,10 @@ export async function getListing(env, me, id, now) {
 export async function myListings(env, me, now) {
   await expireDue(env, 'seller_id = ?', [me], now);
   const rows = (await db(env).prepare('SELECT * FROM market_listings WHERE seller_id = ? ORDER BY updated_at DESC, id DESC LIMIT 200').bind(me).all()).results || [];
+  // One seller lookup and one photo call for the whole page: D1 queries per request are limited.
+  const known = rows.length ? { seller: await sellerInfo(env, me, now), urls: await photoUrls(env, [...new Set(rows.flatMap(photosOf))]) } : {};
   const out = [];
-  for (const r of rows) out.push(await renderListing(env, me, r, now));
+  for (const r of rows) out.push(await renderListing(env, me, r, now, known));
   return { listings: out, active: out.filter((l) => l.status === 'active' || l.status === 'pending').length, max_active: maxActive(env) };
 }
 
@@ -228,9 +237,10 @@ export async function myListings(env, me, now) {
 export async function cardsByIds(env, me, raw, now) {
   const ids = [...new Set(String(raw || '').split(',').map((s) => s.trim()).filter((s) => LISTING_ID.test(s)))].slice(0, CARDS_MAX);
   if (!ids.length) return { listings: [] };
-  const rows = (await db(env).prepare(`SELECT * FROM market_listings WHERE id IN (${ph(ids.length)})`).bind(...ids).all()).results || [];
-  const vis = [];
-  for (const r of rows) if (await visibleTo(env, me, r, now)) vis.push(r);
+  // visibleTo() for many rows in one query (50 ids one by one would be 150 queries).
+  const rows = (await db(env).prepare(`SELECT l.*, (${BLOCKED_SQL}) AS hidden_block, (${BANNED_SQL}) AS hidden_ban FROM market_listings l WHERE l.id IN (${ph(ids.length)})`)
+    .bind(me, me, now, ...ids).all()).results || [];
+  const vis = rows.filter((r) => r.seller_id === me || (statusVisible(r, now) && !r.hidden_block && !r.hidden_ban));
   return { listings: await cardsFor(env, vis, now) };
 }
 
@@ -248,9 +258,9 @@ export async function search(env, me, q, now) {
   const where = [`l.status = 'active'`, 'l.expires_at > ?'];
   const binds = [now];
   // Never a member you blocked or who blocked you, never a banned seller.
-  where.push('NOT EXISTS (SELECT 1 FROM chat_blocks b WHERE (b.blocker_id = ? AND b.blocked_id = l.seller_id) OR (b.blocker_id = l.seller_id AND b.blocked_id = ?))');
+  where.push('NOT ' + BLOCKED_SQL);
   binds.push(me, me);
-  where.push('NOT EXISTS (SELECT 1 FROM chat_bans x WHERE x.account_id = l.seller_id AND (x.until IS NULL OR x.until > ?))');
+  where.push('NOT ' + BANNED_SQL);
   binds.push(now);
   const one = (k, allowed) => {
     const v = q[k];
@@ -271,7 +281,10 @@ export async function search(env, me, q, now) {
   if (max !== null) { where.push('l.price <= ?'); binds.push(max); }
   if (q.q !== undefined && q.q !== null && q.q !== '') {
     if (typeof q.q !== 'string' || q.q.length > 200) return fail('bad_filter');
-    const terms = [...new Set(R.normalizeWords(R.cleanLine(q.q)).trim().split(' ').filter((t) => t.length >= 2))].slice(0, 5);
+    const words = [...new Set(R.normalizeWords(R.cleanLine(q.q)).trim().split(' ').filter(Boolean))];
+    const terms = words.filter((t) => t.length >= 2).slice(0, 5);
+    // Only single characters ("7'2"): match them as whole words. Punctuation or an emoji alone is ignored.
+    if (!terms.length) for (const t of words.slice(0, 5)) { where.push("' ' || l.search || ' ' LIKE ?"); binds.push(`% ${t} %`); }
     for (const t of terms) { where.push("l.search LIKE ? ESCAPE '\\'"); binds.push('%' + likeEscape(t) + '%'); }
   }
   const sortKey = q.sort === undefined || q.sort === '' ? 'new' : q.sort;
@@ -297,6 +310,13 @@ export async function search(env, me, q, now) {
 }
 
 // ---------- writing ----------
+/** Free photos that no other listing of this seller still shows. Call after the listing row is updated or gone. */
+async function freePhotos(env, me, ids) {
+  if (!ids || !ids.length) return;
+  const rows = (await db(env).prepare("SELECT photos FROM market_listings WHERE seller_id = ? AND photos <> '[]'").bind(me).all()).results || [];
+  const used = new Set(rows.flatMap(photosOf));
+  await releasePhotos(env, me, ids.filter((p) => !used.has(p)));
+}
 async function liveCount(env, id, now) {
   const r = await db(env).prepare(`SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND status IN ('active', 'pending') AND expires_at > ?`).bind(id, now).first();
   return (r && r.n) || 0;
@@ -314,6 +334,15 @@ async function screen(env, v, fetchFn) {
   return { state: 'active', note: null };
 }
 
+const DUPLICATE = { message: 'You already have this exact listing up. Edit that one, or say how many you have.' };
+/** Live or in-review listings of `me` that say exactly the same thing (a double tap, a retry, or copy-paste spam). Oldest first. */
+async function sameListings(env, me, v, now) {
+  const r = await db(env).prepare(`SELECT id FROM market_listings WHERE seller_id = ? AND status IN ('active', 'pending') AND expires_at > ?
+      AND title = ? AND description = ? AND price = ? AND category = ? AND condition = ? AND area = ? ORDER BY rowid`)
+    .bind(me, now, v.title, v.description, v.price, v.category, v.condition, v.area).all();
+  return (r.results || []).map((x) => x.id);
+}
+
 export async function createListing(env, acct, b, now, fetchFn) {
   if (marketPaused(env)) return fail('market_paused', { message: 'The marketplace is paused for a moment. Try again later.' });
   const me = acct.id;
@@ -323,24 +352,34 @@ export async function createListing(env, acct, b, now, fetchFn) {
   if (val.error) return fail(val.error, { field: val.field, message: val.message });
   const v = val.value;
   if ((await liveCount(env, me, now)) >= maxActive(env)) return fail('too_many_listings', { message: `You can have up to ${maxActive(env)} listings up at once. Mark one sold or remove one first.` });
+  if ((await sameListings(env, me, v, now)).length) return fail('duplicate_listing', DUPLICATE);
   const early = await waitFor(env, 'create', me, now, false); // before the moderation call (it may cost money)
   if (early) return limited(early);
   const s = await screen(env, v, fetchFn);
   if (s.error) return s;
   const id = 'ml_' + randomId(12);
   const photoErr = await claimPhotos(env, me, id, v.photos);
-  if (photoErr) return fail(photoErr.error, photoErr);
+  if (photoErr) { await freePhotos(env, me, photoErr.claimed); return fail(photoErr.error, { field: photoErr.field, message: photoErr.message }); }
   const wait = await takeSlot(env, 'create', me, now);
-  if (wait) { await releasePhotos(env, me, v.photos); return limited(wait); }
-  await db(env).prepare(`INSERT INTO market_listings (id, seller_id, title, category, condition, price, area, region, lake, description,
-      photos, search, status, mod_note, renewals, created_at, listed_at, updated_at, expires_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`)
-    .bind(id, me, v.title, v.category, v.condition, v.price, v.area, v.region, v.lake, v.description, JSON.stringify(v.photos),
-      R.searchText(v), s.state, s.note, now, now, now, now + LISTING_DAYS * DAY).run();
+  if (wait) { await freePhotos(env, me, v.photos); return limited(wait); }
+  try {
+    await db(env).prepare(`INSERT INTO market_listings (id, seller_id, title, category, condition, price, area, region, lake, description,
+        photos, search, status, mod_note, renewals, created_at, listed_at, updated_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`)
+      .bind(id, me, v.title, v.category, v.condition, v.price, v.area, v.region, v.lake, v.description, JSON.stringify(v.photos),
+        R.searchText(v), s.state, s.note, now, now, now, now + LISTING_DAYS * DAY).run();
+  } catch (e) { await freePhotos(env, me, v.photos).catch(() => {}); throw e; }
+  // A double tap sends two at once: the first one stays.
+  const same = await sameListings(env, me, v, now);
+  if (same.length > 1 && same[0] !== id) {
+    await db(env).prepare('DELETE FROM market_listings WHERE id = ?').bind(id).run();
+    await freePhotos(env, me, v.photos);
+    return fail('duplicate_listing', DUPLICATE);
+  }
   // Re-check the cap after the write: parallel creates can't squeeze past it.
   if ((await liveCount(env, me, now)) > maxActive(env)) {
     await db(env).prepare('DELETE FROM market_listings WHERE id = ?').bind(id).run();
-    await releasePhotos(env, me, v.photos);
+    await freePhotos(env, me, v.photos);
     return fail('too_many_listings', { message: `You can have up to ${maxActive(env)} listings up at once.` });
   }
   return { listing: await renderListing(env, me, await loadListing(env, id), now) };
@@ -373,26 +412,26 @@ export async function editListing(env, acct, id, b, now, fetchFn) {
   const s = await screen(env, v, fetchFn);
   if (s.error) return s;
   const photoErr = await claimPhotos(env, me, id, v.photos, cur.photos);
-  if (photoErr) return fail(photoErr.error, photoErr);
+  if (photoErr) { await freePhotos(env, me, photoErr.claimed); return fail(photoErr.error, { field: photoErr.field, message: photoErr.message }); }
   const fresh = v.photos.filter((p) => !cur.photos.includes(p));
   const wait = await takeSlot(env, 'edit', me, now);
-  if (wait) { await releasePhotos(env, me, fresh); return limited(wait); }
+  if (wait) { await freePhotos(env, me, fresh); return limited(wait); }
   // In review stays in review until a moderator looks (an edit can't clear reports); expired stays expired but
   // remembers a review result (mod_note), so renewing it brings it back in review, never straight live.
   let status = row.status, note = row.mod_note;
   if (row.status === 'active' && s.state === 'pending') { status = 'pending'; note = s.note; }
   if ((row.status === 'pending' || row.status === 'expired') && s.state === 'pending' && !String(note || '').startsWith('reports')) note = s.note;
-  // Only if nothing changed the row meanwhile (a takedown or a 3rd report during the moderation call wins).
+  // Only if nothing changed the row meanwhile (a takedown, a 3rd report or another edit during the moderation call wins).
   const u = await db(env).prepare(`UPDATE market_listings SET title = ?, category = ?, condition = ?, price = ?, area = ?, region = ?, lake = ?,
-      description = ?, photos = ?, search = ?, status = ?, mod_note = ?, updated_at = ? WHERE id = ? AND seller_id = ? AND status = ? AND mod_note IS ?`)
+      description = ?, photos = ?, search = ?, status = ?, mod_note = ?, updated_at = ? WHERE id = ? AND seller_id = ? AND status = ? AND mod_note IS ? AND updated_at = ?`)
     .bind(v.title, v.category, v.condition, v.price, v.area, v.region, v.lake, v.description, JSON.stringify(v.photos),
-      R.searchText(v), status, note, now, id, me, row.status, row.mod_note).run();
+      R.searchText(v), status, note, Math.max(now, row.updated_at + 1), id, me, row.status, row.mod_note, row.updated_at).run();
   if (!u.meta.changes) {
-    await releasePhotos(env, me, fresh);
+    await freePhotos(env, me, fresh);
     return fail('cannot_edit', { message: 'This listing changed while you were editing it. Reload and try again.' });
   }
   const dropped = cur.photos.filter((p) => !v.photos.includes(p));
-  await releasePhotos(env, me, dropped);
+  await freePhotos(env, me, dropped);
   return { listing: await renderListing(env, me, await loadListing(env, id), now) };
 }
 
@@ -446,7 +485,7 @@ export async function deleteListing(env, acct, id) {
   const row = await loadListing(env, id);
   if (!row || row.seller_id !== acct.id) return fail('not_found');
   await db(env).prepare('DELETE FROM market_listings WHERE id = ? AND seller_id = ?').bind(id, acct.id).run();
-  await releasePhotos(env, acct.id, photosOf(row));
+  await freePhotos(env, acct.id, photosOf(row));
   return { ok: true };
 }
 
@@ -548,7 +587,7 @@ export async function marketSweep(env, now) {
     .bind(now - RETAIN_DAYS * DAY, now - TAKEDOWN_RETAIN_DAYS * DAY).all()).results || [];
   for (const g of gone) {
     await d.prepare('DELETE FROM market_listings WHERE id = ?').bind(g.id).run();
-    await releasePhotos(env, g.seller_id, photosOf(g));
+    await freePhotos(env, g.seller_id, photosOf(g));
   }
   await d.batch([
     d.prepare('DELETE FROM market_reports WHERE created_at < ?').bind(now - REPORT_KEEP_DAYS * DAY),

@@ -61,6 +61,8 @@ export class MarketUI {
     return this.render();
   }
   say(t) { if (this.status) { this.status.textContent = ''; this.status.textContent = t; } }
+  /** Like say(), for something just done: it stays up through the view change that follows. */
+  done(t) { this.carry = t; this.say(t); }
   go(hash) {
     if (this.o.win.location.hash === hash) return this.render();
     this.o.win.location.hash = hash; // hashchange renders
@@ -76,6 +78,12 @@ export class MarketUI {
     return h;
   }
   async render() {
+    // Every view loads its data first. `seq` tells a slow answer that the member has moved on meanwhile, so it
+    // never replaces the view they are on now.
+    this.seq = (this.seq || 0) + 1;
+    this.before = this.carry || '';
+    this.carry = '';
+    this.say(this.before);
     const r = C.route(this.o.win.location.hash);
     this.navCurrent(r.view);
     if (r.view === 'detail') return this.showDetail(r.id);
@@ -117,9 +125,11 @@ export class MarketUI {
     const grid = el(d, 'ul', { class: 'mk-grid', id: 'mk-results', 'aria-label': 'Listings' });
     const more = el(d, 'button', { type: 'button', class: 'mk-more', hidden: true, text: 'Show more' });
     this.frame('Gear for sale', form, grid, more);
+    const at = this.seq, before = this.before;
     const load = async (cursor) => {
       more.disabled = true;
       const r = await this.api.search({ ...f, cursor });
+      if (at !== this.seq) return;
       more.disabled = false;
       if (!r.ok) { this.say(C.errorText(r)); if (!cursor) grid.append(el(d, 'li', { class: 'mk-empty', text: C.errorText(r) })); return; }
       const ls = r.body.listings || [];
@@ -130,7 +140,7 @@ export class MarketUI {
       for (const l of ls) grid.append(this.card(l));
       more.hidden = !r.body.next_cursor;
       more.onclick = () => load(r.body.next_cursor);
-      this.say(cursor ? `${ls.length} more listings` : `${ls.length}${r.body.next_cursor ? '+' : ''} listing${ls.length === 1 ? '' : 's'}`);
+      this.say(cursor ? `${ls.length} more listing${ls.length === 1 ? '' : 's'}` : `${before ? before + ' ' : ''}${ls.length}${r.body.next_cursor ? '+' : ''} listing${ls.length === 1 ? '' : 's'}`);
     };
     await load(null);
   }
@@ -157,8 +167,9 @@ export class MarketUI {
 
   // ---------- detail ----------
   async showDetail(id) {
-    const d = this.doc;
+    const d = this.doc, at = this.seq;
     const r = await this.api.listing(id);
+    if (at !== this.seq) return;
     if (!r.ok) {
       this.frame('Listing not available', el(d, 'p', { text: C.errorText(r) }), el(d, 'p', {}, el(d, 'a', { href: '#browse', text: 'Back to all listings' })));
       return;
@@ -202,7 +213,7 @@ export class MarketUI {
     blk.addEventListener('click', () => this.confirmRow(box, `Block ${l.seller.display_name}? You won't see each other's listings or messages. You can unblock them from Messages.`, 'Block', async () => {
       const r = await this.api.block(l.id);
       if (!r.ok) return this.say(C.errorText(r));
-      this.say('Seller blocked.');
+      this.done('Seller blocked.');
       return this.go('#browse');
     }));
     box.append(note, el(d, 'div', { class: 'mk-row' }, rep, blk), panel);
@@ -228,19 +239,23 @@ export class MarketUI {
       el(d, 'input', { type: 'radio', name: 'mk-reason', value: k, checked: i === 0 ? true : null }), ' ' + v));
     const noteIn = el(d, 'textarea', { id: 'mk-report-note', maxlength: '500', rows: '3' });
     const also = el(d, 'input', { type: 'checkbox', id: 'mk-report-block' });
+    const send = el(d, 'button', { type: 'submit', class: 'primary', text: 'Send report' });
     const form = el(d, 'form', { id: 'mk-report', class: 'mk-report', hidden: true, onsubmit: async (e) => {
       e.preventDefault();
       const reason = (form.querySelector('input[name="mk-reason"]:checked') || {}).value;
+      send.disabled = true;
       const r = await this.api.report(l.id, { reason, note: noteIn.value.trim() || undefined, block: also.checked || undefined });
+      send.disabled = false;
       if (!r.ok) { err.textContent = C.errorText(r); return; }
       form.hidden = true; toggle.setAttribute('aria-expanded', 'false');
-      this.say(also.checked ? 'Thanks. We will look at it, and the seller is blocked.' : 'Thanks. We will look at it.');
-      if (also.checked) await this.go('#browse'); else toggle.focus();
+      if (also.checked) { this.done('Thanks. We will look at it, and the seller is blocked.'); await this.go('#browse'); return; }
+      this.say('Thanks. We will look at it.');
+      toggle.focus();
     } },
     el(d, 'fieldset', {}, el(d, 'legend', { text: 'What is wrong with this listing?' }), ...radios),
     el(d, 'label', { for: 'mk-report-note', text: 'Anything else we should know? (optional)' }), noteIn,
     el(d, 'label', { class: 'switch', for: 'mk-report-block' }, also, ' Also block this seller'),
-    err, el(d, 'button', { type: 'submit', class: 'primary', text: 'Send report' }));
+    err, send);
     return form;
   }
   ownerTools(l, now) {
@@ -257,17 +272,22 @@ export class MarketUI {
   actions(l, host) {
     const d = this.doc;
     const row = el(d, 'div', { class: 'mk-row' });
+    const at = this.seq;
     const act = (what, done) => async () => {
+      const btns = [...row.querySelectorAll('button')]; // a double tap must not send it twice
+      for (const b of btns) b.disabled = true;
       const r = await this.api.act(l.id, what);
+      for (const b of btns) b.disabled = false;
+      if (at !== this.seq) return this.say(r.ok ? done : C.errorText(r)); // moved on meanwhile: leave that view alone
       if (!r.ok) return this.say(C.errorText(r));
-      this.say(done);
+      this.done(done);
       return what === 'delete' ? this.go('#mine') : this.render();
     };
     const editable = ['active', 'pending', 'expired'].includes(l.status);
     if (editable) row.append(el(d, 'a', { class: 'btn', href: '#edit=' + l.id, text: 'Edit' }));
     if (l.can_renew) row.append(el(d, 'button', { type: 'button', onclick: act('renew', 'Renewed for 30 more days.'), text: 'Renew' }));
-    if (l.status === 'active') row.append(el(d, 'button', { type: 'button', onclick: act('sold', 'Marked sold. Nice!'), text: 'Mark sold' })); // in review: remove only
-    if (editable || l.status === 'sold') row.append(el(d, 'button', { type: 'button', onclick: act('remove', 'Removed from the marketplace.'), text: 'Remove' }));
+    if (l.status === 'active') row.append(el(d, 'button', { type: 'button', onclick: () => this.confirmRow(host, 'Mark it sold? It leaves the marketplace and can\'t be put back up.', 'Mark sold', act('sold', 'Marked sold. Nice!')), text: 'Mark sold' })); // in review: remove only
+    if (editable || l.status === 'sold') row.append(el(d, 'button', { type: 'button', onclick: () => this.confirmRow(host, 'Remove this listing? Members won\'t see it any more, and it can\'t be put back up.', 'Remove', act('remove', 'Removed from the marketplace.')), text: 'Remove' }));
     row.append(el(d, 'button', { type: 'button', class: 'danger', onclick: () => this.confirmRow(host, 'Delete this listing for good? This can\'t be undone.', 'Delete', act('delete', 'Listing deleted.')), text: 'Delete' }));
     return row;
   }
@@ -291,8 +311,9 @@ export class MarketUI {
 
   // ---------- my listings ----------
   async showMine() {
-    const d = this.doc;
+    const d = this.doc, at = this.seq;
     const r = await this.api.mine();
+    if (at !== this.seq) return;
     if (!r.ok) { this.frame('My listings', el(d, 'p', { text: C.errorText(r) })); return; }
     const ls = r.body.listings || [];
     const now = this.o.now();
@@ -312,7 +333,7 @@ export class MarketUI {
 
   // ---------- create / edit ----------
   async showForm(id) {
-    const d = this.doc;
+    const d = this.doc, at = this.seq;
     if (this.me.paused) { this.frame('Sell something', el(d, 'p', { text: C.errorText({ body: { error: 'market_paused' } }) })); return; }
     if (!this.me.terms_accepted) return this.showRules(id);
     if (!this.me.can_sell) {
@@ -324,6 +345,12 @@ export class MarketUI {
     let cur = null;
     if (id) {
       const r = await this.api.listing(id);
+      if (at !== this.seq) return;
+      if (r.ok && r.body.listing.mine && !['active', 'pending', 'expired'].includes(r.body.listing.status)) {
+        this.frame('Edit listing', el(d, 'p', { text: 'Sold, removed and taken-down listings can\'t be edited. List it again instead.' }),
+          el(d, 'p', {}, el(d, 'a', { href: '#mine', text: 'Back to my listings' })));
+        return;
+      }
       if (!r.ok || !r.body.listing.mine) { this.frame('Edit listing', el(d, 'p', { text: C.errorText(r.ok ? { body: { error: 'not_found' } } : r) })); return; }
       cur = r.body.listing;
     }
@@ -338,7 +365,7 @@ export class MarketUI {
     const select = (pairs, value, none) => el(d, 'select', {}, none ? opt(d, '', none, !value) : null, ...pairs.map(([k, t]) => opt(d, k, t, value === k)));
     const lakePairs = this.lakes.map((k) => [k, C.lakeName(k) || k]).sort((a, b) => a[1].localeCompare(b[1]));
     const title = el(d, 'input', { type: 'text', maxlength: String(C.TITLE_MAX), required: true, value: v.title || '', autocomplete: 'off' });
-    const price = el(d, 'input', { type: 'text', inputmode: 'numeric', maxlength: '7', value: v.price ? String(v.price) : '', autocomplete: 'off' });
+    const price = el(d, 'input', { type: 'text', inputmode: 'numeric', maxlength: '12', value: v.price ? String(v.price) : '', autocomplete: 'off' });
     const free = el(d, 'input', { type: 'checkbox', id: 'mk-in-free', checked: cur && cur.price === 0 ? true : null });
     const region = select(C.REGIONS, v.region, 'Pick a region');
     const lake = select(lakePairs, v.lake, 'No particular lake');
@@ -379,7 +406,10 @@ export class MarketUI {
       submit.disabled = false;
       if (!r.ok) return this.fieldError(form, r.body && r.body.field, C.errorText(r), formErr);
       const l = r.body.listing;
-      this.say(l.status === 'pending' ? 'Saved. It is in review: a moderator checks it before it goes live.' : id ? 'Changes saved.' : 'Your listing is live.');
+      const said = l.status === 'pending' ? 'Saved. It is in review: a moderator checks it before it goes live.'
+        : id ? (l.status === 'expired' ? 'Changes saved. This listing has expired: renew it to put it back up.' : 'Changes saved.') : 'Your listing is live.';
+      if (at !== this.seq) return this.say(said);
+      this.done(said);
       return this.go('#l=' + l.id);
     });
     this.frame(id ? 'Edit listing' : 'Sell something', form, this.safetyBox());
@@ -392,7 +422,7 @@ export class MarketUI {
     if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); }
   }
   showRules(id) {
-    const d = this.doc;
+    const d = this.doc, at = this.seq;
     const adult = el(d, 'input', { type: 'checkbox', id: 'mk-adult' });
     const err = el(d, 'p', { class: 'mk-err', role: 'alert' });
     const btn = el(d, 'button', { type: 'submit', class: 'primary', text: 'I agree' });
@@ -404,6 +434,7 @@ export class MarketUI {
       btn.disabled = false;
       if (!r.ok) { err.textContent = C.errorText(r); return; }
       const me = await this.api.me();
+      if (at !== this.seq) return;
       if (me.ok) this.me = me.body; else this.me.terms_accepted = true;
       return this.showForm(id);
     } },

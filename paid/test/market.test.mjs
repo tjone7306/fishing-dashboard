@@ -306,6 +306,8 @@ test('UI: the seller sees Edit, Renew, Mark sold, Remove, Delete; delete asks fi
   assert.match(d.querySelector('.mk-owner').textContent, /Expires in 5 days/);
   assert.equal(d.querySelector('.mk-buyer'), null, 'no report/block on your own listing');
   [...d.querySelectorAll('.mk-owner button')].find((b) => b.textContent === 'Mark sold').click();
+  assert.equal(log.some((x) => x[0] === 'act'), false, 'sold can\'t be undone: it asks first');
+  d.querySelector('.mk-confirm button.danger').click();
   await settle();
   assert.deepEqual(log.find((x) => x[0] === 'act'), ['act', LISTING.id, 'sold']);
   assert.equal(d.getElementById('mk-status').textContent, 'Marked sold. Nice!');
