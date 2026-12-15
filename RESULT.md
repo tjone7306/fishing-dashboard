@@ -61,7 +61,7 @@ Each one is held in place by a test in `worker/test/pinned-findings.test.js`, so
 
 ## Checks
 
-- The full suite passed on every run, including four in a row on the near-final version. It uses fakes only: no live
+- The final suite passes, and the version just before it passed four times in a row. It uses fakes only: no live
   or paid calls.
 - I broke the source on purpose in 27 places. The new tests caught 26, and I added a test for the last one.
 - Trial merge with `web/gated-lake-data-1215`: no conflicts in any file then on this branch, 430 tests pass. Both
