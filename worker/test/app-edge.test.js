@@ -331,6 +331,10 @@ describe('StoreKit transactions', () => {
     expect((await run({ environment: 'Sandbox' }, { ...env, APP_STORE_ALLOW_SANDBOX: 'true' })).tx.environment).toBe('Sandbox');
     expect(productIds({ APP_STORE_PRODUCT_IDS: 'a, b,' })).toEqual(['a', 'b']);
   });
+  it('a leaf signed by the right key but naming another issuer is refused', async () => {
+    const odd = await fakeChain(NOW, { leafIssuer: 'Someone Else' });
+    expect((await verifySignedJws({ __appleRootsDer: [odd.root] }, await signTransaction(odd, txPayload(NOW)), NOW)).error).toBe('bad_signature');
+  });
   it('a signed date in the future does not move the certificate check', async () => {
     const late = await fakeChain(NOW, { leafNotAfter: NOW - DAY });
     const r = await verifySignedJws({ __appleRootsDer: [late.root] }, await signTransaction(late, txPayload(NOW, { signedDate: NOW + HOUR })), NOW);

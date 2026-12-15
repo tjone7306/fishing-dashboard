@@ -113,7 +113,7 @@ async function makeCert({ subject, pub, signer, ca = false, exts = [], notBefore
 /**
  * A fake Apple-shaped chain. opts tweak it for negative tests:
  *   leafExt (default true), midExt (default true), midCA (default true), leafSignedBy ('mid'|'stranger'),
- *   leafNotAfter, rootNotBefore.
+ *   leafNotAfter, rootNotBefore, leafIssuer (issuer name written in the leaf; still signed by the intermediate).
  * Returns {root (DER), x5c: [leaf, mid, root] base64, leafPriv}.
  */
 export async function fakeChain(nowMs, opts = {}) {
@@ -126,7 +126,7 @@ export async function fakeChain(nowMs, opts = {}) {
     exts: opts.midExt === false ? [] : [MID_OID], notBefore: nb, notAfter: na, serial: 2 });
   const leafSigner = opts.leafSignedBy === 'stranger' ? strangerK.privateKey : midK.privateKey;
   const leaf = await makeCert({ subject: 'Fake Prod ECC Mac App Store and iTunes Store Receipt Signing (TEST ONLY)', pub: leafK.publicKey,
-    signer: { priv: leafSigner, name: 'Fake WWDR G6 (TEST ONLY)' }, exts: opts.leafExt === false ? [] : [LEAF_OID], notBefore: nb, notAfter: opts.leafNotAfter || na, serial: 3 });
+    signer: { priv: leafSigner, name: opts.leafIssuer || 'Fake WWDR G6 (TEST ONLY)' }, exts: opts.leafExt === false ? [] : [LEAF_OID], notBefore: nb, notAfter: opts.leafNotAfter || na, serial: 3 });
   const b64 = (u8) => Buffer.from(u8).toString('base64');
   return { root, x5c: [b64(leaf), b64(mid), b64(root)], leafPriv: leafK.privateKey };
 }
