@@ -63,6 +63,7 @@ describe('compact JWS parsing', () => {
   it('a broken key or a signature of the wrong size is false, never a throw', async () => {
     const d = decodeJws(`${part({})}.${part({})}.AAAA`);
     expect(await verifyJwsRs256(d, { n: '!!', e: 'AQAB' })).toBe(false);
+    expect(await verifyJwsRs256(d, null)).toBe(false);
     expect(await verifyJwsEs256(null, null)).toBe(false);
     expect(await verifyJwsEs256(d, null)).toBe(false);
     expect(await verifyJwsEs256({ ...d, signature: new Uint8Array(64) }, 'not a key')).toBe(false);
@@ -96,6 +97,17 @@ describe('certificate parsing on damaged input', () => {
       expect(() => parseCert(new Uint8Array(b)), b.join()).toThrow();
     }
     expect(parseCert(root.buffer).isCA).toBe(true); // an ArrayBuffer works too
+  });
+  it('dates: both DER forms, the 1950 pivot, and junk', () => {
+    // Swap the notBefore UTCTime ("140430181906Z") of the real root for other 13-character UTCTimes.
+    const at = Buffer.from(root).indexOf('140430181906Z');
+    expect(at).toBeGreaterThan(0);
+    const with_ = (text, tag) => { const c = root.slice(); c.set(enc.encode(text), at); if (tag) c[at - 2] = tag; return c; };
+    expect(parseCert(root).notBefore).toBe(Date.UTC(2014, 3, 30, 18, 19, 6));
+    expect(parseCert(with_('500101000000Z')).notBefore).toBe(Date.UTC(1950, 0, 1));
+    expect(parseCert(with_('491231235959Z')).notBefore).toBe(Date.UTC(2049, 11, 31, 23, 59, 59));
+    expect(() => parseCert(with_('14043018190xZ'))).toThrow('der: bad time');
+    expect(() => parseCert(with_('140430181906Z', 0x18))).toThrow('der: bad time'); // GeneralizedTime needs a 4-digit year
   });
   it('object ids in all three arcs', () => {
     expect(oidString(new Uint8Array([0x09, 0x92, 0x26]))).toBe('0.9.2342');

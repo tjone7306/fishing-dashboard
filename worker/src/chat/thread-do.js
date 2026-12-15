@@ -100,6 +100,7 @@ export class ChatThread {
     if (data === PING) return send(ws, { type: 'pong' });
     let f;
     try { f = JSON.parse(data); } catch (e) { return send(ws, { type: 'error', error: 'bad_request' }); }
+    if (!f || typeof f !== 'object') return send(ws, { type: 'error', error: 'bad_request' }); // e.g. "null"
     const env = this.env;
     if (!chatEnabled(env)) return ws.close(4003, 'chat_off');
     const now = nowMs(env);
