@@ -155,7 +155,7 @@ test('top offer line: shown under the headline for no-pass visitors (iPhone and 
     assert.equal(o.length, 1);
     assert.equal(d.copy.children.indexOf(o[0]), 1, 'right after .hx-hl');
     assert.equal(o[0].href, '/paid/pass.html');
-    assert.equal(o[0].textContent, 'Web pass: 3D lake views + bite scores for 15 lakes. Free 7 days, no card\u00a0\u2192');
+    assert.equal(o[0].textContent, '3D lake views + bite scores. Free 7 days\u00a0\u2192');
     assert.match(o[0].style.cssText, /#ffc56b/);
     assert.match(o[0].style.cssText, /rgba\(19,32,46/);
     assert.ok(!/animation|transition|position:\s*fixed/.test(o[0].style.cssText), 'no animation, not a pop-up');

@@ -120,7 +120,7 @@ export function offerFor(st, cfg = PAID_CONFIG) {
   const c = cfg || PAID_CONFIG;
   if (st.state === 'none' && !st.signedOut) {
     const days = c.TRIAL_DAYS || PAID_CONFIG.TRIAL_DAYS;
-    return { href: '/paid/pass.html', text: `Web pass: 3D lake views + bite scores for 15 lakes. Free ${days} days, no card\u00a0\u2192` };
+    return { href: '/paid/pass.html', text: `3D lake views + bite scores. Free ${days} days\u00a0\u2192` };
   }
   if (st.state === 'expired' && st.kind === 'trial') {
     return { href: '/paid/pass.html#buy', text: `Your trial ended. Keep it for ${c.PRICE_TEXT || PAID_CONFIG.PRICE_TEXT}\u00a0\u2192` };
