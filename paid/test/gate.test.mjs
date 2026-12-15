@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-const { applyGate, ctaTarget, passBar, placeholderBox, heroOffer } = await import('../js/gate.js');
+const { applyGate, ctaTarget, passBar, placeholderBox, heroOffer, offerFor, lockedLinkFor } = await import('../js/gate.js');
 const { passState, readPayload } = await import('../js/pass.js');
 
 // Tiny fake DOM: enough for applyGate.
@@ -155,7 +155,7 @@ test('top offer line: shown under the headline for no-pass visitors (iPhone and 
     assert.equal(o.length, 1);
     assert.equal(d.copy.children.indexOf(o[0]), 1, 'right after .hx-hl');
     assert.equal(o[0].href, '/paid/pass.html');
-    assert.equal(o[0].textContent, 'Web pass: 3D lake cross-sections + bite scores for 15 lakes. Try free 7 days, no card\u00a0\u2192');
+    assert.equal(o[0].textContent, 'Web pass: 3D lake views + bite scores for 15 lakes. Free 7 days, no card\u00a0\u2192');
     assert.match(o[0].style.cssText, /#ffc56b/);
     assert.match(o[0].style.cssText, /rgba\(19,32,46/);
     assert.ok(!/animation|transition|position:\s*fixed/.test(o[0].style.cssText), 'no animation, not a pop-up');
@@ -163,13 +163,15 @@ test('top offer line: shown under the headline for no-pass visitors (iPhone and 
   }
 });
 
-test('top offer line: never for trial, paid or ended passes; not added twice', () => {
+test('top offer line: never for active trial or paid, ended paid, Worker free token or bumped device; not added twice', () => {
   const now = Math.floor(Date.now() / 1000);
-  for (const p of [{ st: 'trial', exp: now + 3 * 86400 }, { st: 'paid', exp: now + 300 * 86400 }, { st: 'trial', exp: now - 60 }]) {
+  for (const p of [{ st: 'trial', exp: now + 3 * 86400 }, { st: 'paid', exp: now + 300 * 86400 }, { st: 'paid', exp: now - 60 }, { st: 'free', exp: now + 86400 }]) {
     const d = heroDoc();
     applyGate(d, iphone, ON, tok({ sub: 'a', ...p }), null);
     assert.equal(offers(d).length, 0, p.st);
   }
+  assert.equal(offerFor({ state: 'none', signedOut: 'device_removed' }, ON), null, 'bumped device: no line');
+  assert.equal(heroOffer(heroDoc(), ON, { state: 'none', signedOut: 'device_removed' }), null);
   const d = heroDoc();
   applyGate(d, android, ON, null, null);
   applyGate(d, android, ON, null, null);
@@ -185,4 +187,51 @@ test('top offer line: inert when PAID_UI_ON_FREE_PAGES is false', () => {
     assert.equal(offers(d).length, 0);
     assert.equal(d.copy.children.length, 1);
   }
+});
+
+const TRIAL_WORDS = /try free|free trial|free \d+ days|no card/i;
+const boxLinks = (d) => d.body.children.filter((c) => c.className === 'b4u-locked').map((b) => b.children[2]);
+const allText = (d) => [...d.copy.children, ...d.body.children].map(function t(n) { return (n.textContent || '') + ' ' + (n.children || []).map(t).join(' '); }).join(' ');
+
+test('ended trial: "Your trial ended. Keep it for <price>" top line to #buy, and no trial offer anywhere', () => {
+  const now = Math.floor(Date.now() / 1000);
+  for (const nav of [iphone, android]) {
+    const d = heroDoc();
+    const r = applyGate(d, nav, ON, tok({ sub: 'a', st: 'trial', exp: now - 60 }), null);
+    const o = offers(d);
+    assert.equal(o.length, 1);
+    assert.equal(d.copy.children.indexOf(o[0]), 1, 'right after .hx-hl');
+    assert.equal(o[0].textContent, 'Your trial ended. Keep it for $1.99/year →');
+    assert.equal(o[0].href, '/paid/pass.html#buy');
+    const links = boxLinks(d);
+    assert.equal(links.length, 3);
+    for (const a of links) { assert.equal(a.textContent, 'Keep it for $1.99/year'); assert.equal(a.href, '/paid/pass.html#buy'); }
+    assert.ok(!TRIAL_WORDS.test(allText(d)), 'no trial offer to a used trial');
+    assert.equal(r.added, 5); // pass bar + top line + 3 boxes
+  }
+  // The price comes from PAID_CONFIG.PRICE_TEXT.
+  assert.equal(offerFor({ state: 'expired', kind: 'trial' }, { ...ON, PRICE_TEXT: '$2.49/year' }).text, 'Your trial ended. Keep it for $2.49/year →');
+});
+
+test('ended paid pass (or a Worker free token): renew bar kept, boxes say "Renew or restore", never a trial offer', () => {
+  const now = Math.floor(Date.now() / 1000);
+  for (const p of [{ st: 'paid', exp: now - 60 }, { st: 'free', exp: now + 86400 }]) {
+    const d = heroDoc();
+    applyGate(d, android, ON, tok({ sub: 'a', ...p }), null);
+    assert.equal(offers(d).length, 0, p.st);
+    const bar = d.body.children.find((c) => c.className === 'b4u-pass-bar');
+    assert.equal(bar.children.at(-1).textContent, 'Renew or restore');
+    for (const a of boxLinks(d)) { assert.equal(a.textContent, 'Renew or restore'); assert.equal(a.href, '/paid/pass.html'); }
+    assert.ok(!TRIAL_WORDS.test(allText(d)), p.st);
+  }
+  assert.deepEqual(lockedLinkFor({ state: 'expired', kind: 'paid' }, ON), { href: '/paid/pass.html', text: 'Renew or restore' });
+  assert.equal(lockedLinkFor({ state: 'none' }, ON), null);
+  assert.equal(lockedLinkFor({ state: 'trial' }, ON), null);
+});
+
+test('ended trial with an App Store URL set: the app link stays (it is not a trial offer)', () => {
+  const now = Math.floor(Date.now() / 1000);
+  const d = heroDoc();
+  applyGate(d, iphone, { ...ON, APP_STORE_URL: STORE }, tok({ sub: 'a', st: 'trial', exp: now - 60 }), null);
+  for (const a of boxLinks(d)) { assert.equal(a.href, STORE); assert.equal(a.textContent, 'Get it in the B4UFish app'); }
 });

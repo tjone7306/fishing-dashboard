@@ -22,7 +22,9 @@ function appStoreUrl(cfg) {
   return /^https:\/\//.test(u) ? u : '';
 }
 
-export function placeholderBox(doc, { title, text }, cta, cfg = PAID_CONFIG) {
+/** `link` ({href, text}, optional) replaces the trial link, e.g. for an ended pass or trial (gate.js);
+ * an App Store link, when there is one, is kept. */
+export function placeholderBox(doc, { title, text }, cta, cfg = PAID_CONFIG, link = null) {
   const box = doc.createElement('div');
   box.className = 'b4u-locked';
   box.setAttribute('role', 'group');
@@ -33,8 +35,8 @@ export function placeholderBox(doc, { title, text }, cta, cfg = PAID_CONFIG) {
   const p = doc.createElement('div'); p.textContent = text; p.style.fontSize = '13px';
   const a = doc.createElement('a');
   const app = cta === 'app' && appStoreUrl(cfg);
-  a.href = app || '/paid/pass.html';
-  a.textContent = app ? 'Get it in the B4UFish app' : `Try free for ${PAID_CONFIG.TRIAL_DAYS} days, then ${PAID_CONFIG.PRICE_TEXT}`;
+  a.href = app || (link && link.href) || '/paid/pass.html';
+  a.textContent = app ? 'Get it in the B4UFish app' : link ? link.text : `Try free for ${PAID_CONFIG.TRIAL_DAYS} days, then ${PAID_CONFIG.PRICE_TEXT}`;
   a.style.cssText = 'display:inline-block;margin-top:8px;font-weight:600;color:#ffc56b';
   box.append(h, p, a);
   return box;

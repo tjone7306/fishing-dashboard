@@ -102,14 +102,15 @@ test('paid UI on, paywall flag false: no free feature hidden or altered, only bo
     const added = [...d.querySelectorAll('.b4u-locked, .b4u-pass-bar')];
     assert.ok(added.length >= 1, name);
     for (const e of added) assert.equal(e.parentElement, d.getElementById('b4u-premium-previews'));
-    // The top offer line (no pass, no trial only) sits right under the bite headline.
+    // The top offer line (no pass: trial offer; ended trial: keep-it line) sits right under the bite headline.
     const offer = [...d.querySelectorAll('.b4u-offer')];
-    assert.equal(offer.length, name === 'none' ? 1 : 0, `offer line for ${name}`);
+    assert.equal(offer.length, name === 'none' || name === 'ended' ? 1 : 0, `offer line for ${name}`);
     for (const o of offer) {
       assert.equal(o.parentElement, d.querySelector('#hero .hx-copy'));
       assert.ok(o.previousElementSibling.classList.contains('hx-hl'));
-      assert.equal(o.getAttribute('href'), '/paid/pass.html');
+      assert.equal(o.getAttribute('href'), name === 'ended' ? '/paid/pass.html#buy' : '/paid/pass.html');
     }
+    if (name === 'ended') assert.ok(!/try free|free \d+ days|no card/i.test(d.body.textContent), 'no trial offer to a used trial');
     for (const e of [...added, ...offer]) e.remove();
     assert.equal(d.body.innerHTML, body0, `removing the added boxes restores the page for ${name}`);
     if (name === 'trial' || name === 'paid') assert.equal(d.querySelectorAll('.b4u-locked').length, 0);
