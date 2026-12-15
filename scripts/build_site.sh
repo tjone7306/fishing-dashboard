@@ -59,6 +59,11 @@ python3 scripts/build_premium_json.py --site-dir _site
 # PAID_CONFIG.SOCIAL_PLANS is true; with the shipped false it changes nothing.
 python3 scripts/anglers_hook.py --site-dir _site
 
+# "What's working (from local anglers)" tips on the lake pages (docs/SOCIAL-REPORTS.md): renders the block
+# from data/social_reports.json only when PAID_CONFIG.SHOW_SOCIAL_REPORTS is true; with the shipped false
+# it changes nothing.
+python3 scripts/social_reports_hook.py --site-dir _site
+
 if command -v sha256sum >/dev/null 2>&1; then
   sha() { sha256sum "$@"; }
 else
