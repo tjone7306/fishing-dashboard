@@ -6,12 +6,13 @@ import { entitlement } from '../store.js';
 import { cleanText } from '../profile.js';
 import { chatPrincipal } from '../chat/auth.js';
 import { claimHandle, getHandle, formatHandle, findHandle, parseHandle } from '../chat/handles.js';
+import { adminRoute } from '../chat/routes.js';
 import { getSettings, saveSettings, isBanned } from '../chat/service.js';
 import {
   derbyEnabled, cfg, BANDS, BAND_INFO, lakeView, cleanPicks, isMonday, prevWeekId, seasonOf, seasonRange, shareLine,
 } from './rules.js';
 import {
-  openWeek, getWeek, derbyTick, boardPage, rerankFor, purgeDerby, spend,
+  openWeek, getWeek, derbyTick, boardPage, rerankFor, purgeDerby, spend, currentStreak,
 } from './engine.js';
 
 export { derbyEnabled };
@@ -71,8 +72,10 @@ async function myResult(env, wk, id, now) {
   });
   Object.assign(out, { points: e.points, exact: e.exact, near: e.near, bonus: e.bonus, tb_diff: e.tb_diff === 101 ? null : e.tb_diff });
   if (page.me) { out.rank = page.me.rank; out.hidden = page.me.hidden; }
-  out.players = page.total;
-  out.share = shareLine({ exact: e.exact, lakes: wk.lakes.length, points: e.points, rank: page.me && !page.me.hidden ? page.me.rank : null, total: page.total });
+  // Hidden members aren't in the board's total: count them in their own "#12 of 12".
+  out.players = page.me ? Math.max(page.total + (page.me.hidden ? 1 : 0), page.me.rank) : page.total;
+  out.share = shareLine({ exact: e.exact, lakes: wk.lakes.filter((k) => wk.results && wk.results[k]).length, // void lakes nobody could call
+    points: e.points, rank: page.me && !page.me.hidden ? page.me.rank : null, total: page.total });
   return out;
 }
 
@@ -86,7 +89,7 @@ async function meBlock(env, acct, wk, now) {
   return {
     joined: !!player, handle: formatHandle(hrow), screen_name: acct.screen_name || null, hidden: !!(player && player.hidden),
     age_confirmed: !!settings.age_confirmed_at, can_play: !blocked, blocked_reason: blocked,
-    friendly: !acct.friendly_off, streak: player ? player.streak : 0,
+    friendly: !acct.friendly_off, streak: await currentStreak(env, player),
     picks: entry ? entry.picks : {}, tiebreak: entry ? entry.tiebreak : null, saved_at: entry ? entry.updated_at : null,
   };
 }
@@ -107,6 +110,12 @@ export async function derbyRoute(env, req, p, url, h) {
     const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get('Authorization') || '');
     if (!tok || String(tok).length < 24 || !m || !safeEqual(m[1], tok)) return json(env, req, 404, { error: 'not_found' });
     return json(env, req, 200, await derbyTick(env, now, h.provider));
+  }
+  // Reported names and bans. Same token, code and answers as /chat/admin/*, which is a 404 while chat is off;
+  // without these nobody could review a reported derby name or ban its owner.
+  const adm = /^\/derby\/admin\/(reports|close-report|ban|unban)$/.exec(p);
+  if (adm) {
+    return adminRoute(env, req, '/chat/admin/' + adm[1], url, h); // boards hide a ban at once; ranks close up at the next tick
   }
 
   const known = (req.method === 'GET' && ['/derby/week', '/derby/me', '/derby/leaderboard'].includes(p))
@@ -130,13 +139,15 @@ export async function derbyRoute(env, req, p, url, h) {
     if (out.locked && wk.split) out.split = wk.split;
     if (out.locked && wk.baseline) out.forecast_at_lock = wk.baseline;
     const last = await getWeek(env, prevWeekId(wk.week));
-    if (last && last.status !== 'open') out.last_week = { week: last.week, status: last.status, mine: await myResult(env, last, me, now) };
+    // 'open' here = the weekend is over but not scored yet (Monday early morning, or the bite data is late).
+    if (last) out.last_week = { week: last.week, status: last.status, mine: await myResult(env, last, me, now) };
     return json(env, req, 200, out);
   }
 
-  // Everything below needs a member who may play.
+  // Everything below needs a member who may play, except "Hide me": a member whose pass ended is still shown
+  // on old boards, so they must still be able to leave them.
   const blocked = await playBlock(env, acct, now);
-  if (blocked) return err(blocked);
+  if (blocked && p !== '/derby/settings') return err(blocked);
 
   if (p === '/derby/join') {
     const wait = await spend(env, 'join', me, now);
@@ -180,10 +191,13 @@ export async function derbyRoute(env, req, p, url, h) {
     if (c.error) return err(c.error);
     const wait = await spend(env, 'pick', me, now);
     if (wait) return err('rate_limited', { retry_after: wait });
-    // Conditional on the stored lock: a save racing the lock can't land after it.
+    // Conditional on the stored lock: a save racing the lock can't land after it. Saving the same picks again
+    // keeps the old updated_at (ties go to the entry that was settled first).
     const r = await env.CHAT_DB.prepare(`INSERT INTO derby_entries (week, account_id, picks, tiebreak, created_at, updated_at)
       SELECT ?1, ?2, ?3, ?4, ?5, ?5 WHERE EXISTS (SELECT 1 FROM derby_weeks WHERE week = ?1 AND status = 'open' AND lock_at > ?5)
-      ON CONFLICT(week, account_id) DO UPDATE SET picks = excluded.picks, tiebreak = excluded.tiebreak, updated_at = excluded.updated_at
+      ON CONFLICT(week, account_id) DO UPDATE SET picks = excluded.picks, tiebreak = excluded.tiebreak,
+        updated_at = CASE WHEN derby_entries.picks = excluded.picks AND derby_entries.tiebreak IS excluded.tiebreak
+          THEN derby_entries.updated_at ELSE excluded.updated_at END
       WHERE derby_entries.scored = 0`).bind(wk.week, me, JSON.stringify(c.picks), c.tiebreak, now).run();
     if (!r.meta || r.meta.changes !== 1) return err('locked');
     return json(env, req, 200, { ok: true, week: wk.week, picks: c.picks, tiebreak: c.tiebreak, saved_at: now, lock_at: wk.lock_at });

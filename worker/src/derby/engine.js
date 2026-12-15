@@ -7,6 +7,7 @@
 import {
   cfg, weekOf, weekFromMonday, featuredLakes, lakeResult, scoreEntry, streakBonus, seasonOf, seasonRange, BANDS,
 } from './rules.js';
+import { REPORT_KEEP_DAYS } from '../chat/limits.js';
 
 const db = (env) => env.CHAT_DB;
 const CHUNK = 200;                  // statements per D1 batch
@@ -29,6 +30,12 @@ export function weekRow(row) {
 }
 export async function getWeek(env, week) {
   return weekRow(await db(env).prepare('SELECT * FROM derby_weeks WHERE week = ?').bind(week).first());
+}
+/** The player's streak as of now: 0 once they missed the latest scored week. */
+export async function currentStreak(env, player) {
+  if (!player || !player.last_week) return 0;
+  const r = await db(env).prepare("SELECT 1 AS x FROM derby_weeks WHERE status = 'scored' AND week > ? LIMIT 1").bind(player.last_week).first();
+  return r ? 0 : player.streak;
 }
 /** The week containing `now`, created (lakes drawn, lock frozen) on first use. */
 export async function openWeek(env, now) {
@@ -100,8 +107,16 @@ export async function resultsFor(env, wk) {
 }
 
 // ---------- after the lock: baseline (forecast at lock) + pick split ----------
-async function freezeAtLock(env, wk) {
-  const res = await resultsFor(env, wk); // forecast-so-far, same rules
+/**
+ * Freeze the forecast at lock and the pick split, once. Only numbers the site published BEFORE the lock
+ * count as the forecast. The tick calls this before its capture (so newer numbers can't overwrite the ones
+ * stored before the lock), and again after it with force = true, for a week that had nothing stored yet.
+ */
+async function freezeAtLock(env, wk, force) {
+  const obs = (await obsFor(env, wk.week)).filter((o) => o.gen_at < wk.lock_at);
+  if (!obs.length && !force) return false;
+  const dates = weekendOf(wk);
+  const res = Object.fromEntries(wk.lakes.map((k) => [k, lakeResult(obs.filter((o) => o.lake === k), dates)]));
   const baseline = Object.fromEntries(wk.lakes.map((k) => [k, res[k] ? res[k].score : null]));
   const split = Object.fromEntries(wk.lakes.map((k) => [k, Object.fromEntries(BANDS.map((b) => [b, 0]))]));
   const rows = (await db(env).prepare('SELECT picks FROM derby_entries WHERE week = ?').bind(wk.week).all()).results || [];
@@ -111,6 +126,7 @@ async function freezeAtLock(env, wk) {
   }
   await db(env).prepare('UPDATE derby_weeks SET baseline = ?, split = ? WHERE week = ? AND baseline IS NULL')
     .bind(JSON.stringify(baseline), JSON.stringify(split), wk.week).run();
+  return true;
 }
 
 // ---------- scoring ----------
@@ -120,7 +136,7 @@ async function prevScoredWeek(env, week) {
 }
 /** Score one ended week. Returns 'scored' | 'void' | 'waiting'. */
 export async function scoreWeek(env, wk, now) {
-  const results = await resultsFor(env, wk);
+  let results = await resultsFor(env, wk);
   const any = wk.lakes.some((k) => results[k]);
   if (!any) {
     if (now < wk.ends_at + VOID_AFTER_MS) return 'waiting';
@@ -128,6 +144,10 @@ export async function scoreWeek(env, wk, now) {
       .bind(JSON.stringify(results), now, wk.week).run();
     return 'void';
   }
+  // The first run to get here fixes the results; a racing run, or a retry after a crash, scores with the same ones.
+  await db(env).prepare("UPDATE derby_weeks SET results = ? WHERE week = ? AND status = 'open' AND results IS NULL")
+    .bind(JSON.stringify(results), wk.week).run();
+  results = (await getWeek(env, wk.week)).results || results;
   const prev = await prevScoredWeek(env, wk.week);
   const entries = (await db(env).prepare(`SELECT e.account_id, e.picks, e.tiebreak, p.streak, p.last_week
     FROM derby_entries e LEFT JOIN derby_players p ON p.account_id = e.account_id WHERE e.week = ?`).bind(wk.week).all()).results || [];
@@ -142,36 +162,61 @@ export async function scoreWeek(env, wk, now) {
       .bind(streak, wk.week, now, e.account_id, wk.week));
   }
   await batched(env, stmts);
-  const done = await db(env).prepare("UPDATE derby_weeks SET status = 'scored', results = ?, entries = ?, scored_at = ? WHERE week = ? AND status = 'open'")
-    .bind(JSON.stringify(results), entries.length, now, wk.week).run();
-  if (done.meta && done.meta.changes === 1) await rebuildBoards(env, wk.week, now);
+  // "Scored" and the boards land in ONE transaction: a week is never marked scored without its boards (a
+  // failure leaves it open and the next hourly tick does it again), and readers never see half a board.
+  await db(env).batch([
+    db(env).prepare("UPDATE derby_weeks SET status = 'scored', entries = ?, scored_at = ? WHERE week = ? AND status = 'open'")
+      .bind(entries.length, now, wk.week),
+    ...boardStatements(env, wk.week, now),
+  ]);
   return 'scored';
 }
 
 // ---------- boards ----------
 const BAN_ACTIVE = '(SELECT 1 FROM chat_bans x WHERE x.account_id = b.account_id AND (x.until IS NULL OR x.until > ?))';
-/** Recompute rank/tied for one board over visible rows (not hidden, not banned, has a handle). */
-export async function rerank(env, board, now = Date.now()) {
-  const d = db(env);
-  await d.batch([
-    d.prepare('UPDATE derby_board SET rank = NULL, tied = 0 WHERE board = ?').bind(board),
-    d.prepare(`UPDATE derby_board SET rank = r.rk, tied = CASE WHEN r.n > 1 THEN 1 ELSE 0 END FROM (
+/**
+ * One statement that recomputes rank/tied for a board over its visible rows (not hidden, not banned, has a
+ * handle); the others get rank NULL. It only writes rows that change (D1 bills per row written).
+ */
+function rerankStatement(env, board, now) {
+  return db(env).prepare(`UPDATE derby_board SET rank = r.rk, tied = r.td FROM (
+      SELECT a.account_id AS id, v.rk AS rk, COALESCE(v.td, 0) AS td FROM derby_board a LEFT JOIN (
         SELECT b.account_id AS id, RANK() OVER (ORDER BY b.points DESC, b.exact DESC, b.tie ASC) AS rk,
-               COUNT(*) OVER (PARTITION BY b.points, b.exact, b.tie) AS n
+               COUNT(*) OVER (PARTITION BY b.points, b.exact, b.tie) > 1 AS td
         FROM derby_board b
         JOIN chat_handles h ON h.account_id = b.account_id
         LEFT JOIN derby_players p ON p.account_id = b.account_id
         WHERE b.board = ? AND COALESCE(p.hidden, 0) = 0 AND NOT EXISTS ${BAN_ACTIVE}
-      ) r WHERE derby_board.board = ? AND derby_board.account_id = r.id`).bind(board, now, board),
-  ]);
+      ) v ON v.id = a.account_id WHERE a.board = ?
+    ) r WHERE derby_board.board = ? AND derby_board.account_id = r.id AND (rank IS NOT r.rk OR tied IS NOT r.td)`)
+    .bind(board, now, board, board);
 }
-/** Rebuild the week's board and the season + all-time boards from the scored entries. */
-export async function rebuildBoards(env, week, now = Date.now()) {
+export async function rerank(env, board, now = Date.now()) {
+  await rerankStatement(env, board, now).run();
+}
+/**
+ * Bring ranks back in line after bans: a lifted or expired ban puts the member back on every board
+ * (old weekly boards are never rebuilt), a new ban closes the gap it left. Runs in every tick.
+ */
+async function reconcileRanks(env, now) {
+  const [back, gone] = await Promise.all([
+    db(env).prepare(`SELECT DISTINCT b.board FROM derby_board b JOIN chat_handles h ON h.account_id = b.account_id
+      LEFT JOIN derby_players p ON p.account_id = b.account_id
+      WHERE b.rank IS NULL AND COALESCE(p.hidden, 0) = 0 AND NOT EXISTS ${BAN_ACTIVE}`).bind(now).all(),
+    db(env).prepare(`SELECT DISTINCT b.board FROM chat_bans x JOIN derby_board b ON b.account_id = x.account_id
+      WHERE b.rank IS NOT NULL AND (x.until IS NULL OR x.until > ?)`).bind(now).all(),
+  ]);
+  const boards = [...new Set([...(back.results || []), ...(gone.results || [])].map((r) => r.board))];
+  for (const b of boards) await rerank(env, b, now);
+  return boards.length;
+}
+/** Statements (one batch) that rebuild the week's, season's and all-time boards from the scored entries. */
+function boardStatements(env, week, now) {
   const d = db(env);
   const s = seasonOf(week);
   const SUM = `SELECT e.account_id, SUM(e.points), SUM(e.exact), COUNT(*), MIN(e.created_at)
     FROM derby_entries e JOIN derby_weeks w ON w.week = e.week AND w.status = 'scored' WHERE e.scored = 1`;
-  await d.batch([
+  return [
     d.prepare('DELETE FROM derby_board WHERE board = ?').bind('w:' + week),
     d.prepare(`INSERT INTO derby_board (board, account_id, points, exact, tie, at)
       SELECT ?, account_id, points, exact, tb_diff, updated_at FROM derby_entries WHERE week = ? AND scored = 1`).bind('w:' + week, week),
@@ -180,8 +225,8 @@ export async function rebuildBoards(env, week, now = Date.now()) {
       .bind('s:' + s.id, s.from, s.to),
     d.prepare("DELETE FROM derby_board WHERE board = 'all'"),
     d.prepare(`INSERT INTO derby_board (board, account_id, points, exact, tie, at) SELECT 'all', * FROM (${SUM} GROUP BY e.account_id)`),
-  ]);
-  for (const b of ['w:' + week, 's:' + s.id, 'all']) await rerank(env, b, now);
+    ...['w:' + week, 's:' + s.id, 'all'].map((b) => rerankStatement(env, b, now)),
+  ];
 }
 /** Re-rank every board `id` is on (after hide/unhide). */
 export async function rerankFor(env, id, now) {
@@ -229,22 +274,30 @@ export async function derbyTick(env, now, provider = defaultProvider) {
   const cur = await openWeek(env, now);
   out.opened = cur.week;
   const open = ((await db(env).prepare("SELECT * FROM derby_weeks WHERE status = 'open' ORDER BY week ASC").all()).results || []).map(weekRow);
+  const unfrozen = [];
+  for (const w of open) {
+    if (now < w.lock_at || w.baseline) continue;
+    if (await freezeAtLock(env, w, false)) out.frozen.push(w.week); else unfrozen.push(w);
+  }
   const capturing = open.filter((w) => now < w.ends_at + CAPTURE_AFTER_END_MS);
   if (capturing.length) {
     let doc = null;
     try { doc = await provider(env); } catch (e) { doc = null; }
     if (doc) out.captured = await capture(env, capturing, doc, now);
   }
-  for (const w of open) {
-    if (now >= w.lock_at && !w.baseline) { await freezeAtLock(env, w); out.frozen.push(w.week); }
-  }
+  for (const w of unfrozen) { await freezeAtLock(env, w, true); out.frozen.push(w.week); }
   const delay = cfg(env).scoreDelayH * 3600e3;
   for (const w of open) { // oldest first, so streaks see the previous week scored
     if (now < w.ends_at + delay) continue;
     const r = await scoreWeek(env, w, now);
     out[r === 'scored' ? 'scored' : r === 'void' ? 'void' : 'waiting'].push(w.week);
   }
-  await db(env).prepare('DELETE FROM derby_rl WHERE at < ?').bind(now - 864e5).run();
+  await reconcileRanks(env, now);
+  await db(env).batch([
+    db(env).prepare('DELETE FROM derby_rl WHERE at < ?').bind(now - 864e5),
+    // Chat housekeeping expires these too, but it only runs while chat is on.
+    db(env).prepare("DELETE FROM chat_reports WHERE thread_id = 'derby' AND created_at < ?").bind(now - REPORT_KEEP_DAYS * 864e5),
+  ]);
   return out;
 }
 

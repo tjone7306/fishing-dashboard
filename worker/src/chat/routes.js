@@ -173,7 +173,8 @@ function stripInternal(r) {
   return o;
 }
 
-async function adminRoute(env, req, p, url, h) {
+/** Also used by /derby/admin/* (src/derby/routes.js), which must work while chat is off. */
+export async function adminRoute(env, req, p, url, h) {
   const { json, body } = h;
   const now = h.now;
   const tok = env.CHAT_ADMIN_TOKEN;

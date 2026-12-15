@@ -114,7 +114,7 @@ export function cfg(env) {
   };
   return {
     tz: num(env && env.DERBY_TZ_OFFSET_HOURS, -7, -12, 14),
-    lockHours: Math.round(num(env && env.DERBY_LOCK_HOURS, 96, 1, 167)),
+    lockHours: Math.round(num(env && env.DERBY_LOCK_HOURS, 96, 1, 120)), // 120 = Saturday 00:00: never after the scored weekend starts
     lakes: Math.round(num(env && env.DERBY_LAKES_PER_WEEK, 4, 3, 5)),
     scoreDelayH: num(env && env.DERBY_SCORE_DELAY_HOURS, 6, 0, 47),
     who: env && env.SOCIAL_DERBY_WHO === 'paid' ? 'paid' : 'members',
@@ -196,7 +196,8 @@ export function cleanPicks(b, lakes) {
   if (!Object.keys(picks).length) return { error: 'bad_pick' };
   let tiebreak = null;
   if (b.tiebreak !== undefined && b.tiebreak !== null && b.tiebreak !== '') {
-    const t = Number(b.tiebreak);
+    // A whole number, or the same thing as digits. Number() alone would turn true into 1 and " " into 0.
+    const t = typeof b.tiebreak === 'string' && /^\d{1,3}$/.test(b.tiebreak) ? Number(b.tiebreak) : b.tiebreak;
     if (!Number.isInteger(t) || t < 0 || t > 100) return { error: 'bad_pick' };
     tiebreak = t;
   }

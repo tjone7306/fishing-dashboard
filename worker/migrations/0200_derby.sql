@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS derby_board (
 );
 CREATE INDEX IF NOT EXISTS derby_board_order ON derby_board (board, rank, at, account_id);
 CREATE INDEX IF NOT EXISTS derby_board_account ON derby_board (account_id);
+-- Hidden and banned rows only: the hourly check for members whose ban ended stays a tiny read.
+CREATE INDEX IF NOT EXISTS derby_board_unranked ON derby_board (board, account_id) WHERE rank IS NULL;
 
 -- Per-account rate-limit events (never per IP).
 CREATE TABLE IF NOT EXISTS derby_rl (
