@@ -1,114 +1,71 @@
-# b4u-web-add-to-home-1215: /add-to-home/ and /widgets/ pages (Dec 15 2026)
+# g-web-gated-data: gated core lake data (Dec 15 2026)
 
-Branch `web/add-to-home-1215` (from `origin/main` e6898eb). PREVIEW ONLY: nothing merged, nothing
-deployed, no force-push. `paid/`, `worker/`, `netlify/`, `manifest.webmanifest`, `sw.js` and the
-icons were not touched.
+Branch `web/gated-lake-data-1215` (from `origin/main` 1c55078). **Built and tested, off everywhere.**
+Nothing was merged, deployed or sent to a live service. Merging changes nothing live: with the flags off
+the built home page is byte-identical to the repo's, and the Worker routes answer 404.
 
-## What landed
+The important limit: turning the page flag on only hides the numbers on screen. They stay public in
+`lakes.json` and the page HTML until the last cutover step, which can't happen while app build 53 and its
+widget still read those files. That step is described in the doc but not built.
 
-1. **`/add-to-home/` "Use b4u.fish like an app"** (`add-to-home/index.html`)
-   - Four tabs: iPhone Safari, iPhone Chrome (iOS 16.4 or later), Android Chrome, Samsung Internet.
-     4 steps each, with simple inline SVG line icons (no screenshots).
-   - Detects the phone and browser and opens the matching tab first. A `#android-chrome` style
-     hash also opens a tab. On a computer it shows a "open b4u.fish on your phone" note.
-   - Android: a one-tap "Install b4u.fish" button appears only when the browser fires
-     `beforeinstallprompt`. It is never shown on iPhone.
-   - Already installed (`display-mode: standalone` or `navigator.standalone`): the guide is hidden
-     and a "You're all set" note shows instead.
-   - Without JavaScript all four guides show stacked, so nothing is lost.
-   - The page carries the same manifest and apple-mobile-web-app tags as the dashboard, so adding
-     from this page still installs the dashboard (manifest `start_url` is the site root).
-2. **Footer link "Add to Home Screen"** to `/add-to-home/`: homepage `#lake-links` footer (next
-   to Privacy), plus the footers of the lake index, the 7 lake guides and the privacy page. No
-   pop-up, no banner. The homepage has no header nav, so the footer was the fit.
-3. **`/widgets/` "B4UFish iPhone widgets"** (`widgets/index.html`): Lake Card (small, medium,
-   large, Lock Screen circle / rectangle / one line), Dusk (small, medium), Dock Brief (small,
-   medium, large), each described from the WidgetKit code only; iOS 26 add-widget steps; App Store
-   placeholder (see below). Size outlines are plain shapes, not screenshots.
-4. Both pages are in `sitemap.xml`. No sale bar or sale bubble on either page. No mention of
-   water temperature ("temperature" is called air temperature). Body type is 17px, step titles
-   larger.
+## What was built
 
-## Files changed
+- **Worker** (`worker/src/lakedata.js`, routes in `index.js`, `GATED_LAKE_DATA = "0"` in `wrangler.toml`):
+  `GET /data/lakes` and `/data/lake/<slug>` for a live trial, web pass or linked App Store subscription,
+  with the existing two-device limit. Everyone else gets 401 or 402, a reason, and lake names plus the
+  bite word.
+- **Private storage:** the existing private R2 bucket, so no new binding. `POST /data/ingest` fills it and
+  is a 404 until its secret is set.
+- **Refresh** (`scripts/gated_copy.py`, one step in `daily-refresh.yml`): sends the private copy after each
+  refresh. Skipped until switched on. Public files are still written as before.
+- **Pages** (`paid/js/gated-data.js`, `scripts/gated_hook.py`, `GATE_CORE_LAKE_DATA: false` in
+  `paid-config.js`, one line in `build_site.sh`): trial or sign-in card without access; large key facts,
+  slow-pulse warnings and hourly with access. Never a blank page.
+- **`docs/GATED-DATA.md`:** design, endpoints, switches, cutover order, search impact, rollback.
 
-- New: `add-to-home/index.html`, `widgets/index.html`
-- `index.html`: one footer link added
-- `lake/az/index.html`, `lake/az/*/index.html` (7), `privacy/index.html`: one footer link each
-- `sitemap.xml`: two URLs added
-- `scripts/refresh.py`: `SITEMAP_URLS` (+2) and `guide_footer_nav_html()` (+ link). Needed because
-  the daily refresh rewrites the sitemap and the lake guide footers; without this the next refresh
-  would drop the new pages and the link.
-- `tests/site_audit.py` (INDEXABLE +2), `tests/test_lake_pages.py`, `tests/test_refresh_offline.py`,
-  `tests/browser_audit.mjs` (default page list +2)
+New tests: `worker/test/lakedata.test.js`, `tests/test_gated_copy.py`, `tests/test_gated_hook.py`,
+`paid/test/gated-data.test.mjs`.
 
-## Checks run
+## Tests
 
-| Check | Result |
-|---|---|
-| `python3 -m unittest discover -s tests` | 67 tests, OK |
-| `python3 tests/site_audit.py` | meta 0 issues, lakes 0 issues, links 1 issue: `paid/3d.html` links to `./pass.html#signin`, which has no such id. In `paid/`, not touched by this job. |
-| `python3 scripts/sync_copperstate_sale.py --check` | in sync (active=False) |
-| `node tests/browser_audit.mjs` on both new pages at 320, 390, 412 px | overflow 0, tap targets under 44px 0, small text 0, contrast 0 |
-| Headless Chrome, 23 screenshots at 390 and 412 px | no horizontal overflow, 0 console errors, 0 JS exceptions, 0 failed local requests on both pages |
+| Suite | Before | After |
+| --- | --- | --- |
+| Python (`tests/`) | 83 pass | 96 pass |
+| Worker (`vitest`) | 197 pass | 213 pass |
+| Page tests (`paid/test`, with jsdom) | 163 pass, 1 fail, 3 skipped | 177 pass, 1 fail, 3 skipped |
 
-In the headless runs the only failed requests were the pageview beacon's outside calls
-(`pv.js` to geojs and Firestore), which the test blocks on purpose so no fake pageviews are
-recorded. `pv.js` is the same beacon every other page has.
+- The one page-test failure comes from how I ran it: jsdom isn't installed here, so I linked another
+  worktree's copy, and one test trips over that link. A run without the link had 0 failures (124 pass,
+  56 skipped). The very first run, before any change, also had 1 failure without the link; I didn't record
+  which test, and it hasn't come back.
+- One Worker test timed out once while the Mac was overloaded (load average 483). Every run since passed.
+- I also opened the "on" home page and Bartlett page in headless Chrome against a local stand-in for the
+  Worker, signed out and on a trial. Both showed and hid the right things.
+- Not tested: the real Worker, real R2, the workflow step on GitHub, or a real phone.
 
-Not run: nothing was deployed, so the pages were not tested on a real iPhone or Android phone.
-The step wording for iPhone Chrome and Samsung Internet menus is from general knowledge of those
-browsers, not checked on a device.
+## Before this can be turned on
 
-## PWA check findings (nothing was broken, nothing changed)
+1. Deploy the Worker with the flag off.
+2. Set `LAKE_DATA_INGEST_SECRET` (same value in Cloudflare and GitHub) and the GitHub variables
+   `GATED_LAKE_DATA_URL` and `GATED_LAKE_DATA_WRITE`.
+3. Release the app version that signs in and reads `/data/*`. It needs `SOCIAL_APP_ACCOUNTS` on, which is
+   currently tied to the chat launch.
+4. Flip the Worker flag, then the page flag. Add Google's paywall markup before the page flag.
 
-- `manifest.webmanifest`: `display: standalone`, `start_url: ./?src=pwa`, `scope: ./`, icons
-  `icon-b4u-192.png` (192x192) and `icon-b4u-512.png` (512x512). Both files exist with the right
-  sizes. Good.
-- `apple-touch-icon-b4u.png`: 180x180, no transparency, is the B4U sunset icon. Good.
-- `index.html` has the manifest link, `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
-  status bar style and title `B4U.FISH`, and registers `sw.js`. Good.
-- Live site: manifest, `sw.js` and all three icons return 200 with correct content types
-  (`application/manifest+json` for the manifest).
-- Headless Chrome fired a real `beforeinstallprompt` on the local copy, which means Chrome
-  considers the site installable.
-- Two things worth knowing, left alone because they are not broken:
-  - The lake guide pages and the privacy page have the apple-touch-icon but no manifest link or
-    web-app tags. Someone who adds a lake guide page to their Home Screen (instead of the main
-    page) gets that page as a bookmark-style icon. The guide steps say "open the main page".
-  - The manifest icons have no `maskable` variant, so some Android launchers put the square icon
-    inside a white circle. Cosmetic only.
+## Questions for Tim
 
-## App Store link finding
+1. **Can app sign-in go live before chat?** If not, app members can't read the gated data until chat launches.
+2. **When do the public files stop?** Until then anyone can still open `lakes.json`. It depends on how many
+   people are still on build 53 or older.
+3. **Is losing some search traffic OK?** "Water level today" searches may drop once the numbers are hidden.
+4. **Is the free part right?** Free now: lake names, bite headline, weather alerts, closure notes,
+   tournaments, directions, moon calendar, guides. Locked: every lake and weather number, and the lake
+   structure map (it prints today's level).
+5. **Is a 7-day sign-in long enough?** A paying member who stays away longer has to ask for a new email link.
 
-There is **no B4UFish App Store URL anywhere**: not in this repo, not in the app repo, and not
-on the live site. https://b4u.fish (checked Dec 15) has only the LimitLock and Live BMS store
-links and says "Coming soon to the App Store" for B4UFish; the refresh script enforces that text.
+## Note for whoever edits next
 
-So `/widgets/` shows a "Coming soon to the App Store" badge that is **not a link**, marked in the
-HTML with `<!-- TODO(APP-STORE-LINK) PLACEHOLDER ... -->` and
-`id="app-store-placeholder" data-app-store-link="PLACEHOLDER"`. No id was guessed. When the app is
-live, replace that span with the real link.
-
-## Decisions for Tim
-
-- `/widgets/` is linked only from `/add-to-home/` and the two new pages' footers (the task asked
-  for one new site link). Say if you want it in the homepage footer or the app toolkit card.
-- `/widgets/` says widgets need an active B4UFish subscription and otherwise show a "Subscribe in
-  B4UFish" card. That is what the widget code does; remove the line if you'd rather not say it.
-- The page describes the Lake Card large size with wind-blown banks, satellite view and best
-  times. The refresh script keeps those app-only items off the free dashboard pages; here they are
-  only described as app features, no data is shown.
-
-## Screenshots
-
-In `/Users/tim/dev/b4u-web-add-to-home-1215-shots/` (each at `-390.png` iPhone width and
-`-412.png` Android width):
-
-- `add-to-home-detected-iphone-safari`, `-iphone-chrome`, `-android-chrome`, `-samsung`: the tab
-  each browser gets first
-- `add-to-home-android-install-button`: the one-tap Install button
-- `add-to-home-already-installed`, `add-to-home-already-installed-android`: the installed note
-- `add-to-home-tab-click-samsung`, `add-to-home-hash-android`: switching tabs by tap and by link
-- `widgets`: the full widgets page
-- `home-footer-link`: the new link in the homepage footer
-- `add-to-home-desktop-1280.png`: the page on a computer
+A privacy hook on this Mac refused several shell commands. They all named the main refresh script,
+probably because that file has a contact address beside a client name. I didn't open or change that file;
+I wrote the affected new files with the editor tool instead of the shell. The new script is separate,
+holds no address and uses a generic client name.

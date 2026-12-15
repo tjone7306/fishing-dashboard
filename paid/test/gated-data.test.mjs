@@ -22,7 +22,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ON = { ...PAID_CONFIG, GATE_CORE_LAKE_DATA: true };
 const NOW = Date.parse('2026-12-15T12:30:00-07:00');
 const nav = { userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)' };
-const tok = (st, days) => 'v1.' + Buffer.from(JSON.stringify({ sub: 'a', st, exp: NOW / 1000 + days * 86400 })).toString('base64url') + '.sig';
+const tok = (st, days, age = 0) => 'v1.' + Buffer.from(JSON.stringify({ sub: 'a', st, iat: NOW / 1000 - age * 86400, exp: NOW / 1000 + days * 86400 })).toString('base64url') + '.sig';
 const LAKE = {
   key: 'bartlett', slug: 'bartlett', name: 'Bartlett', elevation_ft: 1790.5, below_full_ft: 7.5, percent_full: 91, storage_af: 160000, status: 'Near full',
   flows: { inflow_cfs: null, outflow_cfs: 1239, stale: false }, bite: { date: '2026-12-15', score: 64, verdict: 'Workable day', best_window: '5:00 AM – 7:00 AM' },
@@ -44,7 +44,7 @@ function page(rel, scripts = false) {
   } finally { rmSync(d, { recursive: true, force: true }); }
 }
 const BART = 'lake/az/bartlett/index.html';
-const run = (doc, p, load, cfg = ON) => G.runGate({ doc, path: p, cfg, nav, nowMs: NOW, load });
+const run = (doc, p, load, renew = () => { throw new Error('no renewal expected'); }) => G.runGate({ doc, path: p, cfg: ON, nav, nowMs: NOW, load, renew });
 const never = async () => { throw new Error('no request expected'); };
 const cardOf = (doc) => doc.getElementById(G.CARD_ID);
 const ready = (doc) => doc.documentElement.classList.contains(G.READY_CLASS);
@@ -149,6 +149,14 @@ test('lake page with a token: Worker data is rendered as text and revealed', dom
   assert.equal(panel.querySelectorAll('.b4u-gd-hours li').length, 3);
   assert.equal(panel.querySelector('.b4u-gd-warn').textContent, 'Ramp <b>closed</b>'); // never parsed as HTML
   assert.match(doc.getElementById('b4u-gd-css').textContent, /prefers-reduced-motion/);
+});
+
+test('a sign-in older than a day is renewed after the data shows, a fresh one is not', dom, async () => {
+  assert.deepEqual([0, 0.9, 1.1].map((age) => G.needsRenewal(tok('paid', 5, age), NOW)), [false, false, true]);
+  setToken(tok('paid', 5, 2));
+  let n = 0;
+  assert.equal(await run(page(BART), '/lake/az/bartlett/', async () => ({ status: 200, body: { lake: LAKE } }), async () => { n++; }), 'data');
+  assert.equal(n, 1);
 });
 
 test('home page with a token: cards, page data and redraw; hourly rows load when a card opens', dom, async () => {

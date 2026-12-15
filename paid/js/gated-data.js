@@ -14,7 +14,7 @@
 //                      a "try again" card.
 // Free for everyone: lake names, the bite word, weather alerts, lake closure notes, directions, guides.
 import { PAID_CONFIG } from './paid-config.js';
-import { getToken, passState, signedOutReason, noteAuthFailure, authedFetch, DEVICE_REMOVED_MESSAGE } from './pass.js';
+import { getToken, passState, signedOutReason, noteAuthFailure, authedFetch, readPayload, refreshPass, DEVICE_REMOVED_MESSAGE } from './pass.js';
 import { ctaTarget, placeholderBox } from './placeholders.js';
 
 export const READY_CLASS = 'b4u-data-ok';  // on <html>: the hook's CSS stops hiding the data sections
@@ -250,8 +250,12 @@ export function hasPageCopy(doc, page) {
 
 const reveal = (doc) => { doc.documentElement.classList.add(READY_CLASS); const c = card(doc); if (c) c.remove(); };
 
+/** Web sign-ins last 7 days and only the paid pages renewed them. Renew here too, at most once a day, so a
+ *  member who only ever opens the free pages is not signed out every week. */
+export const needsRenewal = (token, nowMs) => { const p = readPayload(token); return !!p && !(nowMs / 1000 - p.iat < 86400); };
+
 /** Returns 'off' | 'not_gated' | 'data' | 'page_copy' | the prompt reason shown. */
-export async function runGate({ doc = document, path = location.pathname, cfg = PAID_CONFIG, nav = navigator, load = getJson, nowMs = Date.now() } = {}) {
+export async function runGate({ doc = document, path = location.pathname, cfg = PAID_CONFIG, nav = navigator, load = getJson, renew = refreshPass, nowMs = Date.now() } = {}) {
   if (!gateOn(cfg)) return 'off';
   const page = pageFrom(path);
   if (!page || !card(doc)) return 'not_gated';
@@ -268,6 +272,7 @@ export async function runGate({ doc = document, path = location.pathname, cfg = 
       if (page.kind === 'home') renderHome(doc, r.body, async (slug) => { const o = await load(`/data/lake/${slug}`); return o.status === 200 && o.body ? o.body.lake : null; }, nowMs);
       else renderLakePage(doc, r.body.lake, nowMs);
       reveal(doc);
+      if (needsRenewal(token, nowMs)) Promise.resolve(renew()).catch(() => {});
       return 'data';
     } catch (e) { /* unexpected document: same as unreachable, below */ }
   }
