@@ -374,7 +374,9 @@ describe('app sessions', () => {
   it('app tokens work only on app, chat and account routes, never on web pass routes', async () => {
     const t = await appEnv();
     const s = await apple(t);
-    for (const p of ['/pass/refresh', '/checkout', '/portal', '/refund', '/claim']) {
+    // /refund was pulled (Dec 13 2026): 410 for everyone, app token or not
+    expect((await appCall(t, 'POST', '/refund', { token: s.token, dev: s.dev })).status).toBe(410);
+    for (const p of ['/pass/refresh', '/checkout', '/portal', '/claim']) {
       expect((await appCall(t, 'POST', p, { token: s.token, dev: s.dev })).status, p).toBe(401);
     }
     expect((await call(t.env, appReq('GET', '/topo/manifest.json', { token: s.token, dev: s.dev }))).status).toBe(401);

@@ -13,12 +13,16 @@
 <meta property="og:description" content="The B4UFish iPhone app collects no personal data and has no accounts, tracking, ads, or analytics." />
 <meta property="og:url" content="https://b4u.fish/privacy/" />
 <meta property="og:image" content="https://b4u.fish/og-b4u-v2.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="B4UFish Privacy Policy" />
 <meta name="twitter:description" content="No personal data, no accounts, no tracking, no ads." />
 <meta name="twitter:image" content="https://b4u.fish/og-b4u-v2.png" />
 <meta name="twitter:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard" />
-<link rel="icon" href="https://b4u.fish/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon-b4u.png" />
 <style>
   :root{
     --bg:#0a1420; --surface:#13202e; --surface-2:#18293a;
@@ -30,8 +34,11 @@
   body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.6;font-size:16px;-webkit-font-smoothing:antialiased}
   a{color:var(--accent);text-decoration:none}
   a:hover,a:focus{text-decoration:underline}
-  .wrap{max-width:760px;margin:0 auto;padding:20px 16px 64px}
-  .crumb{font-size:.82rem;color:var(--muted);margin-bottom:14px}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  main{display:block}
+  .wrap{max-width:760px;margin:0 auto;padding:8px 16px 64px}
+  .crumb{font-size:.85rem;color:var(--muted);margin-bottom:2px}
+  .crumb a{display:inline-block;padding:12px 2px}
   h1{font-size:1.7rem;font-weight:700;letter-spacing:-.3px;margin:0 0 6px}
   .date{color:var(--muted);font-size:.88rem;margin:0 0 22px}
   .lead{font-size:1.05rem;margin:0 0 22px}
@@ -41,13 +48,18 @@
   section p:last-child,section ul:last-child{margin-bottom:0}
   section ul{margin:0 0 8px;padding-left:20px}
   section li{margin:2px 0}
-  footer{margin-top:30px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}
+  footer{margin-top:30px;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}
+  .foot-nav{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 4px}
+  .foot-nav a{display:inline-block;padding:12px 0}
 </style>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"B4UFish Privacy Policy","url":"https://b4u.fish/privacy/","description":"Privacy policy for the B4UFish iPhone app. No personal data, no accounts, no tracking, no ads.","isPartOf":{"@type":"WebSite","name":"b4u.fish","url":"https://b4u.fish/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"b4u.fish","item":"https://b4u.fish/"},{"@type":"ListItem","position":2,"name":"Privacy","item":"https://b4u.fish/privacy/"}]}]}</script>
 </head>
 <body>
 <div class="wrap">
 
-  <nav class="crumb"><a href="https://b4u.fish/">b4u.fish</a> › Privacy</nav>
+  <nav class="crumb" aria-label="Breadcrumb"><a href="https://b4u.fish/">b4u.fish</a> › <span aria-current="page">Privacy</span></nav>
+
+  <main>
 
   <h1>B4UFish Privacy Policy</h1>
   <p class="date">Effective December 13, 2026</p>
@@ -120,8 +132,10 @@
     <p>Questions about this policy or your data? Email <a href="mailto:timjones+b4ufish@mail.grokbot.com">timjones+b4ufish@mail.grokbot.com</a>.</p>
   </section>
 
+  </main>
+
   <footer>
-    <p><a href="https://b4u.fish/">Back to the b4u.fish dashboard</a></p>
+    <p class="foot-nav"><a href="https://b4u.fish/">Live dashboard</a> <a href="https://b4u.fish/lake/az/">All Arizona lakes</a> <a href="https://b4u.fish/add-to-home/">Add to Home Screen</a> <a href="https://b4u.fish/privacy/">Privacy</a></p>
   </footer>
 
 </div>
