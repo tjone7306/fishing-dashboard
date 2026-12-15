@@ -56,7 +56,7 @@ describe('review 2 (medium): keep_location stores the stripped file plus GPS tag
   });
   it('PNG / WebP / HEIC: the location is never kept', () => {
     const out = stripMetadata(pngWithMetadata(), 'image/png', { keepGps: true });
-    expect(has(out, 'eXIf')).toBe(false);
+    for (const s of ['SECRET', 'GPS', 'xmpmeta']) expect(has(out, s), s).toBe(false);
   });
 });
 

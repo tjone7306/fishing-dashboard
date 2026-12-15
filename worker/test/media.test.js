@@ -55,7 +55,7 @@ function mediaEnv(over = {}, apis = {}) {
   Object.assign(t.env, {
     SOCIAL_MEDIA: 'on', CHAT_DB: db, MEDIA: r2,
     OPENAI_API_KEY: 'sk-test-fake-not-real', XAI_API_KEY: 'xai-test-fake-not-real',
-    CHAT_ADMIN_TOKEN: ADMIN, __rand: () => 0.99, ...over,
+    CHAT_ADMIN_TOKEN: ADMIN, ...over,
   });
   const api = fakeModerationApis(t, apis);
   return Object.assign(t, { db, r2, api });
@@ -502,7 +502,7 @@ describe('moderation state machine', () => {
       ['clean', null, 'approved'], ['clean', 'ok', 'approved'], ['clean', 'violation', 'held'], ['clean', 'unsure', 'held'], ['clean', 'error', 'held'],
       ['flagged', 'violation', 'rejected'], ['flagged', 'ok', 'held'], ['flagged', 'unsure', 'held'], ['flagged', 'error', 'held'],
       ['severe', 'violation', 'rejected'], ['severe', 'ok', 'held'], ['severe', 'unsure', 'held'], ['severe', 'error', 'held'],
-      ['error', 'ok', 'held'], ['error', 'violation', 'rejected'], ['error', 'unsure', 'held'], ['error', 'error', 'held'],
+      ['error', null, 'held'], ['error', 'ok', 'held'], ['error', 'violation', 'held'], // a failed first check never rejects
       ['minors', null, 'held'],
     ];
     for (const [p1, p2, st] of table) expect(decide(p1, p2).state, `${p1}/${p2}`).toBe(st);
@@ -524,21 +524,19 @@ describe('moderation state machine', () => {
     expect(parseGrok(null).verdict).toBe('error');
   });
   const scenarios = [
-    // [name, openai, grok, rand, expected state, grok called?]
-    ['clean, not sampled', { scores: { sexual: 0.01 } }, 'ok', 0.99, 'approved', false],
-    ['clean, sampled, grok ok', { scores: { sexual: 0.01 } }, 'ok', 0.01, 'approved', true],
-    ['clean, sampled, grok violation', { scores: { sexual: 0.01 } }, 'violation', 0.01, 'held', true],
-    ['flagged, grok violation', { flagged: true, scores: { sexual: 0.7 } }, 'violation', 0.99, 'rejected', true],
-    ['flagged, grok ok', { flagged: true, scores: { sexual: 0.7 } }, 'ok', 0.99, 'held', true],
-    ['severe, grok unsure', { flagged: true, scores: { violence: 0.95 } }, 'unsure', 0.99, 'held', true],
-    ['severe, grok garbage', { flagged: true, scores: { violence: 0.95 } }, 'garbage', 0.99, 'held', true],
-    ['openai down, grok ok', 'error', 'ok', 0.99, 'held', true],
-    ['openai 500, grok violation', 'http500', 'violation', 0.99, 'rejected', true],
-    ['both down', 'error', 'error', 0.99, 'held', true],
+    // [name, openai, grok, expected state, grok called?] Grok runs on flagged photos only.
+    ['clean', { scores: { sexual: 0.01 } }, 'violation', 'approved', false],
+    ['flagged, grok violation', { flagged: true, scores: { sexual: 0.7 } }, 'violation', 'rejected', true],
+    ['flagged, grok ok', { flagged: true, scores: { sexual: 0.7 } }, 'ok', 'held', true],
+    ['severe, grok unsure', { flagged: true, scores: { violence: 0.95 } }, 'unsure', 'held', true],
+    ['severe, grok garbage', { flagged: true, scores: { violence: 0.95 } }, 'garbage', 'held', true],
+    ['flagged, grok down', { flagged: true, scores: { sexual: 0.7 } }, 'error', 'held', true],
+    ['openai down', 'error', 'violation', 'held', false],
+    ['openai 500', 'http500', 'violation', 'held', false],
   ];
-  for (const [name, openai, grok, rand, want, grokCalled] of scenarios) {
+  for (const [name, openai, grok, want, grokCalled] of scenarios) {
     it(`pipeline: ${name} -> ${want}`, async () => {
-      const t = mediaEnv({ __rand: () => rand }, { openai: () => openai, grok: () => grok });
+      const t = mediaEnv({}, { openai: () => openai, grok: () => grok });
       const m = await member(t, 'mod@example.com');
       const p = await addPhoto(t, m, { visibility: 'public' });
       expect(p.photo.state).toBe(want);
@@ -595,17 +593,9 @@ describe('moderation state machine', () => {
     expect((await addPhoto(t, m, {}, heicWithMetadata().file)).photo.state).toBe('held');
     expect(t.api.openai.length + t.api.grok.length).toBe(0);
   });
-  it('the sample rate is configurable (0 = never, 1 = always)', async () => {
-    for (const [rate, calls] of [['0', 0], ['1', 1]]) {
-      const t = mediaEnv({ MEDIA_SECOND_PASS_SAMPLE: rate, __rand: () => 0.5 });
-      const m = await member(t, `rate${rate}@example.com`);
-      await addPhoto(t, m);
-      expect(t.api.grok.length).toBe(calls);
-    }
-  });
   it('moderatePhoto never throws, even with a broken fetch', async () => {
     const env = { OPENAI_API_KEY: 'k', XAI_API_KEY: 'k' };
-    const r = await moderatePhoto(env, plainJpeg(), 'image/jpeg', { fetchFn: () => { throw new Error('boom'); }, rand: () => 0.5 });
+    const r = await moderatePhoto(env, plainJpeg(), 'image/jpeg', { fetchFn: () => { throw new Error('boom'); } });
     expect(r.state).toBe('held');
   });
   it('3 rejections in 90 days = 30-day photo ban; strikes shown; the ban ends', async () => {

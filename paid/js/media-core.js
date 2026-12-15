@@ -92,6 +92,7 @@ const ERRORS = {
   unsupported_type: "That file type isn't supported. Use a JPEG, PNG, WebP or HEIC photo.",
   unreadable_image: "We couldn't read that photo. Try saving it as a JPEG and uploading again.",
   too_large: 'That photo is over 10 MB. Try a smaller one.',
+  too_many_pixels: 'That picture has too many pixels to show on a phone. Save a smaller copy and try again.',
   quota_full: "You've reached the photo limit. Delete a few old ones to add more.",
   rate_limited: "You've added a lot of photos today. Try again tomorrow.",
   media_paused: 'Photo sharing is paused for a little while.',
@@ -162,7 +163,7 @@ export function pickProblem(file) {
   if (!file) return 'Pick a photo.';
   const t = String(file.type || '').toLowerCase();
   const n = String(file.name || '').toLowerCase();
-  if (t.startsWith('video/') || /\.(mov|mp4|m4v|avi|webm|mkv|3gp|wmv)$/.test(n)) return ERRORS.video_not_supported;
+  if (t.startsWith('video/') || /\.(mov|mp4|m4v|avi|webm|mkv|3gp|3g2|wmv|mpe?g|mts|m2ts|ogv|flv)$/.test(n)) return ERRORS.video_not_supported;
   if (file.size > MAX_BYTES) return ERRORS.too_large;
   if (t && !/^image\/(jpeg|png|webp|heic|heif)$/.test(t)) return ERRORS.unsupported_type;
   return '';

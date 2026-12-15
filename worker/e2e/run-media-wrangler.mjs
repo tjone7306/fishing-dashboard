@@ -52,7 +52,7 @@ try {
   dev = await unstable_dev(path.join(ROOT, 'src/index.js'), {
     config: path.join(ROOT, 'wrangler.toml'), local: true, persistTo: persist, ip: '127.0.0.1',
     vars: { ...E2E_TEST_ENV, RESEND_API_BASE: mock.url, TURNSTILE_API_BASE: mock.url, STRIPE_API_BASE: mock.url,
-      SOCIAL_MEDIA: 'on', SOCIAL_MEDIA_TRIAL: 'true', MEDIA_SECOND_PASS_SAMPLE: '0',
+      SOCIAL_MEDIA: 'on', SOCIAL_MEDIA_TRIAL: 'true',
       OPENAI_API_KEY: 'sk-e2e-local-mock-not-real', XAI_API_KEY: 'xai-e2e-local-mock-not-real',
       OPENAI_API_BASE: modUrl, XAI_API_BASE: modUrl,
       HMAC_SECRET: 'e2e-local-hmac-not-real-0123456789', CHAT_ADMIN_TOKEN: ADMIN },

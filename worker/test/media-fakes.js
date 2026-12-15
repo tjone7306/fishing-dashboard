@@ -11,7 +11,7 @@ export class FakeMediaD1 extends FakeD1 {
 }
 
 export class FakeMediaR2 {
-  constructor() { this.objects = new Map(); this.puts = 0; this.deletes = []; this.failPut = false; }
+  constructor() { this.objects = new Map(); this.puts = 0; this.deletes = []; this.failPut = false; this.failDelete = false; }
   async put(key, value, opts = {}) {
     if (this.failPut) throw new Error('r2 down');
     this.puts++;
@@ -23,7 +23,9 @@ export class FakeMediaR2 {
     if (!o) return null;
     return { body: o.bytes, httpMetadata: { contentType: o.contentType } };
   }
+  async head(key) { return this.objects.has(key) ? { key } : null; }
   async delete(keys) {
+    if (this.failDelete) throw new Error('r2 down');
     for (const k of Array.isArray(keys) ? keys : [keys]) { this.deletes.push(k); this.objects.delete(k); }
   }
   bytes(key) { const o = this.objects.get(key); return o ? o.bytes : null; }
@@ -31,8 +33,8 @@ export class FakeMediaR2 {
 
 /**
  * Fake OpenAI + xAI. `openai` / `grok` are functions (bytes info) -> response spec:
- *   openai: {scores:{...}, flagged?, categories?} | 'error' | 'http500'
- *   grok:   'ok' | 'violation' | 'unsure' | 'garbage' | 'error'
+ *   openai: {scores:{...}, flagged?, categories?} | 'error' | 'http500' | a Response
+ *   grok:   'ok' | 'violation' | 'unsure' | 'garbage' | 'error' | a Response
  * Records every call in `calls` (the url and the parsed JSON body).
  */
 export function fakeModerationApis(t, { openai = () => ({ scores: { sexual: 0.01, violence: 0.02 } }), grok = () => 'ok' } = {}) {
@@ -43,6 +45,7 @@ export function fakeModerationApis(t, { openai = () => ({ scores: { sexual: 0.01
       calls.openai.push({ url, body, auth: init.headers.Authorization });
       const r = openai(body);
       if (r === 'error') throw new Error('network');
+      if (r instanceof Response) return r;
       if (r === 'http500') return new Response('{}', { status: 500 });
       return Response.json({ results: [{ flagged: !!r.flagged, categories: r.categories || {}, category_scores: r.scores }] });
     }
@@ -51,6 +54,7 @@ export function fakeModerationApis(t, { openai = () => ({ scores: { sexual: 0.01
       calls.grok.push({ url, body, auth: init.headers.Authorization });
       const r = grok(body);
       if (r === 'error') throw new Error('network');
+      if (r instanceof Response) return r;
       if (r === 'http500') return new Response('{}', { status: 500 });
       const content = r === 'garbage' ? 'I think it is fine' : JSON.stringify({ verdict: r, categories: r === 'violation' ? ['nudity'] : [] });
       return Response.json({ choices: [{ message: { role: 'assistant', content } }] });

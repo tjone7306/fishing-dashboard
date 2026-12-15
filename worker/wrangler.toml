@@ -56,12 +56,11 @@ APPLE_SIWA_CLIENT_ID = "com.tim.lakeglance"
 # Catch photos (src/media/, docs/SOCIAL-MEDIA.md). PHOTOS ONLY (no video). OFF: every /media/* route is a 404
 # and nothing is read or written. "on" needs the MEDIA bucket below + migration 0300_media_photos.sql on CHAT_DB;
 # keep paid/js/paid-config.js SOCIAL_MEDIA in step. Secrets (never here): OPENAI_API_KEY (shared with chat),
-# XAI_API_KEY (Grok vision second pass), MEDIA_ADMIN_TOKEN (optional; falls back to CHAT_ADMIN_TOKEN).
+# XAI_API_KEY (Grok vision, flagged photos only), MEDIA_ADMIN_TOKEN (optional; falls back to CHAT_ADMIN_TOKEN).
 SOCIAL_MEDIA = "off"
 SOCIAL_MEDIA_TRIAL = "false"        # "true" = trial accounts may post photos too
 SOCIAL_MEDIA_PAUSED = "false"       # global switch: "true" = no new uploads or sharing changes
-SOCIAL_MEDIA_MODERATION = "auto"    # "auto" = OpenAI + Grok passes; "manual" = every photo held for Tim
-MEDIA_SECOND_PASS_SAMPLE = "0.05"   # share of clean photos also checked by Grok
+SOCIAL_MEDIA_MODERATION = "auto"    # "auto" = OpenAI, then Grok on flagged photos; "manual" = every photo held for Tim
 MEDIA_REPORT_HOLD = "3"             # distinct reporters that auto-hold a photo
 MEDIA_XAI_MODEL = "grok-2-vision-latest"  # check the current xAI vision model name before enabling
 

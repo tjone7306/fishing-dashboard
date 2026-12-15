@@ -1,7 +1,7 @@
 // Photo moderation pipeline (docs/SOCIAL-MEDIA.md section 5).
 //   first pass  OpenAI omni-moderation (free), image as a data URL. Secret name OPENAI_API_KEY.
-//   second pass Grok vision (xAI), secret name XAI_API_KEY, ONLY for flagged / severe / errored first
-//               passes and a random sample of clean ones (MEDIA_SECOND_PASS_SAMPLE, default 5%).
+//   second pass Grok vision (xAI), secret name XAI_API_KEY, ONLY for photos the first pass flagged. A clean
+//               photo, or one OpenAI couldn't check, is never sent to xAI.
 // Never throws. Fetch is injectable (env.__fetch); tests never reach a real API. Unclear or failed = held.
 import { apiBase } from '../guard.js';
 
@@ -9,17 +9,12 @@ export const HOLD_AT = 0.5;
 export const SEVERE_AT = 0.85;
 export const OPENAI_MODEL = 'omni-moderation-latest';
 export const DEFAULT_XAI_MODEL = 'grok-2-vision-latest';
-export const DEFAULT_SAMPLE = 0.05;
 const TIMEOUT_MS = 6000;
 // Formats each vendor accepts as an image input. HEIC is read by neither: the pass counts as an error.
 const OPENAI_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const XAI_TYPES = new Set(['image/jpeg', 'image/png']);
 
 export const manualOnly = (env) => !!env && env.SOCIAL_MEDIA_MODERATION === 'manual';
-export function sampleRate(env) {
-  const v = Number(env && env.MEDIA_SECOND_PASS_SAMPLE);
-  return Number.isFinite(v) && v >= 0 && v <= 1 ? v : DEFAULT_SAMPLE;
-}
 
 function b64(bytes) {
   let s = '';
@@ -36,6 +31,9 @@ function withTimeout(init) {
 export function classifyOpenAI(result) {
   if (!result || typeof result !== 'object' || typeof result.category_scores !== 'object' || !result.category_scores) return { cls: 'error', note: 'openai_unreadable' };
   const scores = result.category_scores;
+  // An answer without a verdict or without real scores is not a "clean": it counts as a failed check.
+  const values = Object.values(scores);
+  if (typeof result.flagged !== 'boolean' || !values.length || !values.every((v) => typeof v === 'number' && Number.isFinite(v))) return { cls: 'error', note: 'openai_unreadable' };
   const cats = result.categories || {};
   const minors = Object.keys(scores).concat(Object.keys(cats)).filter((k) => /minors/i.test(k));
   if (minors.some((k) => cats[k] === true || Number(scores[k]) >= HOLD_AT)) return { cls: 'minors', note: 'sexual/minors' };
@@ -47,10 +45,17 @@ export function classifyOpenAI(result) {
   return { cls: 'clean', note: null };
 }
 
-/** First pass. {cls, note}. */
+/**
+ * First pass. {cls, note}. A dropped connection, a timeout or a 5xx gets one more try: every failed check
+ * is a photo Tim has to look at by hand. A 4xx (bad key, rate limit) is final.
+ */
 export async function openaiPass(env, bytes, mime, fetchFn) {
   if (!env.OPENAI_API_KEY) return { cls: 'error', note: 'openai_no_key' };
   if (!OPENAI_TYPES.has(mime)) return { cls: 'error', note: 'openai_format' };
+  const first = await openaiCall(env, bytes, mime, fetchFn);
+  return first.note === 'openai_failed' || /^openai_http_5/.test(first.note || '') ? openaiCall(env, bytes, mime, fetchFn) : first;
+}
+async function openaiCall(env, bytes, mime, fetchFn) {
   try {
     const r = await fetchFn(apiBase(env, 'OPENAI_API_BASE', 'https://api.openai.com') + '/v1/moderations', withTimeout({
       method: 'POST',
@@ -69,9 +74,12 @@ export const GROK_PROMPT = 'You review photos posted to a family-friendly fishin
   + '{"verdict":"ok"|"violation"|"unsure","categories":[...]}. "violation" = nudity or sexual content, graphic '
   + 'violence or gore against people, self-harm, hate symbols, weapons aimed at people, illegal activity, or '
   + 'personal documents. A fish, a catch, blood from cleaning fish, an angler, a boat or a lake is "ok". '
-  + 'Use "unsure" when you cannot tell.';
+  + 'Use "unsure" when you cannot tell. If sexual content or nudity may involve anyone who could be under 18, '
+  + 'include "minors" in categories.';
+// OpenAI scores its sexual/minors category on text only, never on an image, so Grok's answer is the signal.
+const MINORS = /\b(minors?|child(ren)?|under-?age|csam|csem)\b/i;
 
-/** Parse Grok's reply text: {verdict: ok|violation|unsure|error, note}. */
+/** Parse Grok's reply text: {verdict: ok|violation|unsure|error, note, minors?: true}. */
 export function parseGrok(text) {
   if (typeof text !== 'string') return { verdict: 'error', note: 'grok_unreadable' };
   const m = /\{[\s\S]*\}/.exec(text);
@@ -81,7 +89,8 @@ export function parseGrok(text) {
   const v = j && j.verdict;
   if (v !== 'ok' && v !== 'violation' && v !== 'unsure') return { verdict: 'error', note: 'grok_unreadable' };
   const cats = Array.isArray(j.categories) ? j.categories.filter((c) => typeof c === 'string').map((c) => c.replace(/[^a-z/_ -]/gi, '').slice(0, 30)).slice(0, 5) : [];
-  return { verdict: v, note: cats.length ? 'grok:' + cats.join(',') : null };
+  const minors = v !== 'ok' && Array.isArray(j.categories) && j.categories.some((c) => typeof c === 'string' && MINORS.test(c.replace(/_/g, ' ')));
+  return { verdict: v, note: cats.length ? 'grok:' + cats.join(',') : null, ...(minors ? { minors: true } : {}) };
 }
 
 /** Second pass. {verdict: ok|violation|unsure|error, note}. */
@@ -111,36 +120,37 @@ export async function grokPass(env, bytes, mime, fetchFn) {
 }
 
 /**
- * The decision table (docs/SOCIAL-MEDIA.md section 5). `p2` is null when the second pass didn't run.
+ * The decision table (docs/SOCIAL-MEDIA.md section 5). `p2verdict` is null when the second pass didn't run;
+ * `p2minors`: Grok named a possible minor, so the photo is kept for Tim instead of deleted.
  * Returns {state: approved|held|rejected, urgent}.
  */
-export function decide(p1cls, p2verdict) {
-  if (p1cls === 'minors') return { state: 'held', urgent: true };
+export function decide(p1cls, p2verdict, p2minors = false) {
+  if (p1cls === 'minors' || p2minors) return { state: 'held', urgent: true };
   if (p1cls === 'clean') {
     if (p2verdict === null || p2verdict === undefined || p2verdict === 'ok') return { state: 'approved', urgent: false };
     return { state: 'held', urgent: false };
   }
-  // flagged, severe or error: two independent "bad" answers reject; anything else waits for a person.
-  if (p2verdict === 'violation') return { state: 'rejected', urgent: false };
+  // Flagged or severe: two independent "bad" answers reject. Anything else, and every failed first check,
+  // waits for a person.
+  if (p1cls !== 'error' && p2verdict === 'violation') return { state: 'rejected', urgent: false };
   return { state: 'held', urgent: false };
 }
 
 /**
- * Run the pipeline on the stored bytes. Returns {state, urgent, note, passes}. `rand` is injectable so the
- * sample is testable. 'manual' mode holds everything without calling anyone.
+ * Run the pipeline on the stripped bytes. Returns {state, urgent, note, passes}. 'manual' mode holds
+ * everything without calling anyone.
  */
-export async function moderatePhoto(env, bytes, mime, { fetchFn = env.__fetch || fetch, rand = env.__rand || Math.random } = {}) {
+export async function moderatePhoto(env, bytes, mime, { fetchFn = env.__fetch || fetch } = {}) {
   if (manualOnly(env)) return { state: 'held', urgent: false, note: 'manual', passes: [] };
   const p1 = await openaiPass(env, bytes, mime, fetchFn);
   const passes = ['openai:' + p1.cls];
   let p2 = null;
-  const needSecond = p1.cls === 'flagged' || p1.cls === 'severe' || p1.cls === 'error' || (p1.cls === 'clean' && rand() < sampleRate(env));
-  if (p1.cls !== 'minors' && needSecond) {
+  if (p1.cls === 'flagged' || p1.cls === 'severe') {
     p2 = await grokPass(env, bytes, mime, fetchFn);
     passes.push('grok:' + p2.verdict);
   }
-  const d = decide(p1.cls, p2 ? p2.verdict : null);
-  const note = [p1.note, p2 && p2.note, p2 && p1.cls === 'clean' ? 'sampled' : null].filter(Boolean).join(';').slice(0, 200) || null;
+  const d = decide(p1.cls, p2 ? p2.verdict : null, !!(p2 && p2.minors));
+  const note = [p1.note, p2 && p2.note].filter(Boolean).join(';').slice(0, 200) || null;
   return { ...d, note, passes };
 }
 

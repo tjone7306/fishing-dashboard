@@ -28,9 +28,11 @@ function concat(parts) {
 // ---------------------------------------------------------------- JPEG
 /** Orientation (1-8) from an APP1 Exif payload (the bytes after the 2-byte length), or 1. */
 export function exifOrientation(seg) {
+  return seg.length >= 14 && ascii(seg, 0, 6) === 'Exif\0\0' ? tiffOrientation(seg.subarray(6)) : 1;
+}
+/** Orientation (1-8) from a bare TIFF block (PNG eXIf, WebP EXIF), or 1. */
+export function tiffOrientation(t) {
   try {
-    if (seg.length < 14 || ascii(seg, 0, 6) !== 'Exif\0\0') return 1;
-    const t = seg.subarray(6);
     const le = ascii(t, 0, 2) === 'II';
     if (!le && ascii(t, 0, 2) !== 'MM') return 1;
     const r16 = (o) => (le ? t[o] | (t[o + 1] << 8) : (t[o] << 8) | t[o + 1]);
@@ -228,10 +230,24 @@ const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'bKGD', 'pHYs']);
 const PNG_ANIM = new Set(['acTL', 'fcTL', 'fdAT']);
 
+let CRC = null;
+function crc32(b) {
+  if (!CRC) CRC = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  let c = 0xffffffff;
+  for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+const u32be = (n) => new Uint8Array([n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255]);
+function pngChunk(type, data) {
+  const td = concat([Uint8Array.from(type, (c) => c.charCodeAt(0)), data]);
+  return concat([u32be(data.length), td, u32be(crc32(td))]);
+}
+
 export function stripPng(b) {
   for (let k = 0; k < 8; k++) if (b[k] !== PNG_SIG[k]) bad('not a png');
   const out = [b.subarray(0, 8)];
   let i = 8, first = true, sawData = false;
+  let orientation = 1, dataAt = -1; // out index of the first IDAT
   for (;;) {
     if (i + 12 > b.length) bad('png truncated');
     const len = be32(b, i);
@@ -241,13 +257,16 @@ export function stripPng(b) {
     if (end > b.length) bad('png chunk length');
     if (first && type !== 'IHDR') bad('png without IHDR');
     first = false;
-    if (type === 'IDAT') sawData = true;
+    if (type === 'IDAT' && !sawData) { sawData = true; dataAt = out.length; }
+    if (type === 'eXIf' && orientation === 1) orientation = tiffOrientation(b.subarray(i + 8, i + 8 + len));
     if (PNG_ANIM.has(type)) animated();
     if (PNG_KEEP.has(type)) out.push(b.subarray(i, end));
     i = end;
     if (type === 'IEND') break; // drop anything after IEND
   }
   if (!sawData) bad('png without image data');
+  // Browsers turn a PNG by its eXIf orientation: keep that one tag (rebuilt), or the photo comes out sideways.
+  if (orientation !== 1) out.splice(dataAt, 0, pngChunk('eXIf', exifTiff(orientation, null)));
   return concat(out);
 }
 
@@ -258,13 +277,17 @@ export function stripWebp(b) {
   if (b.length < 20 || ascii(b, 0, 4) !== 'RIFF' || ascii(b, 8, 4) !== 'WEBP') bad('not a webp');
   const riffEnd = Math.min(8 + le32(b, 4), b.length);
   const chunks = [];
-  let i = 12, sawImage = false;
+  let i = 12, sawImage = false, orientation = 1;
   while (i + 8 <= riffEnd) {
     const type = ascii(b, i, 4);
     const len = le32(b, i + 4);
     const end = i + 8 + len + (len & 1);
     if (i + 8 + len > b.length) bad('webp chunk length');
     if (type === 'ANIM' || type === 'ANMF' || (type === 'VP8X' && len >= 1 && (b[i + 8] & 0x02))) animated();
+    if (type === 'EXIF' && orientation === 1) {
+      const x = b.subarray(i + 8, i + 8 + len); // some writers keep the JPEG style "Exif\0\0" prefix
+      orientation = len >= 6 && ascii(x, 0, 6) === 'Exif\0\0' ? exifOrientation(x) : tiffOrientation(x);
+    }
     if (WEBP_KEEP.has(type)) {
       if (type === 'VP8 ' || type === 'VP8L') sawImage = true;
       const c = b.slice(i, Math.min(end, b.length));
@@ -275,8 +298,15 @@ export function stripWebp(b) {
     i = end;
   }
   if (!sawImage) bad('webp without image data');
+  let turned = false; // only an extended (VP8X) file can carry the orientation
   for (const c of chunks) {
-    if (ascii(c, 0, 4) === 'VP8X' && c.length >= 9) c[8] &= ~(0x08 | 0x04); // clear EXIF + XMP flags
+    if (ascii(c, 0, 4) !== 'VP8X' || c.length < 9) continue;
+    c[8] &= ~(0x08 | 0x04); // clear EXIF + XMP flags
+    if (orientation !== 1) { c[8] |= 0x08; turned = true; }
+  }
+  if (turned) { // the orientation tag alone, rebuilt (26 bytes: even, no pad)
+    const t = exifTiff(orientation, null);
+    chunks.push(concat([new Uint8Array([0x45, 0x58, 0x49, 0x46, t.length, 0, 0, 0]), t]));
   }
   const body = concat(chunks);
   const head = new Uint8Array(12);
@@ -290,6 +320,9 @@ export function stripWebp(b) {
 // ---------------------------------------------------------------- HEIC / HEIF
 // ISO-BMFF boxes. The Exif and XMP live as *items* inside `meta` (declared in iinf/infe, located by iloc).
 // We overwrite those items' bytes with zeros in place: no offsets move, the picture stays bit-identical.
+// Everything the picture doesn't use is blanked the same way: unknown boxes (a "motion photo" keeps its
+// whole video clip in a top-level `mpvd` box, with the clip's own location), and any `mdat` / `idat` bytes
+// that no kept item points at.
 function boxes(b, start, end) {
   const out = [];
   let i = start;
@@ -320,7 +353,7 @@ function readN(b, o, n, end) {
   bad('heif field size');
 }
 
-/** Item ids whose type is Exif or XMP (mime application/rdf+xml). */
+/** Item ids that are not picture data: Exif, every `mime` item (XMP and anything else) and `uri ` items. */
 function metaItemIds(b, iinf) {
   const v = b[iinf.body];
   let o = iinf.body + 4;
@@ -329,20 +362,13 @@ function metaItemIds(b, iinf) {
   for (const e of boxes(b, o, iinf.end)) {
     if (e.type !== 'infe') continue;
     const ver = b[e.body];
-    if (ver < 2) continue; // v0/v1 entries have no item_type (not used for Exif by any writer we know)
+    if (ver < 2) bad('heif item entry version'); // v0/v1 entries have no item_type: can't tell what they hold
     let p = e.body + 4;
     const id = ver === 2 ? be16(b, p) : be32(b, p);
     p += ver === 2 ? 2 : 4;
     p += 2; // protection index
     const type = ascii(b, p, 4);
-    p += 4;
-    if (type === 'Exif') ids.add(id);
-    if (type === 'mime') {
-      // item_name\0 content_type\0
-      let q = p; while (q < e.end && b[q] !== 0) q++;
-      let r = q + 1; const ctStart = r; while (r < e.end && b[r] !== 0) r++;
-      if (/rdf\+xml|xmp/i.test(ascii(b, ctStart, r - ctStart))) ids.add(id);
-    }
+    if (type === 'Exif' || type === 'mime' || type === 'uri ') ids.add(id);
   }
   return ids;
 }
@@ -362,7 +388,7 @@ function thumbnailIds(b, iref) {
   return out;
 }
 
-/** [{id, ranges:[{off, len}]}] from iloc (construction method 0 = file offsets only). */
+/** [{id, method, ranges:[{off, len}]}] from iloc (method 0 = file offsets, 1 = offsets inside `idat`). */
 function ilocItems(b, iloc) {
   const ver = b[iloc.body];
   if (ver > 2) bad('heif iloc version');
@@ -398,6 +424,25 @@ function ilocItems(b, iloc) {
   return items;
 }
 
+const HEIF_TOP = new Set(['ftyp', 'meta', 'mdat']);
+const HEIF_META = new Set(['hdlr', 'dinf', 'pitm', 'iinf', 'iref', 'iprp', 'idat', 'iloc', 'grpl', 'ipro']);
+// Item properties that are text or dates about the photo, not needed to draw it.
+const HEIF_TEXT_PROPS = new Set(['udes', 'altt', 'crtt', 'mdft', 'uuid', 'xml ', 'free', 'skip']);
+/** Turns a box into an empty `free` box of the same size (nothing moves; property indexes stay right). */
+function blank(b, x) {
+  b.set([0x66, 0x72, 0x65, 0x65], x.start + 4);
+  b.fill(0, x.body, x.end);
+}
+/** Zeroes every byte of box `x` outside the [from, to) ranges in `keep`. */
+function zeroOutside(b, x, keep) {
+  let at = x.body;
+  for (const [from, to] of keep.filter(([f, t]) => t > x.body && f < x.end).sort((p, q) => p[0] - q[0])) {
+    if (from > at) b.fill(0, at, from);
+    if (to > at) at = to;
+  }
+  if (at < x.end) b.fill(0, at, x.end);
+}
+
 export function stripHeic(input) {
   const b = new Uint8Array(input); // copy: we write zeros into it
   const top = boxes(b, 0, b.length);
@@ -413,22 +458,43 @@ export function stripHeic(input) {
   if (!iinf || !iloc) bad('heif without item info');
   const ids = metaItemIds(b, iinf);
   for (const id of thumbnailIds(b, one('iref'))) ids.add(id); // embedded thumbnails go too
-  if (!ids.size) return b;
+  const idat = one('idat');
+  const keep = [], drop = [];
   for (const it of ilocItems(b, iloc)) {
-    if (!ids.has(it.id)) continue;
-    if (it.method !== 0) bad('heif metadata stored in an unsupported way');
+    const gone = ids.has(it.id);
+    if (it.method > 1 || (it.method === 1 && !idat)) bad('heif item stored in an unsupported way');
+    const origin = it.method === 1 ? idat.body : 0;
+    const limit = it.method === 1 ? idat.end : b.length;
     for (const r of it.ranges) {
       if (r.len === 0) bad('heif open-ended item'); // "to the end of the file": refuse rather than guess
-      if (r.off + r.len > b.length) bad('heif item range');
-      b.fill(0, r.off, r.off + r.len);
+      const from = origin + r.off, to = from + r.len;
+      if (to > limit) bad('heif item range');
+      (gone ? drop : keep).push([from, to]);
     }
+  }
+  for (const x of top) if (x.type === 'mdat') zeroOutside(b, x, keep);
+  if (idat) zeroOutside(b, idat, keep);
+  for (const x of top) if (!HEIF_TOP.has(x.type)) blank(b, x);
+  for (const x of inner) if (!HEIF_META.has(x.type)) blank(b, x);
+  const iprp = one('iprp');
+  if (iprp) {
+    for (const c of boxes(b, iprp.body, iprp.end)) {
+      if (c.type === 'ipco') for (const x of boxes(b, c.body, c.end)) if (HEIF_TEXT_PROPS.has(x.type)) blank(b, x);
+    }
+  }
+  // Last, so metadata is gone even when a crafted file also claims those bytes as picture data. An item
+  // can't point into the structure of the file itself: that would blank boxes we rely on.
+  for (const [from, to] of drop) {
+    if (!top.some((x) => x.type === 'mdat' && from >= x.body && to <= x.end) && !(idat && from >= idat.body && to <= idat.end)
+      && !top.some((x) => !HEIF_TOP.has(x.type) && from >= x.body && to <= x.end)) bad('heif item range');
+    b.fill(0, from, to);
   }
   return b;
 }
 
 // ---------------------------------------------------------------- entry point
-/** Returns a new Uint8Array without metadata, for one of the accepted mime types. Throws StripError. */
 /**
+ * Returns a new Uint8Array without metadata, for one of the accepted mime types. Throws StripError.
  * opts.keepGps (the owner chose to keep the location): JPEG only, the rebuilt Exif also carries the GPS
  * tags (nothing else of the original metadata). PNG / WebP / HEIC always lose the location.
  */

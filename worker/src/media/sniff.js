@@ -9,7 +9,7 @@ const HEIF_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'mif1']);
 const HEIF_EXCLUDE = new Set(['avif', 'avis']);
 // Movie brands: MP4, QuickTime MOV, 3GP, M4V, DASH, HEVC/AVC sequences, F4V, etc.
 const VIDEO_BRANDS = new Set([
-  'isom', 'iso2', 'iso4', 'iso5', 'iso6', 'mp41', 'mp42', 'mp71', 'avc1', 'qt  ', 'M4V ', 'M4VH', 'M4VP',
+  'isom', 'iso2', 'iso3', 'iso4', 'iso5', 'iso6', 'iso7', 'iso8', 'iso9', 'cmfc', 'mp41', 'mp42', 'mp71', 'avc1', 'qt  ', 'M4V ', 'M4VH', 'M4VP',
   'msf1', 'hevs', 'avcs', 'dash', 'f4v ', 'mmp4', 'hevc', 'hevx', '3gp4', '3gp5', '3gp6', '3gp7', '3g2a', '3g2b', '3g2c', 'msnv', 'XAVC',
 ]);
 
@@ -67,11 +67,14 @@ export function sniff(bytes) {
     if (all.some((x) => HEIF_BRANDS.has(x))) return { kind: 'image', mime: 'image/heic' };
     return { kind: 'other' };
   }
-  // Old QuickTime files without ftyp start with a moov/mdat/wide/free atom.
-  if (['moov', 'mdat', 'wide', 'free', 'skip'].includes(ascii(b, 4, 4))) return { kind: 'video', format: 'quicktime' };
+  // Old QuickTime files without ftyp start with a moov/mdat/wide/free atom; stream segments with styp/moof.
+  if (['moov', 'mdat', 'wide', 'free', 'skip', 'pnot', 'styp', 'sidx', 'moof'].includes(ascii(b, 4, 4))) return { kind: 'video', format: 'quicktime' };
   if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return { kind: 'video', format: 'webm/mkv' };
   if (b[0] === 0x00 && b[1] === 0x00 && b[2] === 0x01 && (b[3] === 0xba || b[3] === 0xb3)) return { kind: 'video', format: 'mpeg' };
   if (b[0] === 0x47 && b.length > 188 && b[188] === 0x47) return { kind: 'video', format: 'mpeg-ts' };
+  if (b[4] === 0x47 && b.length > 196 && b[196] === 0x47) return { kind: 'video', format: 'm2ts' }; // camcorder / Blu-ray
+  if (ascii(b, 0, 4) === 'OggS') return { kind: 'video', format: 'ogg' };
+  if (ascii(b, 0, 4) === '.RMF') return { kind: 'video', format: 'realmedia' };
   if (ascii(b, 0, 3) === 'FLV') return { kind: 'video', format: 'flv' };
   if (b[0] === 0x30 && b[1] === 0x26 && b[2] === 0xb2 && b[3] === 0x75) return { kind: 'video', format: 'asf/wmv' };
   return { kind: 'other' };

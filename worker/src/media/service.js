@@ -8,9 +8,10 @@ import { getHandle, claimHandle, formatHandle } from '../chat/handles.js';
 import { REPORT_REASONS, LIMITS as CHAT_LIMITS } from '../chat/limits.js';
 import { sniff, declaredVideo } from './sniff.js';
 import { stripMetadata, StripError } from './strip.js';
+import { sizeProblem } from './dimensions.js';
 import { moderatePhoto, REJECTED_REASON, HELD_REASON } from './moderation.js';
 import {
-  MAX_BYTES, MAX_PHOTOS, MAX_TOTAL_BYTES, UPLOAD_LIMITS, AWAITING_TTL_MS, STRIKE_WINDOW_MS, STRIKES_FOR_BAN,
+  MAX_BYTES, MAX_PHOTOS, MAX_TOTAL_BYTES, UPLOAD_LIMITS, AWAITING_TTL_MS, PENDING_TTL_MS, STRIKE_WINDOW_MS, STRIKES_FOR_BAN,
   STRIKE_BAN_MS, DEFAULT_REPORT_HOLD, PAGE, SPECIES_MAX, NOTE_MAX, MAX_LENGTH_IN, OLDEST_DAYS, VISIBILITY,
 } from './limits.js';
 
@@ -24,7 +25,7 @@ export const STATUS = {
   bad_reason: 400, bad_cursor: 400, unsupported_type: 415, video_not_supported: 415, animated_not_supported: 415, unreadable_image: 422,
   signin: 401, device_removed: 401, pass_required: 402, paid_only: 403, banned: 403, age_required: 403,
   handle_required: 409, screen_name_required: 409, handle_unavailable: 409, already_uploaded: 409,
-  already_appealed: 409, cannot_appeal: 409, not_found: 404, too_large: 413, quota_full: 429,
+  already_appealed: 409, cannot_appeal: 409, not_found: 404, too_large: 413, too_many_pixels: 413, quota_full: 429,
   rate_limited: 429, media_paused: 503, media_unavailable: 503,
 };
 export const MESSAGES = {
@@ -33,6 +34,7 @@ export const MESSAGES = {
   unsupported_type: 'That file type isn\'t supported. Use a JPEG, PNG, WebP or HEIC photo.',
   unreadable_image: "We couldn't read that photo. Try saving it as a JPEG and uploading again.",
   too_large: 'That photo is over 10 MB. Try a smaller one.',
+  too_many_pixels: 'That picture has too many pixels to show on a phone. Save a smaller copy and try again.',
   quota_full: "You've reached the photo limit for now.",
   rate_limited: "You've added a lot of photos today. Try again tomorrow.",
   media_paused: 'Photo sharing is paused for a little while.',
@@ -204,7 +206,7 @@ export function render(row, as, handle) {
   o.state = row.state;
   o.created_at = row.created_at;
   o.bytes = row.bytes || 0;
-  o.image_url = row.r2_key && !row.urgent ? imagePath(row.id) : null;
+  o.image_url = row.r2_key && !row.urgent && row.state !== 'rejected' ? imagePath(row.id) : null;
   o.status_text = statusText(row);
   o.can_appeal = (row.state === 'held' || row.state === 'rejected') && !row.appeal_at;
   o.appealed = !!row.appeal_at;
@@ -299,6 +301,8 @@ export async function uploadPhoto(env, acct, id, req, now, opts = {}) {
     if (e instanceof StripError) return fail(e.code === 'animated' ? 'animated_not_supported' : 'unreadable_image');
     throw e;
   }
+  const tooBig = sizeProblem(strippedBytes, kind.mime);
+  if (tooBig) return fail(tooBig);
   const use = await usage(env, acct.id);
   if (use.bytes + bytes.length > MAX_TOTAL_BYTES) return fail('quota_full');
   const key = 'p/' + row.id;
@@ -335,15 +339,26 @@ export async function applyDecision(env, id, state, { note = null, urgent = fals
   const g = from ? [from] : [];
   const done = resolve ? ', appeal_done = 1' : '';
   if (state === 'rejected') {
-    const u = await db(env).prepare(`UPDATE media_photos SET state = 'rejected', r2_key = NULL, urgent = 0, mod_note = ?, decided_at = ?${done} WHERE id = ?${guard}`).bind(note, now, id, ...g).run();
+    const u = await db(env).prepare(`UPDATE media_photos SET state = 'rejected', urgent = 0, mod_note = ?, decided_at = ?${done} WHERE id = ?${guard}`).bind(note, now, id, ...g).run();
     if (!u.meta || u.meta.changes !== 1) return null;
-    if (row.r2_key) await env.MEDIA.delete(row.r2_key);
     await addStrike(env, row.owner_id, id, now);
+    await dropRejectedFile(env, row);
   } else {
     const u = await db(env).prepare(`UPDATE media_photos SET state = ?, urgent = ?, mod_note = ?, decided_at = ?${done} WHERE id = ?${guard}`).bind(state, urgent ? 1 : 0, note, now, id, ...g).run();
     if (!u.meta || u.meta.changes !== 1) return null;
   }
   return loadPhoto(env, id);
+}
+
+/**
+ * Deletes a rejected photo's file. The row keeps its key until the delete worked, so when R2 is down the
+ * hourly housekeeping tries again instead of leaving the file behind for good. Nobody is served the file
+ * meanwhile (imageOf refuses every rejected photo).
+ */
+async function dropRejectedFile(env, row) {
+  if (!row.r2_key) return;
+  try { await env.MEDIA.delete(row.r2_key); } catch (e) { return; }
+  await db(env).prepare("UPDATE media_photos SET r2_key = NULL WHERE id = ? AND state = 'rejected'").bind(row.id).run();
 }
 
 export async function addStrike(env, accountId, photoId, now) {
@@ -414,7 +429,7 @@ export async function getOne(env, id, viewerId, now) {
 export async function imageOf(env, id, viewerId, now) {
   const row = await loadPhoto(env, id);
   const as = await access(env, row, viewerId, now);
-  if (!as || !row.r2_key || row.urgent) return fail('not_found');
+  if (!as || !row.r2_key || row.urgent || row.state === 'rejected') return fail('not_found');
   const obj = await env.MEDIA.get(row.r2_key);
   if (!obj) return fail('not_found');
   return { obj, row, as };
@@ -494,7 +509,10 @@ export async function reportPhoto(env, me, id, b, now) {
   const c = await db(env).prepare('SELECT COUNT(DISTINCT reporter_id) AS n FROM chat_reports WHERE thread_id = ?').bind(id).first();
   const n = c ? c.n : 0;
   await db(env).prepare('UPDATE media_photos SET report_count = ? WHERE id = ?').bind(n, id).run();
-  if (n >= reportHold(env)) {
+  // Only reports made since the last decision count toward hiding it: once Tim has looked and approved, the
+  // old reports (or one more on top of them) don't take it down again.
+  const c2 = await db(env).prepare('SELECT COUNT(DISTINCT reporter_id) AS n FROM chat_reports WHERE thread_id = ? AND created_at >= ?').bind(id, row.decided_at || 0).first();
+  if (c2 && c2.n >= reportHold(env)) {
     await db(env).prepare("UPDATE media_photos SET state = 'held', mod_note = 'reports', decided_at = ? WHERE id = ? AND state = 'approved'").bind(now, id).run();
   }
   return { ok: true, report_id: rid };
@@ -559,8 +577,29 @@ export async function purgeMedia(env, id) {
   return rows.length;
 }
 
-/** Hourly: records that never got their upload, old counters, expired bans, old photo reports. */
+/**
+ * Photos whose check never finished (the Worker was stopped between storing the file and the answer). Held
+ * for a person, never approved; a record whose file never arrived is removed.
+ */
+async function rescueStuck(env, now) {
+  const rows = (await db(env).prepare("SELECT id, r2_key FROM media_photos WHERE state = 'pending' AND uploaded_at < ? LIMIT 100").bind(now - PENDING_TTL_MS).all()).results || [];
+  for (const r of rows) {
+    if (r.r2_key && (await env.MEDIA.head(r.r2_key))) await applyDecision(env, r.id, 'held', { note: 'check_interrupted', from: 'pending' }, now);
+    else await db(env).prepare("DELETE FROM media_photos WHERE id = ? AND state = 'pending'").bind(r.id).run();
+  }
+}
+async function retryRejectedFiles(env) {
+  const rows = (await db(env).prepare("SELECT id, r2_key FROM media_photos WHERE state = 'rejected' AND r2_key IS NOT NULL LIMIT 100").all()).results || [];
+  for (const r of rows) await dropRejectedFile(env, r);
+}
+
+/**
+ * Hourly: interrupted checks, rejected files still in R2, records that never got their upload, old
+ * counters, expired bans, old photo reports.
+ */
 export async function housekeeping(env, now) {
+  await rescueStuck(env, now).catch(() => {}); // R2 trouble must not stop the rest; the next hour tries again
+  await retryRejectedFiles(env).catch(() => {});
   const stale = (await db(env).prepare("SELECT id, r2_key FROM media_photos WHERE state = 'awaiting_upload' AND created_at < ?").bind(now - AWAITING_TTL_MS).all()).results || [];
   for (const s of stale) if (s.r2_key) await env.MEDIA.delete(s.r2_key);
   const d = db(env);

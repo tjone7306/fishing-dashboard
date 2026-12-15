@@ -96,7 +96,7 @@ describe('PNG stripper', () => {
   it('keeps only the rendering chunks and stops at IEND', () => {
     const out = stripPng(pngWithMetadata());
     noSecrets(out);
-    for (const t of ['eXIf', 'tEXt', 'iTXt', 'tIME', 'prVt', 'trailing']) expect(has(out, t), t).toBe(false);
+    for (const t of ['tEXt', 'iTXt', 'tIME', 'prVt', 'trailing']) expect(has(out, t), t).toBe(false);
     for (const t of ['IHDR', 'sRGB', 'IDAT', 'IEND']) expect(has(out, t), t).toBe(true);
     expect(out.subarray(out.length - 8, out.length - 4)).toEqual(bytes('IEND'));
   });
@@ -123,7 +123,7 @@ describe('WebP stripper', () => {
   it('drops EXIF, XMP and unknown chunks, clears the VP8X flags, fixes the RIFF size', () => {
     const out = stripWebp(webpWithMetadata());
     noSecrets(out);
-    expect(has(out, 'EXIF')).toBe(false);
+    expect(has(out, bytes('EXIF', [26, 0, 0, 0]))).toBe(true); // rebuilt: the orientation tag alone (26 bytes)
     expect(has(out, 'XMP ')).toBe(false);
     expect(has(out, 'JUNK')).toBe(false);
     expect(has(out, 'ICCP')).toBe(true);
@@ -131,7 +131,8 @@ describe('WebP stripper', () => {
     const size = out[4] | (out[5] << 8) | (out[6] << 16) | (out[7] << 24);
     expect(size).toBe(out.length - 8);
     const x = out.findIndex((v, k) => v === 0x56 && out[k + 1] === 0x50 && out[k + 2] === 0x38 && out[k + 3] === 0x58);
-    expect(out[x + 8] & 0x0c).toBe(0); // EXIF + XMP bits cleared
+    expect(out[x + 8] & 0x04).toBe(0); // XMP bit cleared; the EXIF bit is for the rebuilt orientation tag
+    expect(out[x + 8] & 0x08).toBe(0x08);
     expect(out[x + 8] & 0x20).toBe(0x20); // ICC kept
   });
   it('refuses a WebP without image data', () => {

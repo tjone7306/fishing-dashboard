@@ -127,7 +127,10 @@ export class MediaUI {
     const row = el(d, 'div', { class: 'b4u-row' });
     if (this.o.signedIn) {
       const add = el(d, 'button', { type: 'button', class: 'b4u-btn primary', 'aria-haspopup': 'dialog', text: 'Add your catch' });
-      add.addEventListener('click', () => this.addDialog(lake, add));
+      // A photo that just went public here shows up at once, not on the next visit.
+      add.addEventListener('click', () => this.addDialog(lake, add, (p) => {
+        if (p.state === 'approved' && p.visibility === 'public' && p.lake === lake) sec.loaded = load(true);
+      }));
       row.append(add);
     } else {
       row.append(el(d, 'p', { class: 'b4u-quiet', text: 'Web pass members can share their catches here.' }));
@@ -136,17 +139,18 @@ export class MediaUI {
       el(d, 'h3', { id: hid, text: `Catches at ${lakeName(lake)}` }), grid, note, more, row);
     card.append(sec);
     let cursor = null;
-    const load = async () => {
+    const load = async (reset) => {
       more.hidden = true;
-      const r = await this.A.gallery(lake, cursor);
+      const r = await this.A.gallery(lake, reset ? null : cursor);
+      if (reset && r.ok) grid.replaceChildren();
       if (!r.ok) { note.textContent = grid.children.length ? '' : "Catches couldn't load right now."; return; }
       for (const p of r.body.photos || []) grid.append(this.thumb(p));
       cursor = r.body.next_cursor || null;
       more.hidden = !cursor;
       note.textContent = grid.children.length ? '' : 'No shared catches yet. Be the first.';
     };
-    more.addEventListener('click', load);
-    sec.loaded = load();
+    more.addEventListener('click', () => load(false));
+    sec.loaded = load(false);
     return sec;
   }
 
@@ -216,8 +220,11 @@ export class MediaUI {
 
   // ---------- add your catch ----------
   async addDialog(lake, opener, onDone) {
+    if (this.adding) return null; // a second tap while the first one is still loading
     const d = this.d;
-    const me = await this.A.me();
+    this.adding = true;
+    let me;
+    try { me = await this.A.me(); } finally { this.adding = false; }
     const hid = nid('b4u-add-h');
     const status = el(d, 'p', { class: 'b4u-status', role: 'status', 'aria-live': 'polite' });
     const dlg = el(d, 'dialog', { class: 'b4u-dlg', 'aria-labelledby': hid }, el(d, 'h2', { id: hid, text: 'Add your catch' }));
@@ -269,6 +276,7 @@ export class MediaUI {
       el(d, 'p', { class: 'b4u-quiet', text: MODERATION_NOTE + " The photo's hidden details (camera, time, location) are removed unless you keep the location." }),
       status, el(d, 'div', { class: 'b4u-row' }, share, close));
     dlg.append(form);
+    let made = null; // {key, id}: the record waiting for its file
     const say = (t, bad) => { status.className = bad ? 'b4u-status bad' : 'b4u-status'; status.textContent = t; };
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -287,11 +295,22 @@ export class MediaUI {
           if (!s.ok) { say(errorText(s), true); return; }
         }
         say('Uploading...');
-        const c = await this.A.create(v.body);
-        if (!c.ok) { say(errorText(c), true); return; }
+        // Every record counts toward the day's limit, so a second try (bad file, lost connection) with the
+        // same details uploads to the record that is already there.
+        const key = JSON.stringify(v.body);
+        if (!made || made.key !== key) {
+          const c = await this.A.create(v.body);
+          if (!c.ok) { say(errorText(c), true); return; }
+          made = { key, id: c.body.photo.id };
+        }
         const blob = await prepareFile(file, this.o.g);
-        const u = await this.A.upload(c.body.photo.id, blob);
-        if (!u.ok) { say(errorText(u), true); return; }
+        const u = await this.A.upload(made.id, blob);
+        if (!u.ok) {
+          const code = u.body && u.body.error;
+          if (code === 'not_found' || code === 'already_uploaded') made = null; // gone or used: start over next time
+          say(errorText(u), true);
+          return;
+        }
         const photo = u.body.photo;
         say(afterUploadText(photo), photo.state === 'rejected');
         share.hidden = true;
@@ -317,7 +336,7 @@ export class MediaUI {
       el(d, 'div', { class: 'b4u-row' }, add), list, note, more);
     after.after(card);
     let cursor = null;
-    const load = async (reset) => {
+    const load = async (reset, said = '') => {
       if (reset) { cursor = null; for (const u of this.urls.splice(0)) this.revoke(u); list.replaceChildren(); }
       more.hidden = true;
       const r = await this.A.mine(cursor);
@@ -325,10 +344,10 @@ export class MediaUI {
         if (r.status === 404) { card.remove(); return; } // photos switched off on the Worker
         note.textContent = errorText(r); return;
       }
-      for (const p of r.body.photos || []) list.append(this.mineRow(p, () => load(true), note));
+      for (const p of r.body.photos || []) list.append(this.mineRow(p, (t) => { add.focus(); return load(true, t); }, note));
       cursor = r.body.next_cursor || null;
       more.hidden = !cursor;
-      note.textContent = list.children.length ? '' : 'No photos yet.';
+      note.textContent = [said, list.children.length ? '' : 'No photos yet.'].filter(Boolean).join(' ');
     };
     add.addEventListener('click', () => this.addDialog('pleasant', add, () => load(true)));
     more.addEventListener('click', () => load(false));
@@ -351,9 +370,9 @@ export class MediaUI {
         pic.src = u;
       });
     } else pic = el(d, 'div', { class: 'ph gone', text: p.state === 'rejected' ? 'Removed' : 'No preview' });
-    const body = el(d, 'div', {},
-      el(d, 'p', {}, el(d, 'b', { text: caption(p) || lakeName(p.lake) }), ' ', el(d, 'span', { class: `b4u-chip ${chip.tone}`, text: chip.text })),
-      el(d, 'p', { class: 'b4u-quiet', text: p.status_text || '' }));
+    const chipEl = el(d, 'span', { class: `b4u-chip ${chip.tone}`, text: chip.text });
+    const statusEl = el(d, 'p', { class: 'b4u-quiet', text: p.status_text || '' });
+    const body = el(d, 'div', {}, el(d, 'p', {}, el(d, 'b', { text: caption(p) || lakeName(p.lake) }), ' ', chipEl), statusEl);
     const row = el(d, 'div', { class: 'b4u-row' });
     if (p.state !== 'rejected') {
       const sid = nid('b4u-vis-sel');
@@ -364,6 +383,11 @@ export class MediaUI {
         const r = await this.A.update(p.id, { visibility: sel.value });
         if (!r.ok) { note.textContent = errorText(r); sel.value = p.visibility; return; }
         p.visibility = sel.value;
+        const now = (r.body && r.body.photo) || {}; // "Only you" turns into "Shared" (and back) right away
+        if (now.status_text) statusEl.textContent = now.status_text;
+        const c2 = stateChip({ ...p, ...now });
+        chipEl.className = `b4u-chip ${c2.tone}`;
+        chipEl.textContent = c2.text;
         note.textContent = `Now visible to: ${visibilityLabel(sel.value)}.`;
       });
       row.append(el(d, 'label', { for: sid, class: 'b4u-quiet', text: 'Who can see it' }), sel);
@@ -379,8 +403,7 @@ export class MediaUI {
       if (typeof this.o.g.confirm === 'function' && !this.o.g.confirm('Delete this photo? It is removed for good.')) return;
       const r = await this.A.remove(p.id);
       if (!r.ok) { note.textContent = errorText(r); return; }
-      note.textContent = 'Photo deleted.';
-      reload();
+      reload('Photo deleted.');
     } }));
     body.append(row);
     return el(d, 'li', {}, pic, body);
