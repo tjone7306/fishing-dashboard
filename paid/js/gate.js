@@ -14,8 +14,13 @@
 //  1. Adds locked PLACEHOLDER previews of the premium features (3D cross-section, statewide bite
 //     scores, hourly best times) for people without a pass. Grey boxes with a lock, never blurred
 //     real values: no premium value is ever in the page.
-//  2. Device-aware call to action: iPhone/iPad -> the B4UFish app (App Store); Android/desktop -> the
-//     web pass trial. (iPadOS reports "Macintosh"; maxTouchPoints catches it.)
+//  2. Device-aware call to action: iPhone/iPad -> the B4UFish app, but ONLY once PAID_CONFIG.APP_STORE_URL
+//     is set (B4UFish is not public on the App Store yet); until then every device, iPhone included,
+//     gets the web pass trial. (iPadOS reports "Macintosh"; maxTouchPoints catches it.)
+//  2b. Top offer line: visitors with no pass or trial (state 'none', not a bumped device) get one slim
+//     navy + gold link under the bite headline at the top of the page, to /paid/pass.html. No pop-up,
+//     no animation, no dismiss; pass / trial holders and ended passes never see it (they keep the
+//     pass bar). Nothing is hidden or moved: it is one added <a> inside the hero copy.
 //  3. Success / restore bar: pass or trial holders get a small "Web pass active" bar with links to
 //     the paid pages; an ended pass or trial gets a "Renew or restore" link to the pass page.
 //  3b. Signed-in name: the pass bar ends with "Signed in as <name>" (screen name, Checkout name or
@@ -106,11 +111,28 @@ export function heroFriendly(doc, profile) {
   return p;
 }
 
+/** The top offer line (2b above). Returns the added element or null (no hero headline, or already there). */
+export function heroOffer(doc, cfg = PAID_CONFIG) {
+  if (typeof doc.querySelector !== 'function') return null;
+  const copy = doc.querySelector('#hero .hx-copy');
+  const hl = copy && copy.querySelector('.hx-hl');
+  if (!hl || copy.querySelector('.b4u-offer')) return null;
+  const days = (cfg && cfg.TRIAL_DAYS) || PAID_CONFIG.TRIAL_DAYS;
+  const a = doc.createElement('a');
+  a.className = 'b4u-offer';
+  a.href = '/paid/pass.html';
+  a.textContent = `Web pass: 3D lake cross-sections + bite scores for 15 lakes. Try free ${days} days, no card\u00a0\u2192`;
+  // Site navy + gold, same values as the pass bar and the locked boxes. Static: no animation.
+  a.style.cssText = 'display:inline-block;box-sizing:border-box;max-width:100%;margin:10px 0 0;padding:6px 12px;border-radius:10px;background:rgba(19,32,46,.92);border:1px solid rgba(245,180,76,.55);color:#ffc56b;font:600 14px/1.35 system-ui,sans-serif;text-decoration:none;text-shadow:none;overflow-wrap:anywhere';
+  hl.after(a);
+  return a;
+}
+
 export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, token = getToken(), profile = getProfile()) {
   const st = passState(token);
   if (st.state === 'none' && signedOutReason() === 'device_removed') st.signedOut = 'device_removed';
   const entitled = st.state === 'paid' || st.state === 'trial';
-  const cta = ctaTarget(nav);
+  const cta = ctaTarget(nav, cfg);
   if (!cfg || !cfg.PAID_UI_ON_FREE_PAGES) return { inert: true, entitled, cta, added: 0 };
   const added = [];
   const host = doc.getElementById('b4u-premium-previews') || doc.body;
@@ -119,12 +141,16 @@ export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, to
   if (bar) { host.appendChild(bar); added.push(bar); }
   const line = entitled ? heroFriendly(doc, who) : null;
   if (line) added.push(line);
+  if (st.state === 'none' && !st.signedOut) {
+    const offer = heroOffer(doc, cfg);
+    if (offer) added.push(offer);
+  }
   if (!entitled) {
-    for (const f of PREMIUM_PREVIEWS) { const b = placeholderBox(doc, f, cta); host.appendChild(b); added.push(b); }
+    for (const f of PREMIUM_PREVIEWS) { const b = placeholderBox(doc, f, cta, cfg); host.appendChild(b); added.push(b); }
     if (cfg.PAYWALL_HIDES_FREE_FEATURES) {
       for (const sel of FREE_FEATURE_SELECTORS) {
         for (const el of doc.querySelectorAll(sel)) {
-          const b = placeholderBox(doc, { title: 'Part of the web pass', text: '' }, cta);
+          const b = placeholderBox(doc, { title: 'Part of the web pass', text: '' }, cta, cfg);
           el.replaceWith(b); // the element is removed, not blurred
           added.push(b);
         }

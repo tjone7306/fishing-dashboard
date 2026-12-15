@@ -102,7 +102,15 @@ test('paid UI on, paywall flag false: no free feature hidden or altered, only bo
     const added = [...d.querySelectorAll('.b4u-locked, .b4u-pass-bar')];
     assert.ok(added.length >= 1, name);
     for (const e of added) assert.equal(e.parentElement, d.getElementById('b4u-premium-previews'));
-    for (const e of added) e.remove();
+    // The top offer line (no pass, no trial only) sits right under the bite headline.
+    const offer = [...d.querySelectorAll('.b4u-offer')];
+    assert.equal(offer.length, name === 'none' ? 1 : 0, `offer line for ${name}`);
+    for (const o of offer) {
+      assert.equal(o.parentElement, d.querySelector('#hero .hx-copy'));
+      assert.ok(o.previousElementSibling.classList.contains('hx-hl'));
+      assert.equal(o.getAttribute('href'), '/paid/pass.html');
+    }
+    for (const e of [...added, ...offer]) e.remove();
     assert.equal(d.body.innerHTML, body0, `removing the added boxes restores the page for ${name}`);
     if (name === 'trial' || name === 'paid') assert.equal(d.querySelectorAll('.b4u-locked').length, 0);
   }
@@ -115,4 +123,21 @@ test('the paywall flag (Tim decides later) is the only thing that replaces free 
   assert.equal(d.querySelectorAll('.hx-gauge').length, 0);
   assert.ok(d.querySelectorAll('.b4u-locked').length >= 3 + gauges);
   assert.ok(!/blur\(/.test(d.body.innerHTML.match(/b4u-locked[\s\S]{0,600}/)[0]), 'placeholder, not blurred');
+});
+
+test('real page: iPhone visitor with no pass gets the web pass trial everywhere, no App Store link', { skip: !JSDOM }, () => {
+  assert.equal(PAID_CONFIG.APP_STORE_URL, '');
+  const d = dom();
+  const r = applyGate(d, iphone, PAID_CONFIG, null, null);
+  assert.equal(r.cta, 'web-pass');
+  assert.equal(d.querySelectorAll('#hero .b4u-offer').length, 1);
+  const links = [...d.querySelectorAll('.b4u-locked a, .b4u-offer')];
+  assert.equal(links.length, 4);
+  for (const a of links) assert.equal(a.getAttribute('href'), '/paid/pass.html');
+  assert.ok(!/apps\.apple\.com\/app\/id|B4UFish app/.test([...d.querySelectorAll('.b4u-locked, .b4u-offer')].map((e) => e.outerHTML).join('')));
+});
+
+test('footer has a plain static "Web pass · free trial" link to the pass page', () => {
+  const footer = HTML.match(/<footer id="lake-links"[\s\S]*?<\/footer>/)[0];
+  assert.match(footer, /<a href="\/paid\/pass\.html"[^>]*>Web pass · free trial<\/a>/);
 });

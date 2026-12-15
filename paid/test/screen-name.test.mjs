@@ -653,6 +653,10 @@ test('home page bite dial: a named line on every kind of day; off switch and no 
     const hero = d.getElementById('hero').outerHTML;
     G.applyGate(d, android, UI, token, profile);
     assert.equal(d.querySelector('.b4u-friendly'), null, label);
+    // The only hero change allowed: the web pass offer line for a visitor with no pass (gate.js 2b).
+    const offer = [...d.querySelectorAll('#hero .b4u-offer')];
+    assert.equal(offer.length, label === 'signed out' ? 1 : 0, label + ': offer line');
+    for (const o of offer) o.remove();
     assert.equal(d.getElementById('hero').outerHTML, hero, label + ': hero untouched');
   }
   // HTML in the screen name is text

@@ -9,13 +9,20 @@ export const PREMIUM_PREVIEWS = [
   { id: 'besttime', title: 'Best time to fish, hour by hour', text: 'Hourly bite windows for the next 7 days.' },
 ];
 
-export function ctaTarget(nav) {
+/** 'app' only for iPhone/iPad when cfg.APP_STORE_URL is set (B4UFish public on the App Store);
+ * otherwise 'web-pass' (the 7-day trial), iPhone included. */
+export function ctaTarget(nav, cfg = PAID_CONFIG) {
   const ua = (nav && nav.userAgent) || '';
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1);
-  return ios ? 'app' : 'web-pass';
+  return ios && appStoreUrl(cfg) ? 'app' : 'web-pass';
 }
 
-export function placeholderBox(doc, { title, text }, cta) {
+function appStoreUrl(cfg) {
+  const u = String((cfg && cfg.APP_STORE_URL) || '').trim();
+  return /^https:\/\//.test(u) ? u : '';
+}
+
+export function placeholderBox(doc, { title, text }, cta, cfg = PAID_CONFIG) {
   const box = doc.createElement('div');
   box.className = 'b4u-locked';
   box.setAttribute('role', 'group');
@@ -25,8 +32,9 @@ export function placeholderBox(doc, { title, text }, cta) {
   const h = doc.createElement('b'); h.textContent = '\u{1F512} ' + title; h.style.color = '#f5e2b8';
   const p = doc.createElement('div'); p.textContent = text; p.style.fontSize = '13px';
   const a = doc.createElement('a');
-  a.href = cta === 'app' ? 'https://apps.apple.com/app/id0000000000' /* placeholder: B4UFish App Store URL */ : '/paid/pass.html';
-  a.textContent = cta === 'app' ? 'Get it in the B4UFish app' : `Try free for ${PAID_CONFIG.TRIAL_DAYS} days, then ${PAID_CONFIG.PRICE_TEXT}`;
+  const app = cta === 'app' && appStoreUrl(cfg);
+  a.href = app || '/paid/pass.html';
+  a.textContent = app ? 'Get it in the B4UFish app' : `Try free for ${PAID_CONFIG.TRIAL_DAYS} days, then ${PAID_CONFIG.PRICE_TEXT}`;
   a.style.cssText = 'display:inline-block;margin-top:8px;font-weight:600;color:#ffc56b';
   box.append(h, p, a);
   return box;
