@@ -39,6 +39,25 @@ Token, session and two-device checks are the existing ones. Slugs match the publ
 - `/data/lakes`: `{schema_version, generated_at, page: {bs, fishing_today, watershed}, lakes: [...]}`
 - `/data/lake/<slug>`: `{schema_version, generated_at, lake}`, the same lake plus `hourly` (48 hours)
 
+Fields of each lake (one that has no value is `null`; the 8 statewide lakes have no level, wind or
+satellite data):
+
+| Group | Fields |
+| --- | --- |
+| Identity | `key`, `slug`, `name`, `lat`, `lon` |
+| Level | `elevation_ft`, `full_pool_ft`, `below_full_ft`, `percent_full`, `storage_af`, `status`, `level_note`, `data_source`, `data_as_of`, `is_live`, `stale`, `source_ok` |
+| Alamo only | `target_pool_ft`, `percent_of_target_raw`, `conservation_pool_ft`, `pct_of_conservation` |
+| Whole objects, as in `lakes.json` | `flows`, `ramps`, `next_tournament`, `clarity`, `satellite` |
+| `wind` | `speed_mph`, `gust_mph`, `dir_text`, `dir_deg`, `as_of`, `windward_bank`, `windward_segments`, `history_12h`, `sustained_hours`, `source`, `station`, `basis` |
+| Bite | `bite`, `bite_days`, `bite_unavailable` |
+| Weather | `air`, `daily`, `alerts`, and `hourly` (single lake only) |
+
+The level, Alamo, object and wind fields keep their `lakes.json` names and values, and cover every lake
+field the iPhone app reads from that file. A new `lakes.json` field the app should show must be added to
+`LEVEL_FIELDS` or `WIND_FIELDS` in `scripts/gated_copy.py`; the Worker stores whatever it is sent.
+`bite_score`, `bite_rating` and the `lakes.json` form of `daily` are left out: the app doesn't read them.
+The app's full 7-day hourly weather (`weather.json`) is not in this document.
+
 Every other answer has `error`, `reason`, `trial_days`, `price_text` and a free `preview`
 (`{generated_at, lakes: [{slug, name, bite}]}`, where `bite` is the one-word headline, never a number):
 
@@ -64,7 +83,7 @@ and it uses none of the account store's daily KV writes.
 ### Writing: `POST /data/ingest` and `scripts/gated_copy.py`
 
 The script runs after the refresh has committed, reads the files it wrote plus `weather.json`, and
-sends one document (about 170 KB) with the header `X-B4U-Ingest-Secret`. It never changes the public
+sends one document (about 190 KB) with the header `X-B4U-Ingest-Secret`. It never changes the public
 files, can't fail the refresh job, doesn't follow redirects, and refuses any field that looks like a
 water temperature. The Worker rejects a wrong secret (401), a bad document (400), one over 3 MB (413)
 and one older than what it has (409). To see the document without sending it:

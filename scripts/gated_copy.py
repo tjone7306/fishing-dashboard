@@ -33,10 +33,15 @@ MIN_SECRET = 32              # worker/src/lakedata.js MIN_INGEST_SECRET
 HOURLY = 48                  # forecast hours kept per lake
 SLUGS = {"pleasant": "lake-pleasant"}  # public page slug where it differs from the lakes.json key
 
+# Every per-lake field the iPhone app reads from lakes.json must be in these two lists (Shared/Models/Lake.swift
+# in the app repository). Left out on purpose, the app doesn't read them: bite_score, bite_rating, daily.
 LEVEL_FIELDS = ("elevation_ft", "full_pool_ft", "below_full_ft", "percent_full", "storage_af", "status",
                 "level_note", "data_source", "data_as_of", "is_live", "stale", "flows", "ramps",
-                "next_tournament", "clarity")
-WIND_FIELDS = ("speed_mph", "gust_mph", "dir_text", "dir_deg", "as_of", "windward_bank", "source", "station", "basis")
+                "next_tournament", "clarity", "satellite", "source_ok",
+                # Alamo only, null for the other lakes
+                "target_pool_ft", "percent_of_target_raw", "conservation_pool_ft", "pct_of_conservation")
+WIND_FIELDS = ("speed_mph", "gust_mph", "dir_text", "dir_deg", "as_of", "windward_bank", "source", "station", "basis",
+               "windward_segments", "history_12h", "sustained_hours")
 HOUR_FIELDS = ("time", "temp_f", "wind_mph", "gust_mph", "wind_dir", "precip_pct", "sky_pct", "short")
 DAILY_FIELDS = ("date", "name", "hi_f", "lo_f", "wind_mph_max", "wind_dir", "gust_mph_max", "precip_pct", "short")
 BAD_KEY = re.compile(r"water_?temp", re.I)  # standing rule: "temperature" always means air temperature

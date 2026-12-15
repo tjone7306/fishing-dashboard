@@ -69,3 +69,19 @@ A privacy hook on this Mac refused several shell commands. They all named the ma
 probably because that file has a contact address beside a client name. I didn't open or change that file;
 I wrote the affected new files with the editor tool instead of the shell. The new script is separate,
 holds no address and uses a generic client name.
+
+## Follow-up: fields the iPhone app shows (g-web-gated-fields, Dec 15 2026)
+
+The gated copy now carries every lake field the app reads from `lakes.json` today. Still off everywhere;
+nothing was merged, deployed or sent.
+
+- **Added** in `scripts/gated_copy.py`: Alamo's `target_pool_ft`, `percent_of_target_raw`,
+  `conservation_pool_ft` and `pct_of_conservation`; `satellite`; and in `wind`, `windward_segments`,
+  `history_12h` and `sustained_hours`.
+- **Also found missing and added:** `source_ok`. The app reads it but doesn't show it.
+- **Worker code is unchanged:** it stores and returns each lake as sent. The free preview is still only
+  slug, name and the bite word, with a new test for that. The water temperature check covers the new fields.
+- **Tests:** Python 96 before, 98 now. Worker 213 before, 214 now. All pass. I did not rerun the page tests
+  (`paid/test`); no page code changed.
+- **Still not in the gated copy:** the app's full weather file (`weather.json`: 7 days of hours and pressure
+  history). A signed-in app keeps reading the public one, so that file can't be taken down yet.

@@ -167,6 +167,28 @@ describe('who may read', () => {
   });
 });
 
+describe('fields the app shows', () => {
+  const extra = {
+    target_pool_ft: 1125, percent_of_target_raw: 126, conservation_pool_ft: 1160.4, pct_of_conservation: 54, source_ok: true,
+    wind: { speed_mph: 3, sustained_hours: 4, windward_segments: [[[34.2, -113.6], [34.3, -113.5]]], history_12h: [{ t: '2026-12-13T00:35:00-07:00', mph: 9, dir_deg: 50 }] },
+    satellite: { latest_url: 'https://b4u.fish/sat/alamo/2026-12-09.jpg', latest_date: '2026-12-09', bbox: [-113.6, 34.2, -113.5, 34.3], history: [] },
+  };
+  const withAlamo = () => doc({ lakes: [...doc().lakes, { slug: 'alamo', name: 'Alamo Lake', bite: { score: 40, verdict: 'Slow' }, hourly: [], ...extra }] });
+  it('Alamo pools, wind history and bank, satellite: in the list and the single lake, never in the preview', async () => {
+    const t = await on();
+    expect((await ingest(t, withAlamo())).status).toBe(200);
+    const a = await member(t, { paid_until: t.now + DAY });
+    const o = { token: await webToken(t, a), dev: D.A };
+    expect((await (await get(t, '/data/lakes', o)).json()).lakes[2]).toMatchObject(extra);
+    expect((await (await get(t, '/data/lake/alamo', o)).json()).lake).toMatchObject(extra);
+    for (const path of ['/data/lakes', '/data/lake/alamo']) {
+      const r = await get(t, path);
+      expect(r.status).toBe(401);
+      expect((await r.json()).preview.lakes[2]).toEqual({ slug: 'alamo', name: 'Alamo Lake', bite: 'Slow' });
+    }
+  });
+});
+
 describe('ingest', () => {
   it('404 while the secret is unset or too short, 401 without the right one; nothing is written', async () => {
     for (const s of [undefined, '', 'short']) {
