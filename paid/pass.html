@@ -8,7 +8,9 @@
 <link rel="icon" href="../favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Oswald headings: loaded without blocking first paint (system font until it arrives). -->
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="./css/paid.css">
 <style>
   main { max-width:520px; margin:0 auto; padding:16px 14px 40px; }
@@ -42,8 +44,8 @@
   <div class="card" id="status-card" hidden>
     <p id="who" hidden>Signed in as <b class="b4u-name" id="who-name"></b></p>
     <div id="status-text"></div>
-    <p><a href="./3d.html"><button class="primary" type="button">Open 3D cross-sections</button></a>
-      <a href="./bite.html"><button type="button">Bite scores and best times</button></a></p>
+    <p><a class="btn primary" href="./3d.html">Open 3D cross-sections</a>
+      <a class="btn" href="./bite.html">Bite scores and best times</a></p>
     <button id="buy" type="button" hidden>Get the web pass</button>
     <button id="manage" type="button" hidden>Manage or cancel</button>
     <button id="signout" type="button">Sign out on this device</button>

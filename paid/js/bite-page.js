@@ -16,14 +16,14 @@ let PLANS = null; // {counts: {date: {lake: {count}|{few}}}, mine: {date: lake},
 function renderTable() {
   const rows = statewideRows(DOC, DATE);
   $('table').innerHTML = rows.map((r, i) => `
-    <button class="row${r.key === LAKE ? ' sel' : ''}${r.score == null ? ' na' : ''}" data-key="${esc(r.key)}" type="button">
+    <button class="row${r.key === LAKE ? ' sel' : ''}${r.score == null ? ' na' : ''}" data-key="${esc(r.key)}" type="button" aria-pressed="${r.key === LAKE}">
       <span class="rank">${r.score == null ? '' : i + 1}</span>
       <span class="name">${esc(r.name)}${r.stale ? ' <span class="muted">(weather delayed)</span>' : ''}${goingChip(r.key)}</span>
       <span class="score" style="background:${TIER_COLORS[r.tier] || '#8a96a3'}">${r.score ?? '–'}</span>
       <span class="verdict">${r.score == null ? `<span class="muted">${esc(r.unavailable)}</span>`
         : `${esc(r.verdict)}${r.best_hours[0] ? `<br><span class="muted">Best ${esc(r.best_hours[0].text)}</span>` : ''}`}</span>
     </button>`).join('');
-  for (const b of $('table').querySelectorAll('button.row')) b.onclick = () => { LAKE = b.dataset.key; render(); };
+  for (const b of $('table').querySelectorAll('button.row')) b.onclick = () => { LAKE = b.dataset.key; render(); refocus('table', 'data-key', LAKE); };
   const same = sharedBestWindow(rows);
   $('samebest').hidden = !same;
   $('samebest').textContent = same ? sharedBestNote(rows) : '';
@@ -53,10 +53,18 @@ function renderHours() {
     </div>`).join('') : '<p class="muted">The rest of today has no forecast hours left.</p>';
 }
 
+// render() rebuilds the buttons, so keyboard focus would fall back to <body>. Put it back on the
+// button that was just chosen (a11y pass, Dec 15 2026).
+function refocus(hostId, attr, value) {
+  const host = $(hostId);
+  const b = host && [...host.querySelectorAll('button')].find((x) => x.getAttribute(attr) === value);
+  if (b) b.focus();
+}
+
 function renderDays() {
   const dates = availableDates(DOC);
-  $('days').innerHTML = dates.map((d) => `<button type="button" class="${d === DATE ? 'sel' : ''}" data-d="${d}">${esc(dayLabel(d, DOC.today))}</button>`).join('');
-  for (const b of $('days').querySelectorAll('button')) b.onclick = () => { DATE = b.dataset.d; render(); };
+  $('days').innerHTML = dates.map((d) => `<button type="button" class="${d === DATE ? 'sel' : ''}" data-d="${d}" aria-pressed="${d === DATE}">${esc(dayLabel(d, DOC.today))}</button>`).join('');
+  for (const b of $('days').querySelectorAll('button')) b.onclick = () => { DATE = b.dataset.d; render(); refocus('days', 'data-d', DATE); };
 }
 
 function goingChip(key) {

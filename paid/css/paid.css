@@ -71,6 +71,24 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
   outline: 2px solid var(--gold-2); outline-offset: 2px;
 }
 
+/* a11y/perf pass (Dec 15 2026, docs/a11y-perf-audit.md) */
+/* Links that look like buttons. Replaces <a><button></button></a>, which nests two interactive elements
+   (two tab stops, announced twice, invalid HTML). Same look as button / button.primary above. */
+a.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  padding: 9px 16px; border-radius: 10px; border: 1px solid var(--border-2); background: var(--surface-2);
+  color: var(--text); margin: 6px 6px 0 0; text-decoration: none;
+}
+a.btn:hover { border-color: rgba(245, 180, 76, .55); text-decoration: none; }
+a.btn.primary { background: var(--gold); border-color: var(--gold); color: #0a1420; font-weight: 700; }
+a.btn.primary:hover { background: var(--gold-2); border-color: var(--gold-2); }
+/* Visually hidden, still read by screen readers (page h1 on the full-screen 3D view). */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* 44 px tap targets (WCAG 2.5.5 / Apple HIG): the logo link in the top bar and stand-alone text links. */
+.pbar .brand { min-height: 44px; }
+.navlinks a { display: inline-flex; align-items: center; min-height: 44px; }
+.card button, .card select, #days button, #going button { min-height: 44px; }
+
 /* locked placeholder boxes (paid/js/placeholders.js; also used by gate.js on the free pages) */
 .b4u-locked {
   border: 1px dashed rgba(245, 180, 76, .55); border-radius: 12px; padding: 14px; margin: 10px 0; color: var(--text);

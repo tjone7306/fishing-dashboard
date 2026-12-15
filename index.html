@@ -1442,14 +1442,21 @@
     var btn = row.querySelector('[data-fish]');
     var chips = row.querySelector('[data-chips]');
     if(!btn || !chips) return;
+    btn.setAttribute('aria-expanded','false');
     btn.addEventListener('click', function(){
-      document.querySelectorAll('[data-chips].open').forEach(function(c){ if(c !== chips) c.classList.remove('open'); });
-      chips.classList.toggle('open');
+      document.querySelectorAll('[data-chips].open').forEach(function(c){
+        if(c === chips) return;
+        c.classList.remove('open');
+        var ob = c.parentElement && c.parentElement.querySelector('[data-fish]'); if(ob) ob.setAttribute('aria-expanded','false');
+      });
+      btn.setAttribute('aria-expanded', chips.classList.toggle('open') ? 'true' : 'false');
     });
     chips.querySelectorAll('.chip').forEach(function(chip){
+      chip.setAttribute('type','button');
       chip.addEventListener('click', function(){
         var val = chip.getAttribute('data-end');
         chips.classList.remove('open');
+        btn.setAttribute('aria-expanded','false');
         if(val === 'cancel') return;
         var hr = parseInt(val, 10);
         var lakeKey = row.getAttribute('data-lake');
@@ -2119,6 +2126,8 @@
       tile.__fdBound = true;
       tile.setAttribute('role','button');
       tile.setAttribute('tabindex','0');
+      tile.setAttribute('aria-expanded', tile.classList.contains('expanded') ? 'true' : 'false');
+      tile.setAttribute('aria-controls', detail.id || '');
       tile.addEventListener('click', function(ev){
         // ignore clicks on inner controls (the gauge SVG isn't interactive but be safe)
         var i = parseInt(tile.getAttribute('data-i'), 10);
@@ -2137,13 +2146,15 @@
 
   function toggle(i, tile){
     var was = tile.classList.contains('expanded');
-    grid.querySelectorAll('.fcst-tile.expanded').forEach(function(t){ t.classList.remove('expanded'); });
+    grid.querySelectorAll('.fcst-tile.expanded').forEach(function(t){ t.classList.remove('expanded'); t.setAttribute('aria-expanded','false'); });
     if (was) { detail.classList.remove('show'); detail.innerHTML = ''; return; }
     tile.classList.add('expanded');
+    tile.setAttribute('aria-expanded','true');
     render(i);
     detail.classList.add('show');
-    // smooth scroll into view on mobile
-    setTimeout(function(){ detail.scrollIntoView({behavior:'smooth', block:'nearest'}); }, 50);
+    // scroll into view on mobile (smooth only when the visitor allows motion)
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(function(){ detail.scrollIntoView({behavior: calm ? 'auto' : 'smooth', block:'nearest'}); }, 50);
   }
 
   function fmtTime(d){
@@ -2217,7 +2228,7 @@
   function bindClose(){
     var b = detail.querySelector('.fcst-detail-close');
     if (b) b.addEventListener('click', function(){
-      grid.querySelectorAll('.fcst-tile.expanded').forEach(function(t){ t.classList.remove('expanded'); });
+      grid.querySelectorAll('.fcst-tile.expanded').forEach(function(t){ t.classList.remove('expanded'); t.setAttribute('aria-expanded','false'); });
       detail.classList.remove('show'); detail.innerHTML = '';
     });
   }

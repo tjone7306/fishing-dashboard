@@ -8,7 +8,9 @@
 <link rel="icon" href="../favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Oswald headings: loaded without blocking first paint (system font until it arrives). -->
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="./css/paid.css">
 <style>
   main { max-width:760px; margin:0 auto; padding:16px 14px 40px; }
@@ -48,7 +50,7 @@
   <p class="muted" id="status">Loading&hellip;</p>
   <div id="locked" hidden></div>
   <div id="content">
-    <div id="days" aria-label="Day"></div>
+    <div id="days" role="group" aria-label="Day"></div>
     <div class="card">
       <h2>All 15 lakes compared</h2>
       <div id="table"></div>
@@ -63,12 +65,12 @@
       <p class="muted astro" id="astro"></p>
       <div id="best"></div>
       <div id="going" hidden></div>
-      <div id="hours" aria-label="Hour by hour bite index"></div>
+      <div id="hours" role="group" aria-label="Hour by hour bite index"></div>
       <p class="muted">Hour-by-hour index (0&ndash;100): solunar windows, sunrise and sunset, wind and cloud from the hourly
         forecast. Gold bars are the best two-hour windows. A guide, not a guarantee.</p>
     </div>
   </div>
-  <p class="muted"><a href="./pass.html">Your web pass</a> &middot; <a href="./3d.html">3D cross-sections</a></p>
+  <p class="muted navlinks"><a href="./pass.html">Your web pass</a> &middot; <a href="./3d.html">3D cross-sections</a></p>
 </main>
 <script type="module" src="./js/bite-page.js"></script>
 <script type="module" src="./js/chat-boot.js"></script>
