@@ -54,6 +54,10 @@
   .facts li:last-child{border-bottom:0}
   .facts .k{color:var(--muted);flex:0 0 auto;max-width:48%}
   .facts .v{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+  /* today's numbers are the first thing on the page: larger values, quieter labels, small 'data as of' row */
+  #live-stats .k{font-size:.92rem}
+  #live-stats .v{font-size:1.12rem;font-weight:700;color:#fff}
+  #live-stats li:last-child .v{font-size:.88rem;font-weight:500;color:var(--muted)}
   @media(max-width:520px){.tourneys li{display:block}.tourneys .k{display:block;max-width:none;font-size:.85rem}.tourneys .v{display:block;text-align:left}}
   .map-note{margin:6px 4px;font-size:.78rem;color:var(--muted);line-height:1.5}
   ul.bul{margin:0 0 12px;padding-left:20px}
@@ -122,17 +126,9 @@
   <h1>Apache Lake Fishing Report &amp; Water Level</h1>
   <p class="lead">Apache is the wild middle child of the Salt River chain — remote, scenic, and lightly pressured, with bass, walleye, and yellow bass in deep canyon water. Here's what to know before you launch — plus live conditions updated every day.</p>
 
-  <div class="card" id="map-card" style="padding:10px 10px 6px">
-    <img src="map.svg" alt="Apache Lake structure map with current water level, boat ramps, and seasonal fishing zones" width="900" height="848" style="width:100%;height:auto;border-radius:8px;display:block" decoding="async"/>
-    <p class="map-note">Waterline reflects the latest level reading (stylized — not for navigation). Fish zones are <b>general seasonal areas</b>, not exact spots, compiled from <a href="https://www.azgfd.com/fishing/" rel="noopener">AZGFD species lists &amp; lake guides</a> and published Arizona fishing reports. Water data: SRP/DWR, CAP, USACE.</p>
-  </div>
-
-  
   <div class="card live">
     <strong>Today's live conditions</strong>
-    <p>Current water level, percent-full, weather, and a daily bite rating for Apache are tracked on the b4u.fish dashboard.</p>
-    
-    <ul class="facts" id="live-stats" style="margin:10px 0 4px">
+    <ul class="facts" id="live-stats" aria-label="Today's live conditions" style="margin:10px 0 4px">
       <li><span class="k">Water level</span><span class="v" data-live="elev">1,909.44 ft (−4.56 ft vs full)</span></li>
       <li><span class="k">Percent full</span><span class="v" data-live="pct">95%</span></li>
       <li><span class="k">Storage</span><span class="v" data-live="stor">233,185 AF</span></li>
@@ -140,8 +136,14 @@
       <li><span class="k">Local forecast hi / lo</span><span class="v" data-live="wx">61° / 42°</span></li>
       <li><span class="k">Data as of</span><span class="v" data-live="asof">data 12/14 · 1d old · Dec 15, 2026</span></li>
     </ul>
+    <p style="margin:10px 0 0">Current water level, percent-full, weather, and a daily bite rating for Apache are tracked on the b4u.fish dashboard.</p>
     <!--app-teaser--><p class="note" data-app-teaser style="margin:8px 0 0;font-size:.82rem;color:var(--muted)">Wind-blown banks, satellite views, best times and ramp status are in the B4UFish iPhone app, coming soon.</p><!--/app-teaser-->
     <a class="btn" href="https://b4u.fish/">View live Apache conditions →</a>
+  </div>
+
+  <div class="card" id="map-card" style="padding:10px 10px 6px">
+    <img src="map.svg" alt="Apache Lake structure map with current water level, boat ramps, and seasonal fishing zones" width="900" height="848" style="width:100%;height:auto;border-radius:8px;display:block" decoding="async"/>
+    <p class="map-note">Waterline reflects the latest level reading (stylized — not for navigation). Fish zones are <b>general seasonal areas</b>, not exact spots, compiled from <a href="https://www.azgfd.com/fishing/" rel="noopener">AZGFD species lists &amp; lake guides</a> and published Arizona fishing reports. Water data: SRP/DWR, CAP, USACE.</p>
   </div>
 
   <!--upcoming-tournaments--><div class="card" data-upcoming-tournaments><strong>Upcoming tournaments</strong><ul class="facts tourneys" style="margin:10px 0 0"><li><span class="k">Wed, Feb 17, 2027</span><span class="v">Midweek Bass Anglers — Apache Lake · Ramp TBA</span></li><li><span class="k">Sat, Feb 27, 2027</span><span class="v">Weekend Warrior Bass Series Arizona Region — Apache Lake · Ramp TBA</span></li><li><span class="k">Sat, Mar 6–7, 2027</span><span class="v">Arizona Bass Federation Qualifier #4 — Apache Lake · Ramp TBA</span></li><li><span class="k">Sat, Mar 13, 2027</span><span class="v">Arizona Kayak Bass Nation AOY Event #4 / WCC Qualifier — Apache Lake · Ramp TBA</span></li><li><span class="k">Sat, Apr 10, 2027</span><span class="v">Arizona B.A.S.S. Nation Qualifier #4 — Apache Lake · Ramp Burnt Corral</span></li><li><span class="k">Sat, Apr 17, 2027</span><span class="v">American Bass Association Central Arizona Event 5 — Apache Lake · Ramp TBA</span></li><li><span class="k">Sat, May 15, 2027</span><span class="v">Roostertales Bass Club — Apache Lake · Ramp TBA</span></li><li><span class="k">Sat, Sep 18, 2027</span><span class="v">Roostertales Bass Club — Apache Lake · Ramp TBA</span></li><li><span class="k">Wed, Nov 17, 2027</span><span class="v">Midweek Bass Anglers — Apache Lake · Ramp TBA</span></li></ul></div><!--/upcoming-tournaments-->

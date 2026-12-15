@@ -503,6 +503,12 @@ def lake_issues(root: Path = REPO):
                     add(f"footer lacks {need}")
             if not re.search(r"always confirm (road and )?park status before you go", foot.group(1)):
                 add("footer lacks the 'always confirm park status before you go' line")
+        # today's numbers come before the (tall) map, so they are on the first screen
+        i_live, i_map = text.find('id="live-stats"'), text.find('id="map-card"')
+        if i_live < 0 or i_map < 0 or i_live > i_map:
+            add("live stats list is not above the map card")
+        if not re.search(r'<ul class="facts" id="live-stats" aria-label="[^"]+"', text):
+            add("live stats list has no aria-label")
         if not re.search(r'<img src="map\.svg" alt="[^"]{20,}" width="\d+" height="\d+"', text):
             add("map image lacks alt text or width/height")
         if not (root / rel.parent / "map.svg").is_file():
