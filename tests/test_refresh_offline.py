@@ -166,6 +166,14 @@ class RefreshOffline(unittest.TestCase):
         for p in self.pages():
             self.assertEqual(skeleton(self.before[p]), skeleton((self.site / p).read_text(encoding="utf-8")), p)
 
+    def test_web_pass_footer_link_and_hook_survive_refresh(self):
+        """The static footer link to the web pass and the gate.js hook are kept by the daily refresh."""
+        h = (self.site / "index.html").read_text(encoding="utf-8")
+        footer = re.search(r'<footer id="lake-links"[^>]*>.*?</footer>', h, re.S).group(0)
+        self.assertRegex(footer, r'<a href="/paid/pass\.html"[^>]*>Web pass · free trial</a>')
+        self.assertEqual(h.count('<script type="module" src="/paid/js/gate.js"></script>'), 1)
+        self.assertNotIn("id" + "0000000000", h)
+
     def test_lakes_json_written_and_valid(self):
         doc = json.loads((self.site / "lakes.json").read_text(encoding="utf-8"))
         self.assertEqual([lk["key"] for lk in doc["lakes"]], refresh.LAKES7)

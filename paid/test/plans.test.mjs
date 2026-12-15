@@ -66,13 +66,14 @@ test('home lake cards: chips only for lakes the Worker returned; idempotent', { 
   assert.equal(await addGoingChips(d, async () => ({ ok: false, status: 404, body: {} }), now), 0);
 });
 
+// SOCIAL_PLANS ships ON (see the first test), so this forces it off through the cfg applyGate accepts.
 test('flag off: applyGate makes no /plans call even for a paid user', { skip: !JSDOM }, async () => {
   const dom = new JSDOM(read('index.html'));
   const calls = [];
   const saved = globalThis.fetch;
   globalThis.fetch = async (u) => { calls.push(String(u)); return new Response('{}'); };
   try {
-    applyGate(dom.window.document, { userAgent: 'x', maxTouchPoints: 0 }, PAID_CONFIG, live());
+    applyGate(dom.window.document, { userAgent: 'x', maxTouchPoints: 0 }, { ...PAID_CONFIG, SOCIAL_PLANS: false }, live());
     await new Promise((r) => setTimeout(r, 10));
   } finally { globalThis.fetch = saved; }
   assert.deepEqual(calls.filter((u) => u.includes('/plans')), []);

@@ -14,8 +14,17 @@
 //  1. Adds locked PLACEHOLDER previews of the premium features (3D cross-section, statewide bite
 //     scores, hourly best times) for people without a pass. Grey boxes with a lock, never blurred
 //     real values: no premium value is ever in the page.
-//  2. Device-aware call to action: iPhone/iPad -> the B4UFish app (App Store); Android/desktop -> the
-//     web pass trial. (iPadOS reports "Macintosh"; maxTouchPoints catches it.)
+//  2. Device-aware call to action: iPhone/iPad -> the B4UFish app, but ONLY once PAID_CONFIG.APP_STORE_URL
+//     is set (B4UFish is not public on the App Store yet); until then every device, iPhone included,
+//     gets the web pass trial. (iPadOS reports "Macintosh"; maxTouchPoints catches it.)
+//  2b. Top offer line: one slim navy + gold link under the bite headline at the top of the page.
+//     No pop-up, no animation, no dismiss; nothing is hidden or moved (one added <a> in the hero copy).
+//      - no pass or trial (state 'none', not a bumped device): the free-trial line -> /paid/pass.html;
+//      - an ended TRIAL (state 'expired', kind 'trial'): "Your trial ended. Keep it for <price>" ->
+//        /paid/pass.html#buy (the buy button). Nobody who used a trial is offered "Try free" again:
+//        the locked boxes say "Keep it for <price>" too, and an ended paid pass (or a Worker 'free'
+//        token, which cannot tell a lapsed trial from a lapsed pass) gets "Renew or restore";
+//      - pass / trial holders and bumped devices: no line (they keep the pass bar).
 //  3. Success / restore bar: pass or trial holders get a small "Web pass active" bar with links to
 //     the paid pages; an ended pass or trial gets a "Renew or restore" link to the pass page.
 //  3b. Signed-in name: the pass bar ends with "Signed in as <name>" (screen name, Checkout name or
@@ -106,11 +115,50 @@ export function heroFriendly(doc, profile) {
   return p;
 }
 
+/** Top-line text + link for a pass state (2b above), or null when the state gets no line. */
+export function offerFor(st, cfg = PAID_CONFIG) {
+  const c = cfg || PAID_CONFIG;
+  if (st.state === 'none' && !st.signedOut) {
+    const days = c.TRIAL_DAYS || PAID_CONFIG.TRIAL_DAYS;
+    return { href: '/paid/pass.html', text: `3D lake views + bite scores. Free ${days} days\u00a0\u2192` };
+  }
+  if (st.state === 'expired' && st.kind === 'trial') {
+    return { href: '/paid/pass.html#buy', text: `Your trial ended. Keep it for ${c.PRICE_TEXT || PAID_CONFIG.PRICE_TEXT}\u00a0\u2192` };
+  }
+  return null;
+}
+
+/** Locked-box link for an ended pass or trial (never a trial offer), or null to keep the default. */
+export function lockedLinkFor(st, cfg = PAID_CONFIG) {
+  if (st.state !== 'expired') return null;
+  if (st.kind === 'trial') return { href: '/paid/pass.html#buy', text: `Keep it for ${(cfg && cfg.PRICE_TEXT) || PAID_CONFIG.PRICE_TEXT}` };
+  return { href: '/paid/pass.html', text: 'Renew or restore' };
+}
+
+/** The top offer line (2b above). Returns the added element or null (no line for this state, no
+ * hero headline, or already there). */
+export function heroOffer(doc, cfg = PAID_CONFIG, st = { state: 'none' }) {
+  if (typeof doc.querySelector !== 'function') return null;
+  const o = offerFor(st, cfg);
+  if (!o) return null;
+  const copy = doc.querySelector('#hero .hx-copy');
+  const hl = copy && copy.querySelector('.hx-hl');
+  if (!hl || copy.querySelector('.b4u-offer')) return null;
+  const a = doc.createElement('a');
+  a.className = 'b4u-offer';
+  a.href = o.href;
+  a.textContent = o.text;
+  // Site navy + gold, same values as the pass bar and the locked boxes. Static: no animation.
+  a.style.cssText = 'display:inline-block;box-sizing:border-box;max-width:100%;margin:10px 0 0;padding:6px 12px;border-radius:10px;background:rgba(19,32,46,.92);border:1px solid rgba(245,180,76,.55);color:#ffc56b;font:600 14px/1.35 system-ui,sans-serif;text-decoration:none;text-shadow:none;overflow-wrap:anywhere';
+  hl.after(a);
+  return a;
+}
+
 export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, token = getToken(), profile = getProfile()) {
   const st = passState(token);
   if (st.state === 'none' && signedOutReason() === 'device_removed') st.signedOut = 'device_removed';
   const entitled = st.state === 'paid' || st.state === 'trial';
-  const cta = ctaTarget(nav);
+  const cta = ctaTarget(nav, cfg);
   if (!cfg || !cfg.PAID_UI_ON_FREE_PAGES) return { inert: true, entitled, cta, added: 0 };
   const added = [];
   const host = doc.getElementById('b4u-premium-previews') || doc.body;
@@ -119,12 +167,18 @@ export function applyGate(doc = document, nav = navigator, cfg = PAID_CONFIG, to
   if (bar) { host.appendChild(bar); added.push(bar); }
   const line = entitled ? heroFriendly(doc, who) : null;
   if (line) added.push(line);
+  const offer = heroOffer(doc, cfg, st);
+  if (offer) added.push(offer);
   if (!entitled) {
-    for (const f of PREMIUM_PREVIEWS) { const b = placeholderBox(doc, f, cta); host.appendChild(b); added.push(b); }
+    // An ended pass or trial is never offered a trial: swap the box's trial link for keep / renew
+    // (an App Store link, when there is one, stays as it is).
+    const ended = lockedLinkFor(st, cfg);
+    const box = (f) => placeholderBox(doc, f, cta, cfg, ended);
+    for (const f of PREMIUM_PREVIEWS) { const b = box(f); host.appendChild(b); added.push(b); }
     if (cfg.PAYWALL_HIDES_FREE_FEATURES) {
       for (const sel of FREE_FEATURE_SELECTORS) {
         for (const el of doc.querySelectorAll(sel)) {
-          const b = placeholderBox(doc, { title: 'Part of the web pass', text: '' }, cta);
+          const b = box({ title: 'Part of the web pass', text: '' });
           el.replaceWith(b); // the element is removed, not blurred
           added.push(b);
         }
