@@ -26,9 +26,10 @@ FIREBASE_WEB_API_KEY = ""
 POSTHOG_HOST = "https://us.i.posthog.com"
 POSTHOG_PROJECT_KEY = ""
 # "Who's going" plan counts (src/plans.js, SOCIAL.md). OFF: every /plans/* route is a 404 and the cron
-# skips it. "on" enables it; keep paid/js/paid-config.js SOCIAL_PLANS in step.
-SOCIAL_PLANS = "off"
-SOCIAL_PLANS_TRIAL = "false"     # "true" = trial accounts may mark plans too (paid only by default)
+# skips it. GET /plans/public (anonymous 3+ counts for lake pages and the app) is a 404 too.
+# "on" enables it; keep paid/js/paid-config.js SOCIAL_PLANS in step.
+SOCIAL_PLANS = "on"
+SOCIAL_PLANS_TRIAL = "true"      # trials count (Tim, Dec 13 2026); "false" = trials can only view
 SOCIAL_PLANS_MIN_SHOW = "3"      # cold start: a lake shows nothing until this many members plan it
 # 1:1 member chat (src/chat/, docs/chat-api.md). OFF: every /chat/* route is a 404 (no auth, no D1, no DO).
 # CHAT RELEASE GATE (Tim, Dec 13 2026): do NOT set "on" until BOTH the web chat client
@@ -48,6 +49,9 @@ APP_STORE_PRODUCT_IDS = "com.tim.lakeglance.yearly"
 APPLE_SIWA_AUDIENCES = "com.tim.lakeglance"   # identity token "aud"; add the web Services ID here if web SIWA comes later
 APP_STORE_ALLOW_SANDBOX = "false" # "true" = accept Sandbox/Xcode transactions (TestFlight testing only; they are free)
 APPLE_SIWA_REVOKE = "off"         # account deletion revokes SIWA tokens (stub tonight; needs APPLE_TEAM_ID, APPLE_SIWA_KEY_ID, APPLE_SIWA_CLIENT_ID + secret)
+APPLE_TEAM_ID = "YQSW5M45FS"        # public Team ID (not a secret)
+APPLE_SIWA_KEY_ID = "DC8F92HXUH"    # Sign in with Apple key id; the .p8 itself is the Worker secret APPLE_SIWA_PRIVATE_KEY
+APPLE_SIWA_CLIENT_ID = "com.tim.lakeglance"
 # --- C1 "Your lake turned on" alerts (src/alerts/, docs/SOCIAL-ALERTS.md). OFF: every /alerts/* route is a 404
 # and the cron skips it. Uses the CHAT_DB database (apply migrations/0100_alerts.sql before enabling) and the
 # hourly cron below. Secrets for later (never here): VAPID_PRIVATE_KEY, ALERTS_CRON_SECRET.
@@ -96,7 +100,7 @@ namespace_id = "1003"
 [[d1_databases]]
 binding = "CHAT_DB"
 database_name = "b4ufish-chat"
-database_id = "00000000-0000-0000-0000-000000000000"   # PLACEHOLDER: create before enabling
+database_id = "90690abd-9330-4c75-afdc-a2e5b9a7803d"   # created Dec 13 2026 ~9:03 PM Arizona (free D1, migrations 0001-0003 applied)
 migrations_dir = "migrations"
 
 # One Durable Object per 1:1 thread (WebSocket Hibernation; holds sockets only, D1 has the history).

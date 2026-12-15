@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#0a1420" />
 <title>Phoenix-Area Lake Fishing Guides — b4u.fish</title>
-<meta name="description" content="Fishing guides and live water levels for the seven Phoenix-area lakes: Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo. Species, seasonal patterns, and directions." />
+<meta name="description" content="Fishing guides and live water levels for seven Phoenix-area lakes: Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett and Alamo. Species, seasons and directions." />
 <link rel="canonical" href="https://b4u.fish/lake/az/" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="b4u.fish" />
@@ -13,12 +13,16 @@
 <meta property="og:description" content="Fishing guides and live water levels for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo." />
 <meta property="og:url" content="https://b4u.fish/lake/az/" />
 <meta property="og:image" content="https://b4u.fish/og-b4u-v2.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Phoenix-Area Lake Fishing Guides" />
 <meta name="twitter:description" content="Guides and live water levels for the seven Phoenix-area lakes, including Alamo." />
 <meta name="twitter:image" content="https://b4u.fish/og-b4u-v2.png" />
 <meta name="twitter:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard" />
-<link rel="icon" href="https://b4u.fish/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon-b4u.png" />
 <style>
   :root{
     --bg:#0a1420; --surface:#13202e; --surface-2:#18293a;
@@ -30,24 +34,31 @@
   body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.6;font-size:16px;-webkit-font-smoothing:antialiased}
   a{color:var(--accent);text-decoration:none}
   a:hover,a:focus{text-decoration:underline}
-  .wrap{max-width:760px;margin:0 auto;padding:20px 16px 64px}
-  .crumb{font-size:.82rem;color:var(--muted);margin-bottom:14px}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  main{display:block}
+  .wrap{max-width:760px;margin:0 auto;padding:8px 16px 64px}
+  .crumb{font-size:.85rem;color:var(--muted);margin-bottom:2px}
+  .crumb a{display:inline-block;padding:12px 2px}
   h1{font-size:1.7rem;font-weight:700;letter-spacing:-.3px;margin:0 0 8px}
   .lead{font-size:1.05rem;color:var(--text);margin:0 0 22px}
   .lakes{list-style:none;padding:0;margin:0;display:grid;gap:12px}
   @media(min-width:560px){.lakes{grid-template-columns:1fr 1fr}}
   .lakes a{display:block;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;color:var(--text)}
   .lakes a:hover{text-decoration:none;border-color:rgba(94,180,231,.4)}
-  .lakes .name{font-weight:700;font-size:1.05rem;color:var(--accent)}
-  .lakes .meta{color:var(--muted);font-size:.88rem;margin-top:2px}
-  footer{margin-top:30px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}
+  .lakes .name{display:block;font-weight:700;font-size:1.05rem;color:var(--accent)}
+  .lakes .meta{display:block;color:var(--muted);font-size:.88rem;margin-top:2px}
+  footer{margin-top:30px;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}
+  .foot-nav{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 4px}
+  .foot-nav a{display:inline-block;padding:12px 0}
 </style>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Phoenix-Area Lake Fishing Guides","url":"https://b4u.fish/lake/az/","description":"Fishing guides and live water levels for the seven Phoenix-area lakes: Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo.","dateModified":"2026-12-13T12:00:27-07:00"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"CollectionPage","name":"Phoenix-Area Lake Fishing Guides","url":"https://b4u.fish/lake/az/","description":"Fishing guides and live water levels for seven Phoenix-area lakes: Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett and Alamo. Species, seasons and directions.","dateModified":"2026-12-15T12:37:32-07:00"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"b4u.fish","item":"https://b4u.fish/"},{"@type":"ListItem","position":2,"name":"Arizona Lakes","item":"https://b4u.fish/lake/az/"}]},{"@type":"ItemList","name":"Phoenix-area lake fishing guides","numberOfItems":7,"itemListElement":[{"@type":"ListItem","position":1,"name":"Lake Pleasant","url":"https://b4u.fish/lake/az/lake-pleasant/"},{"@type":"ListItem","position":2,"name":"Roosevelt Lake","url":"https://b4u.fish/lake/az/roosevelt/"},{"@type":"ListItem","position":3,"name":"Apache Lake","url":"https://b4u.fish/lake/az/apache/"},{"@type":"ListItem","position":4,"name":"Canyon Lake","url":"https://b4u.fish/lake/az/canyon/"},{"@type":"ListItem","position":5,"name":"Saguaro Lake","url":"https://b4u.fish/lake/az/saguaro/"},{"@type":"ListItem","position":6,"name":"Bartlett Lake","url":"https://b4u.fish/lake/az/bartlett/"},{"@type":"ListItem","position":7,"name":"Alamo Lake","url":"https://b4u.fish/lake/az/alamo/"}]}]}</script>
 </head>
 <body>
 <div class="wrap">
 
-  <nav class="crumb"><a href="https://b4u.fish/">b4u.fish</a> › Arizona Lakes</nav>
+  <nav class="crumb" aria-label="Breadcrumb"><a href="https://b4u.fish/">b4u.fish</a> › <span aria-current="page">Arizona Lakes</span></nav>
+
+  <main>
 
   <h1>Phoenix-Area Lake Fishing Guides</h1>
   <p class="lead">Live water levels, a daily bite rating, and tournament schedules for the seven lakes around Phoenix — plus a quick guide to each. Tap a lake for species, seasonal patterns, and directions, or open the <a href="https://b4u.fish/">live dashboard</a>.</p>
@@ -62,7 +73,10 @@
     <li><a href="https://b4u.fish/lake/az/alamo/"><span class="name">Alamo Lake</span><span class="meta">Largemouth, crappie, catfish · Bill Williams River (USACE)</span></a></li>
   </ul>
 
+  </main>
+
   <footer>
+    <p class="foot-nav"><a href="https://b4u.fish/">Live dashboard</a> <a href="https://b4u.fish/lake/az/">All Arizona lakes</a> <a href="https://b4u.fish/add-to-home/">Add to Home Screen</a> <a href="https://b4u.fish/privacy/">Privacy</a></p>
     <p>Live data on the <a href="https://b4u.fish/">b4u.fish dashboard</a> is sourced from CAP, SRP/DWR, NWS Phoenix, and USNO moon data. Always confirm park status before you go.</p>
   </footer>
 

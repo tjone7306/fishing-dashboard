@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0a1420" />
+<title>Use b4u.fish like an app: Add to Home Screen — b4u.fish</title>
+<meta name="description" content="Put b4u.fish on your phone's Home Screen so it opens full screen like an app. Steps for iPhone Safari, iPhone Chrome, Android Chrome and Samsung Internet." />
+<link rel="canonical" href="https://b4u.fish/add-to-home/" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="b4u.fish" />
+<meta property="og:title" content="Use b4u.fish like an app" />
+<meta property="og:description" content="Add b4u.fish to your Home Screen on iPhone or Android. It opens full screen with its own icon." />
+<meta property="og:url" content="https://b4u.fish/add-to-home/" />
+<meta property="og:image" content="https://b4u.fish/og-b4u-v2.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Use b4u.fish like an app" />
+<meta name="twitter:description" content="Add b4u.fish to your Home Screen on iPhone or Android in a few taps." />
+<meta name="twitter:image" content="https://b4u.fish/og-b4u-v2.png" />
+<meta name="twitter:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon-b4u.png" />
+<!-- Same web-app tags as the dashboard, so adding to the Home Screen from this page still
+     installs the dashboard (the manifest's start_url is the site root). -->
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="B4U.FISH" />
+<style>
+  :root{
+    --bg:#0a1420; --surface:#13202e; --surface-2:#18293a;
+    --border:rgba(255,255,255,.08); --text:#eaf1f8; --muted:#8ea6be;
+    --accent:#5eb4e7; --amber:#f5b44c;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55;font-size:17px;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover,a:focus{text-decoration:underline}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  main{display:block}
+  [hidden]{display:none !important}
+  .wrap{max-width:760px;margin:0 auto;padding:8px 16px 64px}
+  .crumb{font-size:.85rem;color:var(--muted);margin-bottom:2px}
+  .crumb a{display:inline-block;padding:12px 2px}
+  h1{font-size:1.8rem;font-weight:700;letter-spacing:-.3px;line-height:1.2;margin:0 0 8px}
+  .lead{font-size:1.1rem;margin:0 0 20px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:0 0 14px}
+  h2{font-size:1.25rem;font-weight:700;margin:0 0 4px;color:var(--accent)}
+  .card p{margin:0 0 8px}
+  .card p:last-child{margin-bottom:0}
+  .note{color:var(--muted);font-size:.95rem}
+
+  /* Already installed */
+  .installed{display:flex;gap:14px;align-items:center;border-color:rgba(245,180,76,.45)}
+  .installed img{width:60px;height:60px;border-radius:14px;flex-shrink:0}
+  .installed b{display:block;font-size:1.2rem}
+
+  /* Tabs (the tab row only shows once the script has turned the sections into tabs) */
+  .tabs{display:none;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+  .js-tabs .tabs{display:grid}
+  @media(min-width:640px){.tabs{grid-template-columns:repeat(4,1fr)}}
+  .tab{appearance:none;-webkit-appearance:none;font:inherit;font-size:1rem;font-weight:700;line-height:1.2;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 8px;min-height:56px;cursor:pointer}
+  .tab small{display:block;font-size:.82rem;font-weight:600;color:var(--muted)}
+  .tab[aria-selected="true"]{background:var(--surface-2);border-color:var(--amber);box-shadow:inset 0 -3px 0 var(--amber)}
+  .tab[aria-selected="true"] small{color:var(--amber)}
+
+  /* Steps */
+  .steps{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+  .step{display:grid;grid-template-columns:76px 1fr;gap:14px;align-items:center;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px}
+  .step .art{width:76px;height:76px;border-radius:14px;background:#0e1a27;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--accent)}
+  .step .art svg{width:48px;height:48px;display:block}
+  .step .art img{width:54px;height:54px;border-radius:12px;display:block}
+  .step .n{display:block;font-size:.82rem;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--amber)}
+  .step .t{display:block;font-size:1.15rem;font-weight:700;line-height:1.3}
+  .step .d{display:block;color:var(--muted);font-size:.97rem;margin-top:2px}
+  .step .d b{color:var(--text)}
+
+  /* One-tap install (Android, only when the browser offers it) */
+  .install{border-color:rgba(245,180,76,.45)}
+  .install-btn{appearance:none;-webkit-appearance:none;font:inherit;font-size:1.15rem;font-weight:800;color:#0a1420;background:var(--amber);border:0;border-radius:12px;padding:14px 22px;min-height:52px;width:100%;cursor:pointer;margin-top:6px}
+  .install-btn:hover{filter:brightness(1.07)}
+
+  footer{margin-top:30px;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}
+  .foot-nav{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 4px}
+  .foot-nav a{display:inline-block;padding:12px 0}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"Use b4u.fish like an app","url":"https://b4u.fish/add-to-home/","description":"Put b4u.fish on your phone's Home Screen so it opens full screen like an app. Steps for iPhone Safari, iPhone Chrome, Android Chrome and Samsung Internet.","isPartOf":{"@type":"WebSite","name":"b4u.fish","url":"https://b4u.fish/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"b4u.fish","item":"https://b4u.fish/"},{"@type":"ListItem","position":2,"name":"Add to Home Screen","item":"https://b4u.fish/add-to-home/"}]}]}</script>
+</head>
+<body>
+
+<!-- Step illustrations: simple line icons (not screenshots). Defined once, reused per step. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-share" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M24 30V7"/><path d="M15.5 15.5 24 7l8.5 8.5"/><path d="M17 21h-4a3 3 0 0 0-3 3v14a3 3 0 0 0 3 3h22a3 3 0 0 0 3-3V24a3 3 0 0 0-3-3h-4"/>
+    </symbol>
+    <symbol id="i-add-square" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="8" y="8" width="32" height="32" rx="8"/><path d="M24 16v16M16 24h16"/>
+    </symbol>
+    <symbol id="i-confirm" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="14" width="38" height="20" rx="10"/><path d="m17 24 5 5 9-10"/>
+    </symbol>
+    <symbol id="i-dots-v" viewBox="0 0 48 48" fill="currentColor">
+      <circle cx="24" cy="10" r="4"/><circle cx="24" cy="24" r="4"/><circle cx="24" cy="38" r="4"/>
+    </symbol>
+    <symbol id="i-menu" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+      <path d="M9 13h30M9 24h30M9 35h30"/>
+    </symbol>
+    <symbol id="i-phone-add" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="12" y="4" width="24" height="40" rx="5"/><path d="M24 15v13"/><path d="m18 22.5 6 6 6-6"/><path d="M19 35h10"/>
+    </symbol>
+    <symbol id="i-safari" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="24" cy="24" r="18"/><path d="m31 17-4 10-10 4 4-10z"/>
+    </symbol>
+    <symbol id="i-globe" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="24" cy="24" r="18"/><path d="M6 24h36"/><path d="M24 6c6 5 6 31 0 36M24 6c-6 5-6 31 0 36"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+
+  <nav class="crumb" aria-label="Breadcrumb"><a href="https://b4u.fish/">b4u.fish</a> › <span aria-current="page">Add to Home Screen</span></nav>
+
+  <main>
+
+  <h1>Use b4u.fish like an app</h1>
+
+  <!-- Shown instead of the guide when the page is already running from the Home Screen. -->
+  <div class="card installed" id="installed-note" hidden>
+    <img src="/icon-b4u-192.png" alt="" width="60" height="60" />
+    <p><b>You're all set.</b> b4u.fish is already on your Home Screen and running like an app. <a href="https://b4u.fish/">Open the live dashboard</a></p>
+  </div>
+
+  <div id="guide">
+
+  <p class="lead">Add b4u.fish to your phone's Home Screen. It gets its own B4U icon and opens full screen, with no address bar. It's free and takes about 10 seconds. Nothing to download from a store.</p>
+
+  <div class="card install" id="install-card" hidden>
+    <h2>One-tap install</h2>
+    <p>Your browser can add b4u.fish for you.</p>
+    <button class="install-btn" id="install-btn" type="button">Install b4u.fish</button>
+  </div>
+
+  <p class="note" id="desktop-note" hidden>You're on a computer. Open <b>b4u.fish</b> on your phone, then follow the steps for your phone and browser.</p>
+
+  <div class="tabs" role="tablist" aria-label="Choose your phone and browser">
+    <button class="tab" role="tab" type="button" id="tab-iphone-safari" aria-controls="iphone-safari" aria-selected="true">iPhone<small>Safari</small></button>
+    <button class="tab" role="tab" type="button" id="tab-iphone-chrome" aria-controls="iphone-chrome" aria-selected="false" tabindex="-1">iPhone<small>Chrome</small></button>
+    <button class="tab" role="tab" type="button" id="tab-android-chrome" aria-controls="android-chrome" aria-selected="false" tabindex="-1">Android<small>Chrome</small></button>
+    <button class="tab" role="tab" type="button" id="tab-samsung" aria-controls="samsung" aria-selected="false" tabindex="-1">Samsung<small>Internet</small></button>
+  </div>
+
+  <section class="card panel" id="iphone-safari" aria-labelledby="h-iphone-safari">
+    <h2 id="h-iphone-safari">iPhone: Safari</h2>
+    <ol class="steps">
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-safari"/></svg></span>
+        <span><span class="n">Step 1</span><span class="t">Open b4u.fish in Safari</span><span class="d">Go to the main page, <b>b4u.fish</b>.</span></span></li>
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-share"/></svg></span>
+        <span><span class="n">Step 2</span><span class="t">Tap the Share button</span><span class="d">The square with an arrow pointing up. If you don't see it, tap the <b>•••</b> button first.</span></span></li>
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-add-square"/></svg></span>
+        <span><span class="n">Step 3</span><span class="t">Tap Add to Home Screen</span><span class="d">Scroll down the list to find it.</span></span></li>
+      <li class="step"><span class="art"><img src="/icon-b4u-192.png" alt="" width="54" height="54" loading="lazy" /></span>
+        <span><span class="n">Step 4</span><span class="t">Tap Add</span><span class="d">The B4U icon appears on your Home Screen. Tap it to open b4u.fish full screen.</span></span></li>
+    </ol>
+  </section>
+
+  <section class="card panel" id="iphone-chrome" aria-labelledby="h-iphone-chrome">
+    <h2 id="h-iphone-chrome">iPhone: Chrome</h2>
+    <p class="note">Needs iOS 16.4 or later. On an older iPhone, use Safari instead.</p>
+    <ol class="steps">
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-globe"/></svg></span>
+        <span><span class="n">Step 1</span><span class="t">Open b4u.fish in Chrome</span><span class="d">Go to the main page, <b>b4u.fish</b>.</span></span></li>
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-share"/></svg></span>
+        <span><span class="n">Step 2</span><span class="t">Tap the Share button</span><span class="d">The square with an arrow pointing up, at the end of the address bar.</span></span></li>
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-add-square"/></svg></span>
+        <span><span class="n">Step 3</span><span class="t">Tap Add to Home Screen</span><span class="d">Scroll down the list to find it.</span></span></li>
+      <li class="step"><span class="art"><img src="/icon-b4u-192.png" alt="" width="54" height="54" loading="lazy" /></span>
+        <span><span class="n">Step 4</span><span class="t">Tap Add</span><span class="d">The B4U icon appears on your Home Screen.</span></span></li>
+    </ol>
+  </section>
+
+  <section class="card panel" id="android-chrome" aria-labelledby="h-android-chrome">
+    <h2 id="h-android-chrome">Android: Chrome</h2>
+    <ol class="steps">
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-globe"/></svg></span>
+        <span><span class="n">Step 1</span><span class="t">Open b4u.fish in Chrome</span><span class="d">Go to the main page, <b>b4u.fish</b>.</span></span></li>
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-dots-v"/></svg></span>
+        <span><span class="n">Step 2</span><span class="t">Tap the menu</span><span class="d">The three dots at the top right.</span></span></li>
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-phone-add"/></svg></span>
+        <span><span class="n">Step 3</span><span class="t">Tap Add to Home screen or Install app</span><span class="d">Your phone shows one or the other. Both do the same thing.</span></span></li>
+      <li class="step"><span class="art"><img src="/icon-b4u-192.png" alt="" width="54" height="54" loading="lazy" /></span>
+        <span><span class="n">Step 4</span><span class="t">Tap Install or Add</span><span class="d">The B4U icon appears on your Home screen.</span></span></li>
+    </ol>
+  </section>
+
+  <section class="card panel" id="samsung" aria-labelledby="h-samsung">
+    <h2 id="h-samsung">Samsung Internet</h2>
+    <ol class="steps">
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-globe"/></svg></span>
+        <span><span class="n">Step 1</span><span class="t">Open b4u.fish in Samsung Internet</span><span class="d">Go to the main page, <b>b4u.fish</b>.</span></span></li>
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-menu"/></svg></span>
+        <span><span class="n">Step 2</span><span class="t">Tap the menu</span><span class="d">The three lines at the bottom right.</span></span></li>
+      <li class="step"><span class="art"><svg aria-hidden="true"><use href="#i-add-square"/></svg></span>
+        <span><span class="n">Step 3</span><span class="t">Tap Add to, then Home screen</span><span class="d">On some phones it says <b>Add page to</b>.</span></span></li>
+      <li class="step"><span class="art"><img src="/icon-b4u-192.png" alt="" width="54" height="54" loading="lazy" /></span>
+        <span><span class="n">Step 4</span><span class="t">Tap Add</span><span class="d">The B4U icon appears on your Home screen.</span></span></li>
+    </ol>
+  </section>
+
+  <section class="card" aria-labelledby="h-good">
+    <h2 id="h-good">Good to know</h2>
+    <p>The Home Screen icon opens the same live b4u.fish dashboard, always up to date. To remove it, press and hold the icon and choose Remove or Delete.</p>
+    <p>Looking for Home Screen widgets on iPhone? See <a href="https://b4u.fish/widgets/">B4UFish iPhone widgets</a>.</p>
+  </section>
+
+  </div>
+
+  </main>
+
+  <footer>
+    <p class="foot-nav"><a href="https://b4u.fish/">Live dashboard</a> <a href="https://b4u.fish/lake/az/">All Arizona lakes</a> <a href="https://b4u.fish/add-to-home/">Add to Home Screen</a> <a href="https://b4u.fish/widgets/">iPhone widgets</a> <a href="https://b4u.fish/privacy/">Privacy</a></p>
+  </footer>
+
+</div>
+<script>
+(function(){
+  var ids = ['iphone-safari','iphone-chrome','android-chrome','samsung'];
+  var $ = function(id){ return document.getElementById(id); };
+
+  // Already running from the Home Screen: show the note, hide the guide.
+  var standalone = false;
+  try {
+    standalone = window.navigator.standalone === true ||
+      (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches ||
+                             window.matchMedia('(display-mode: fullscreen)').matches));
+  } catch (e) {}
+  function showInstalled(){ $('installed-note').hidden = false; $('guide').hidden = true; }
+  if (standalone) { showInstalled(); return; }
+
+  // Which tab first: a #hash wins, else the phone and browser we can see.
+  function detect(){
+    var ua = navigator.userAgent || '';
+    var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (ios) return /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) ? 'iphone-chrome' : 'iphone-safari';
+    if (/Android/.test(ua)) return /SamsungBrowser/.test(ua) ? 'samsung' : 'android-chrome';
+    return null;
+  }
+  var fromHash = (location.hash || '').slice(1);
+  var detected = detect();
+  var first = ids.indexOf(fromHash) !== -1 ? fromHash : (detected || ids[0]);
+  if (!detected) $('desktop-note').hidden = false;
+
+  function select(id, focus){
+    ids.forEach(function(k){
+      var on = k === id, tab = $('tab-' + k);
+      $(k).hidden = !on;
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.tabIndex = on ? 0 : -1;
+      if (on && focus) tab.focus();
+    });
+  }
+  document.documentElement.classList.add('js-tabs');
+  ids.forEach(function(k, i){
+    var tab = $('tab-' + k);
+    $(k).setAttribute('role', 'tabpanel');
+    tab.addEventListener('click', function(){ select(k); });
+    tab.addEventListener('keydown', function(e){
+      var d = e.key === 'ArrowRight' ? 1 : (e.key === 'ArrowLeft' ? -1 : 0);
+      if (!d) return;
+      e.preventDefault();
+      select(ids[(i + d + ids.length) % ids.length], true);
+    });
+  });
+  select(first);
+
+  // Android: one-tap install, only when the browser offers it.
+  var deferred = null;
+  window.addEventListener('beforeinstallprompt', function(e){
+    if (detected && detected.indexOf('iphone') === 0) return;   // iPhone browsers have no install prompt
+    e.preventDefault();
+    deferred = e;
+    $('install-card').hidden = false;
+  });
+  $('install-btn').addEventListener('click', function(){
+    if (!deferred) return;
+    var p = deferred;
+    deferred = null;
+    $('install-card').hidden = true;
+    try { p.prompt(); } catch (err) {}
+  });
+  window.addEventListener('appinstalled', showInstalled);
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){ navigator.serviceWorker.register('/sw.js').catch(function(){}); });
+  }
+})();
+</script>
+<!--b4u-pageviews--><script src="/pv.js" defer></script><!--/b4u-pageviews-->
+</body>
+</html>

@@ -18,12 +18,12 @@ const P = await import('../js/plans.js');
 const { PAID_CONFIG } = await import('../js/paid-config.js');
 const { applyGate, addGoingChips, phxToday } = await import('../js/gate.js');
 
-test('ships OFF: client flag false, Worker var off', () => {
-  assert.equal(PAID_CONFIG.SOCIAL_PLANS, false);
-  assert.equal(P.plansOn(PAID_CONFIG), false);
+test('ships ON (Tim OK Dec 13 2026 8:55 PM): client flag true, Worker var on, in step', () => {
+  assert.equal(PAID_CONFIG.SOCIAL_PLANS, true);
+  assert.equal(P.plansOn(PAID_CONFIG), true);
   assert.equal(P.plansOn({ SOCIAL_PLANS: true, WORKER_BASE: '' }), false, 'local demo mode: no Worker, no feature');
   assert.equal(P.plansOn({ SOCIAL_PLANS: true, WORKER_BASE: 'https://w.example' }), true);
-  assert.match(read('worker/wrangler.toml'), /^SOCIAL_PLANS = "off"/m);
+  assert.match(read('worker/wrangler.toml'), /^SOCIAL_PLANS = "on"/m);
 });
 
 test('wording: banded only, never an exact 1 or 2', () => {
@@ -66,13 +66,14 @@ test('home lake cards: chips only for lakes the Worker returned; idempotent', { 
   assert.equal(await addGoingChips(d, async () => ({ ok: false, status: 404, body: {} }), now), 0);
 });
 
+// SOCIAL_PLANS ships ON (see the first test), so this forces it off through the cfg applyGate accepts.
 test('flag off: applyGate makes no /plans call even for a paid user', { skip: !JSDOM }, async () => {
   const dom = new JSDOM(read('index.html'));
   const calls = [];
   const saved = globalThis.fetch;
   globalThis.fetch = async (u) => { calls.push(String(u)); return new Response('{}'); };
   try {
-    applyGate(dom.window.document, { userAgent: 'x', maxTouchPoints: 0 }, PAID_CONFIG, live());
+    applyGate(dom.window.document, { userAgent: 'x', maxTouchPoints: 0 }, { ...PAID_CONFIG, SOCIAL_PLANS: false }, live());
     await new Promise((r) => setTimeout(r, 10));
   } finally { globalThis.fetch = saved; }
   assert.deepEqual(calls.filter((u) => u.includes('/plans')), []);
