@@ -89,7 +89,7 @@ describe('chat flag off (default)', () => {
     expect(toml).toMatch(/^SOCIAL_CHAT_MODERATION = "off"/m);
     expect(toml).toMatch(/class_name = "ChatThread"/);
     expect(toml).toMatch(/new_sqlite_classes = \["ChatThread"\]/);
-    expect(toml).toMatch(/binding = "CHAT_DB"[\s\S]*create before enabling/i);
+    expect(toml).toMatch(/binding = "CHAT_DB"[\s\S]*database_id = "[0-9a-f]{8}-[0-9a-f]{4}-/i);
     expect(toml).toMatch(/CHAT RELEASE GATE/);
     expect(typeof ChatThread).toBe('function');
   });

@@ -28,14 +28,23 @@ on:
       - "**/*.md"
       - ".gitignore"
   workflow_dispatch: {}
+  # Safety net (Dec 14 2026): if a push deploy fails, nothing else deploys main until the
+  #   next daily-refresh/satellite run (hours later). This hourly check builds main and
+  #   deploys only when the live deployed-hash.txt differs, so an unchanged site costs seconds.
+  schedule:
+    - cron: "29 * * * *"
   workflow_run:
     workflows: [daily-refresh, satellite]
     types: [completed]
     branches: [main]
 
+# Never cancel a running deploy: on Dec 14 2026 the 2407175 push deploy was cancelled by the
+# dded8bc push 10 s later, and that second deploy then failed, so nothing deployed.
+# With cancel-in-progress false the running deploy finishes and only the newest pending run
+# is kept; every main run builds the latest main (see checkout), so the last run wins correctly.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -48,15 +57,17 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.result.outputs.page_url }}
     steps:
-      # workflow_run: always build the latest main (the triggering run's SHA may be stale,
-      #   since the refresh workflows commit new data on top of it).
-      # push / workflow_dispatch: build the commit that triggered the run (github.sha), so a
-      #   temporary branch trigger can test pages.yml before merging (docs/pages-migration.md).
+      # workflow_run, schedule, and any run on main: always build the latest main (the
+      #   triggering run's SHA may be stale, since the refresh workflows commit new data on
+      #   top of it, and a queued push run may be older than main by the time it starts).
+      # push / workflow_dispatch on another branch: build the commit that triggered the run
+      #   (github.sha), so a temporary branch trigger can test pages.yml before merging
+      #   (docs/pages-migration.md).
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
+          ref: ${{ (github.event_name == 'workflow_run' || github.event_name == 'schedule' || github.ref == 'refs/heads/main') && 'main' || github.sha }}
           fetch-depth: 1
 
       - name: Build _site and content hash
@@ -102,3 +113,38 @@ jobs:
         id: deployment
         if: steps.check.outputs.changed == 'true'
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      # deploy-pages@v4 sometimes cannot see the artifact that upload-pages-artifact just
+      #   uploaded ("Found 0 artifact(s)" / "No artifacts named github-pages were found").
+      #   This failed 15 pages runs since Dec 8 2026, including the dded8bc push on Dec 14.
+      #   Retry the deploy (the artifact is the same) up to two more times before failing.
+      - name: Retry deploy to GitHub Pages (2nd try)
+        id: deployment2
+        if: steps.check.outputs.changed == 'true' && steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Retry deploy to GitHub Pages (3rd try)
+        id: deployment3
+        if: steps.check.outputs.changed == 'true' && steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Deploy result
+        id: result
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          set -u
+          ok=false
+          for o in "${{ steps.deployment.outcome }}" "${{ steps.deployment2.outcome }}" "${{ steps.deployment3.outcome }}"; do
+            [ "$o" = "success" ] && ok=true
+          done
+          url="${{ steps.deployment.outputs.page_url }}${{ steps.deployment2.outputs.page_url }}${{ steps.deployment3.outputs.page_url }}"
+          echo "page_url=$url" >> "$GITHUB_OUTPUT"
+          if [ "$ok" = true ]; then
+            echo "Deployed to GitHub Pages."
+          else
+            echo "::error::Deploy to GitHub Pages failed after 3 tries."
+            exit 1
+          fi

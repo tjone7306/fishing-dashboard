@@ -80,8 +80,9 @@ All four answer `404 {error:'not_found'}` unless `SOCIAL_PLANS === "on"` (any ot
 | `POST /plans/cancel {date}` | same | `{cancelled:false}` when there was none |
 | `GET /plans/mine` | paid or trial | your own plans in the window |
 | `GET /plans/counts?date=` | paid or trial | banded counts; date defaults to today (Arizona) |
+| `GET /plans/public` | anyone, no token | anonymous exact counts, 3+ only, all 7 days, cached 5 min (`docs/SOCIAL-COUNTS.md`) |
 
-Worker vars (wrangler.toml): `SOCIAL_PLANS="off"`, `SOCIAL_PLANS_TRIAL="false"`,
+Worker vars (wrangler.toml): `SOCIAL_PLANS="off"`, `SOCIAL_PLANS_TRIAL="true"` (trials count, Tim Dec 13; was "false"),
 `SOCIAL_PLANS_MIN_SHOW="3"`. There is also a new rate-limit binding `RL_PLANS` (30 per 60 s per account;
 the KV fallback is 30 per hour). The binding is unused while the flag is off.
 
