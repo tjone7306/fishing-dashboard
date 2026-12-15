@@ -1,0 +1,81 @@
+/* b4u.fish walkthrough: "?" help button + first-run tour (coach marks). Loaded only by
+   walkthrough/walkthrough.js, so with the walkthrough off this file is never requested.
+   Every class is prefixed b4u-wt- and nothing here styles the host page. Sizes are in rem so
+   browser text zoom scales the card; it scrolls inside itself when it gets taller than the screen. */
+.b4u-wt-root{
+  --wt-card:#16263a; --wt-text:#eef4fa; --wt-muted:#a9bccf; --wt-line:rgba(255,255,255,.16);
+  --wt-accent:#5eb4e7; --wt-accent-ink:#06121d; --wt-ring:#ffc56b; --wt-dim:rgba(3,8,14,.72);
+  --wt-btn:#22364c; --wt-btn-text:#eef4fa; --wt-shadow:0 12px 40px rgba(0,0,0,.55);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme: light){
+  .b4u-wt-root{
+    --wt-card:#ffffff; --wt-text:#0f1f2e; --wt-muted:#4a5d70; --wt-line:rgba(15,31,46,.16);
+    --wt-accent:#0b63a5; --wt-accent-ink:#ffffff; --wt-ring:#ffc56b; --wt-dim:rgba(3,8,14,.62);
+    --wt-btn:#e8eef4; --wt-btn-text:#0f1f2e; --wt-shadow:0 12px 40px rgba(0,0,0,.4);
+  }
+}
+
+/* The root sits at the very end of <body>. Its height leaves room so the page's last lines can scroll
+   clear of the help button. */
+.b4u-wt-root{ display:block; height:4.25rem; }
+/* ---- help button ---- */
+.b4u-wt-help{
+  position:fixed; right:calc(14px + env(safe-area-inset-right,0px)); bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  z-index:2147482000; display:inline-flex; align-items:center; gap:.45rem; box-sizing:border-box;
+  min-width:48px; min-height:48px; padding:0 .95rem 0 .6rem; border-radius:999px;
+  background:var(--wt-card); color:var(--wt-text); border:1.5px solid var(--wt-accent);
+  box-shadow:0 6px 22px rgba(0,0,0,.45); font-size:.95rem; font-weight:700; line-height:1;
+  text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent;
+}
+.b4u-wt-help-q{
+  display:inline-flex; align-items:center; justify-content:center; width:1.75rem; height:1.75rem; border-radius:50%;
+  background:var(--wt-accent); color:var(--wt-accent-ink); font-size:1.05rem; font-weight:800;
+}
+.b4u-wt-root .b4u-wt-help,.b4u-wt-root .b4u-wt-help:hover,.b4u-wt-root .b4u-wt-help:focus{ text-decoration:none; color:var(--wt-text); }
+.b4u-wt-help:hover{ filter:brightness(1.08); }
+.b4u-wt-help:focus-visible,.b4u-wt-btn:focus-visible{ outline:3px solid var(--wt-ring); outline-offset:2px; }
+/* phones: just the round "?" so it covers less of the page (the link keeps its full spoken name) */
+@media (max-width:480px){
+  .b4u-wt-help{ right:calc(10px + env(safe-area-inset-right,0px)); bottom:calc(10px + env(safe-area-inset-bottom,0px)); padding:0; width:3rem; height:3rem; min-width:48px; min-height:48px; justify-content:center; }
+  .b4u-wt-help-t{ display:none; }
+  .b4u-wt-help-q{ background:transparent; color:var(--wt-accent); font-size:1.5rem; width:auto; height:auto; }
+}
+@media print{ .b4u-wt-root{ display:none !important; } }
+
+/* ---- tour ---- */
+.b4u-wt-backdrop{ position:fixed; inset:0; z-index:2147482500; background:transparent; }
+.b4u-wt-backdrop.b4u-wt-nohole{ background:var(--wt-dim); }
+.b4u-wt-hole{
+  position:fixed; z-index:2147482600; pointer-events:none; border-radius:14px; box-sizing:border-box;
+  border:2px solid var(--wt-ring); box-shadow:0 0 0 200vmax var(--wt-dim);
+  transition:top .28s ease,left .28s ease,width .28s ease,height .28s ease;
+}
+.b4u-wt-hole[hidden]{ display:none; }
+.b4u-wt-card{
+  position:fixed; z-index:2147482700; box-sizing:border-box; width:min(22.5rem,calc(100vw - 20px));
+  max-height:calc(100vh - 20px); max-height:calc(100dvh - 20px); overflow:auto; overscroll-behavior:contain;
+  padding:1rem 1rem .85rem; border-radius:16px; background:var(--wt-card); color:var(--wt-text);
+  border:1px solid var(--wt-line); box-shadow:var(--wt-shadow); font-size:1rem; line-height:1.45; text-align:left;
+  transition:top .28s ease,left .28s ease,opacity .2s ease;
+}
+.b4u-wt-card:focus,.b4u-wt-card:focus-visible{ outline:none; }   /* the card only holds focus so screen readers read the step; its buttons show the ring */
+.b4u-wt-top{ display:flex; align-items:center; justify-content:space-between; gap:.75rem; margin:0 0 .35rem; }
+.b4u-wt-progress{ display:flex; align-items:center; gap:.55rem; font-size:.8rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--wt-muted); }
+.b4u-wt-dots{ display:inline-flex; gap:.28rem; }
+.b4u-wt-dot{ width:.45rem; height:.45rem; border-radius:50%; background:var(--wt-line); }
+.b4u-wt-dot.on{ background:var(--wt-accent); }
+.b4u-wt-root .b4u-wt-card .b4u-wt-title{ margin:0 0 .3rem; padding:0; border:0; font-size:1.2rem; line-height:1.25; font-weight:800; color:var(--wt-text); letter-spacing:0; text-transform:none; }
+.b4u-wt-root .b4u-wt-body{ margin:0; padding:0; font-size:.98rem; color:var(--wt-text); }
+.b4u-wt-root .b4u-wt-tip{ margin:.5rem 0 0; padding:0; font-size:.88rem; color:var(--wt-muted); }
+.b4u-wt-actions{ display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:.5rem; margin-top:.85rem; }
+.b4u-wt-btn{
+  box-sizing:border-box; min-height:44px; min-width:44px; padding:.5rem .95rem; border-radius:12px; border:1px solid var(--wt-line);
+  background:var(--wt-btn); color:var(--wt-btn-text); font:inherit; font-size:.95rem; font-weight:700; line-height:1.1; cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.b4u-wt-btn.primary{ background:var(--wt-accent); color:var(--wt-accent-ink); border-color:transparent; }
+.b4u-wt-btn.skip{ background:transparent; border-color:transparent; color:var(--wt-muted); text-decoration:underline; text-underline-offset:3px; padding:.5rem .6rem; min-height:44px; }
+.b4u-wt-btn[hidden]{ display:none; }
+.b4u-wt-sr{ position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+@media (prefers-reduced-motion: reduce){ .b4u-wt-hole,.b4u-wt-card{ transition:none !important; } }

@@ -1,0 +1,53 @@
+/* b4u.fish guide page (guide/index.html). Dark matches the dashboard; light follows the visitor's
+   system setting. rem sizes so browser text zoom works; nothing is fixed-height. */
+:root{
+  --bg:#0a1420; --surface:#13202e; --surface-2:#18293a; --border:rgba(255,255,255,.1);
+  --text:#eaf1f8; --muted:#a3b7cb; --accent:#5eb4e7; --accent-ink:#06121d; --gold:#ffc56b; --ring:#ffc56b;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#f4f7fa; --surface:#ffffff; --surface-2:#e8eef4; --border:rgba(15,31,46,.14);
+    --text:#0f1f2e; --muted:#4a5d70; --accent:#0b63a5; --accent-ink:#ffffff; --gold:#8a5a00; --ring:#0b63a5;
+    color-scheme:light;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:1rem;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--ring);outline-offset:2px;border-radius:6px}
+.skip-link{position:absolute;left:-999px;top:8px;z-index:100;background:var(--surface);color:var(--text);padding:.6rem .9rem;border-radius:8px}
+.skip-link:focus{left:8px}
+.wrap{max-width:46rem;margin:0 auto;padding:16px 16px 40px}
+.crumb{font-size:.85rem;color:var(--muted);margin:4px 0 14px}
+.crumb a{text-decoration:none;display:inline-block;padding:.6rem 0}
+h1{font-size:1.9rem;line-height:1.15;margin:0 0 .5rem;overflow-wrap:anywhere}
+h2{font-size:1.35rem;line-height:1.2;margin:0 0 .35rem}
+h3{font-size:1.1rem;line-height:1.25;margin:0 0 .5rem}
+.lead{font-size:1.05rem;color:var(--text);margin:0 0 1rem}
+.fine{font-size:.88rem;color:var(--muted);margin:.5rem 0 1.25rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1rem;margin:0 0 .85rem}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:.6rem 1.1rem;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.quick ol{margin:.4rem 0 0;padding-left:1.3rem}
+.quick li{margin:.35rem 0}
+.toc{margin:1.25rem 0 1.5rem}
+.toc-label{display:block;font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
+.toc ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.5rem}
+.toc a{display:inline-flex;align-items:center;min-height:44px;padding:.4rem .9rem;border-radius:999px;border:1px solid var(--border);background:var(--surface);text-decoration:none;font-weight:600}
+.group{margin:0 0 1.75rem;scroll-margin-top:12px}
+.group-lead{color:var(--muted);margin:0 0 .85rem}
+.topic{scroll-margin-top:12px}
+.topic dl{margin:0}
+.topic dt{font-size:.78rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--gold);margin-top:.6rem}
+.topic dt:first-child{margin-top:0}
+.topic dd{margin:.1rem 0 0}
+.topic-link{margin:.75rem 0 0}
+.topic-link a{display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-decoration:none}
+footer{margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--border);font-size:.9rem;color:var(--muted);line-height:2.6}
+footer a{display:inline-block;padding:0 .2rem}
+[hidden]{display:none !important}
+@media (max-width:360px){ .wrap{padding:12px 12px 32px} h1{font-size:1.6rem} }
+@media print{ .actions,.toc,.skip-link{display:none} body{background:#fff;color:#000} }

@@ -59,6 +59,11 @@ python3 scripts/build_premium_json.py --site-dir _site
 # PAID_CONFIG.SOCIAL_PLANS is true; with the shipped false it changes nothing.
 python3 scripts/anglers_hook.py --site-dir _site
 
+# Walkthrough (first-run tour, "?" help button, /guide/; docs/WALKTHROUGH.md): hook by flag in
+# walkthrough/walkthrough-config.js. Shipped default (WALKTHROUGH false, PREVIEW_PARAM true) adds only an
+# inert inline loader that wakes up for ?walkthrough=1; both false leaves the pages byte-identical.
+python3 scripts/walkthrough_hook.py --site-dir _site
+
 if command -v sha256sum >/dev/null 2>&1; then
   sha() { sha256sum "$@"; }
 else
