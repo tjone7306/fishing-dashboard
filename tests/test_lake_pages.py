@@ -31,6 +31,7 @@ class LakePages(unittest.TestCase):
         for slug, name, _ in refresh.GUIDE_NAV:
             text = (ROOT / "lake" / "az" / slug / "index.html").read_text(encoding="utf-8")
             for block, body in (("lake-crumb", refresh.guide_crumb_html(name)),
+                                ("lake-airnow", refresh.guide_airnow_html(slug, name)),
                                 ("lake-siblings", refresh.guide_siblings_html(slug)),
                                 ("lake-footer-nav", refresh.guide_footer_nav_html())):
                 self.assertIn(f"<!--{block}-->{body}<!--/{block}-->", text, f"{slug}: {block}")

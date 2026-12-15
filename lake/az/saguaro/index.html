@@ -54,6 +54,10 @@
   .facts li:last-child{border-bottom:0}
   .facts .k{color:var(--muted);flex:0 0 auto;max-width:48%}
   .facts .v{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+  .facts li.hx-now{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:14px;row-gap:2px;line-height:1.3}
+  .hx-now-k{grid-column:1/-1;color:var(--text);font-weight:600}
+  .hx-now-t{font-size:2.1rem;font-weight:700;line-height:1.1}
+  .hx-now-d{display:flex;flex-direction:column;min-width:0}
   @media(max-width:520px){.tourneys li{display:block}.tourneys .k{display:block;max-width:none;font-size:.85rem}.tourneys .v{display:block;text-align:left}}
   .map-note{margin:6px 4px;font-size:.78rem;color:var(--muted);line-height:1.5}
   ul.bul{margin:0 0 12px;padding-left:20px}
@@ -137,6 +141,7 @@
       <li><span class="k">Percent full</span><span class="v" data-live="pct">94%</span></li>
       <li><span class="k">Storage</span><span class="v" data-live="stor">65,650 AF</span></li>
       <li><span class="k">Phoenix-area bite</span><span class="v" data-live="bite">Tough day</span></li>
+      <!--lake-airnow--><li class="hx-now" id="lake-airnow" data-airnow-lake="saguaro" aria-live="polite"><span class="hx-now-k">Air now near Saguaro Lake</span><b class="hx-now-t">&mdash;</b><span class="hx-now-d"><span class="hx-now-lbl"></span><span class="hx-now-sky"></span></span></li><script src="/airnow.js" defer></script><!--/lake-airnow-->
       <li><span class="k">Local forecast hi / lo</span><span class="v" data-live="wx">67° / 42°</span></li>
       <li><span class="k">Data as of</span><span class="v" data-live="asof">data 12/15 · today · Dec 15, 2026</span></li>
     </ul>

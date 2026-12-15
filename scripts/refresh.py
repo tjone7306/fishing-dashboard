@@ -1187,6 +1187,17 @@ def guide_footer_nav_html():
             f'<a href="{SITE_URL}/privacy/">Privacy</a></p>')
 
 
+def guide_airnow_html(slug, name):
+    """"Air now" row of the live card, directly above "Local forecast hi / lo". Only the shell is
+    rendered here: /airnow.js fills it in the visitor's browser, because a reading baked into the
+    page by a refresh would be hours old. Same age rules and labels as the homepage box."""
+    key = next(k for k, s in GUIDE.items() if s == slug)
+    return (f'<li class="hx-now" id="lake-airnow" data-airnow-lake="{key}" aria-live="polite">'
+            f'<span class="hx-now-k">Air now near {_esc(name)}</span><b class="hx-now-t">&mdash;</b>'
+            '<span class="hx-now-d"><span class="hx-now-lbl"></span><span class="hx-now-sky"></span></span></li>'
+            '<script src="/airnow.js" defer></script>')
+
+
 def _sync_map_size(g, slug):
     """Keep the map <img> width/height equal to map.svg's viewBox (reserves the space before the
     image loads; the generator can change the SVG's height)."""
@@ -1202,14 +1213,16 @@ def _sync_map_size(g, slug):
 
 
 def ensure_guide_chrome():
-    """Re-render the shared breadcrumb / sibling links / footer links on every lake guide and sync
-    the map image size. Best effort: a missing marker only logs a warning, it never aborts."""
+    """Re-render the shared breadcrumb / "Air now" row / sibling links / footer links on every lake
+    guide and sync the map image size. Best effort: a missing marker only logs a warning, it never
+    aborts."""
     for slug, name, _label in GUIDE_NAV:
         p = ROOT / "lake" / "az" / slug / "index.html"
         try:
             g = p.read_text(encoding="utf-8")
             g2 = g
             for block, body in (("lake-crumb", guide_crumb_html(name)),
+                                ("lake-airnow", guide_airnow_html(slug, name)),
                                 ("lake-siblings", guide_siblings_html(slug)),
                                 ("lake-footer-nav", guide_footer_nav_html())):
                 g2, found = set_block(g2, block, body)

@@ -2,16 +2,14 @@
 
     python3 -m unittest tests.test_airnow     (or: python3 -m unittest discover -s tests)
 
-Runs the pure B4UAirNow functions from index.html's <script id="airnow-js"> in node (skipped when
-node is not installed). Same rules as the iOS app's AirTempNow.swift: station observation only when
-at most 90 minutes old (labelled with its time and station), else the lake grid point's current
+Runs the pure B4UAirNow functions from airnow.js in node (skipped when node is not installed); the
+boxes on the pages and lake selection are covered by tests/test_airnow_lakes.py. Same
+rules as the iOS app's AirTempNow.swift: station observation only when at most 90 minutes old (labelled with its time and station), else the lake grid point's current
 NWS forecast hour (labelled "forecast, 7 AM"), else a dash; sky word only from that forecast hour.
 """
 import json
-import re
 import shutil
 import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -45,16 +43,7 @@ def minutes_before(now_iso, minutes):
 class AirNowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        html = (REPO / "index.html").read_text(encoding="utf-8")
-        m = re.search(r'<script id="airnow-js">(.*?)</script>', html, re.S)
-        assert m, "index.html has no <script id=\"airnow-js\">"
-        cls.tmp = tempfile.TemporaryDirectory()
-        cls.js = Path(cls.tmp.name) / "airnow.js"
-        cls.js.write_text(m.group(1), encoding="utf-8")
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
+        cls.js = REPO / "airnow.js"
 
     def call(self, fn, *args):
         """Run B4UAirNow.<fn>(*args) in node (times are passed as epoch ms) and return the JSON result."""

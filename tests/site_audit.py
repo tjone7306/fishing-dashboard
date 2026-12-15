@@ -422,8 +422,8 @@ LAKE_LIVE = ["elev", "pct", "stor", "bite", "wx", "asof"]          # alamo adds 
 LAKE_LIVE_LABELS = {"elev": "Water level", "pct": "Percent full", "cons": "Vs USACE target",
                     "stor": "Storage", "bite": "Phoenix-area bite", "wx": "Local forecast hi / lo",
                     "asof": "Data as of"}
-LAKE_BLOCKS = ["app-teaser", "upcoming-tournaments", "b4u-pageviews", "lake-crumb", "lake-siblings",
-               "lake-footer-nav"]
+LAKE_BLOCKS = ["app-teaser", "upcoming-tournaments", "b4u-pageviews", "lake-crumb", "lake-airnow",
+               "lake-siblings", "lake-footer-nav"]
 METRIC_RE = re.compile(r"\b\d[\d,.]*\s?(?:km|kilometers?|kilometres?|meters?|metres?|°\s?C|hectares?|"
                        r"km/h|kph|m³|liters?|litres?|hPa|mb)\b", re.I)
 
