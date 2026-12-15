@@ -1,114 +1,58 @@
-# b4u-web-add-to-home-1215: /add-to-home/ and /widgets/ pages (Dec 15 2026)
+# x-web-lake-seo: search and share data for b4u.fish (Dec 15 2026)
 
-Branch `web/add-to-home-1215` (from `origin/main` e6898eb). PREVIEW ONLY: nothing merged, nothing
-deployed, no force-push. `paid/`, `worker/`, `netlify/`, `manifest.webmanifest`, `sw.js` and the
-icons were not touched.
+Branch `web/lake-seo-tests-1215`, from `origin/main` 41b8aaf. Nothing merged, deployed or published.
 
-## What landed
+## What changed on the pages
 
-1. **`/add-to-home/` "Use b4u.fish like an app"** (`add-to-home/index.html`)
-   - Four tabs: iPhone Safari, iPhone Chrome (iOS 16.4 or later), Android Chrome, Samsung Internet.
-     4 steps each, with simple inline SVG line icons (no screenshots).
-   - Detects the phone and browser and opens the matching tab first. A `#android-chrome` style
-     hash also opens a tab. On a computer it shows a "open b4u.fish on your phone" note.
-   - Android: a one-tap "Install b4u.fish" button appears only when the browser fires
-     `beforeinstallprompt`. It is never shown on iPhone.
-   - Already installed (`display-mode: standalone` or `navigator.standalone`): the guide is hidden
-     and a "You're all set" note shows instead.
-   - Without JavaScript all four guides show stacked, so nothing is lost.
-   - The page carries the same manifest and apple-mobile-web-app tags as the dashboard, so adding
-     from this page still installs the dashboard (manifest `start_url` is the site root).
-2. **Footer link "Add to Home Screen"** to `/add-to-home/`: homepage `#lake-links` footer (next
-   to Privacy), plus the footers of the lake index, the 7 lake guides and the privacy page. No
-   pop-up, no banner. The homepage has no header nav, so the footer was the fit.
-3. **`/widgets/` "B4UFish iPhone widgets"** (`widgets/index.html`): Lake Card (small, medium,
-   large, Lock Screen circle / rectangle / one line), Dusk (small, medium), Dock Brief (small,
-   medium, large), each described from the WidgetKit code only; iOS 26 add-widget steps; App Store
-   placeholder (see below). Size outlines are plain shapes, not screenshots.
-4. Both pages are in `sitemap.xml`. No sale bar or sale bubble on either page. No mention of
-   water temperature ("temperature" is called air temperature). Body type is 17px, step titles
-   larger.
-
-## Files changed
-
-- New: `add-to-home/index.html`, `widgets/index.html`
-- `index.html`: one footer link added
-- `lake/az/index.html`, `lake/az/*/index.html` (7), `privacy/index.html`: one footer link each
-- `sitemap.xml`: two URLs added
-- `scripts/refresh.py`: `SITEMAP_URLS` (+2) and `guide_footer_nav_html()` (+ link). Needed because
-  the daily refresh rewrites the sitemap and the lake guide footers; without this the next refresh
-  would drop the new pages and the link.
-- `tests/site_audit.py` (INDEXABLE +2), `tests/test_lake_pages.py`, `tests/test_refresh_offline.py`,
-  `tests/browser_audit.mjs` (default page list +2)
-
-## Checks run
-
-| Check | Result |
+| Where | Change |
 |---|---|
-| `python3 -m unittest discover -s tests` | 67 tests, OK |
-| `python3 tests/site_audit.py` | meta 0 issues, lakes 0 issues, links 1 issue: `paid/3d.html` links to `./pass.html#signin`, which has no such id. In `paid/`, not touched by this job. |
-| `python3 scripts/sync_copperstate_sale.py --check` | in sync (active=False) |
-| `node tests/browser_audit.mjs` on both new pages at 320, 390, 412 px | overflow 0, tap targets under 44px 0, small text 0, contrast 0 |
-| Headless Chrome, 23 screenshots at 390 and 412 px | no horizontal overflow, 0 console errors, 0 JS exceptions, 0 failed local requests on both pages |
+| Lake guides (7) | Title now leads with the search phrase: "Lake Pleasant Water Level Today & Fishing Report". New description per lake, and the share tags use the same text. |
+| Lake guides | A dated report line replaces "tracked on the b4u.fish dashboard": level, percent full, feet below full, air temperature, bite word, next tournament. It uses only facts already on the page. |
+| Lake guides | Real headings on the live card and the tournament card. The button opens that lake's card on the dashboard, not just the top of the page. |
+| Lake guides | JSON-LD: page, lake (location, map, full pool, level, percent full, storage), breadcrumb, FAQ, site, publisher, and one event per listed tournament. FAQ markup now matches the visible text; before, it did not. |
+| Homepage | New title, description and main heading ("Phoenix Lake Levels"). The lake name on each card is a real link; before, the cards worked by script only. |
+| Homepage | The static HTML shows today's values. It had July's: high 100°, low 78°, a 108° graph. Visitors with JavaScript already saw the right numbers. |
+| Lake index | Title and heading now say "Arizona". |
+| `404.html` | New page with links to the dashboard and all lakes. |
+| `sitemap.xml` | Privacy, widgets and add-to-home no longer claim to change every refresh. |
+| Guide copy | Lines about "cooling water", "warm water" and "warming pockets" reworded on all 7 lakes (air temperature only rule). `guides.json`, which the app reads, was regenerated with the same wording. |
 
-In the headless runs the only failed requests were the pageview beacon's outside calls
-(`pv.js` to geojs and Firestore), which the test blocks on purpose so no fake pageviews are
-recorded. `pv.js` is the same beacon every other page has.
+Canonical URLs, `robots.txt` and the lake-to-lake links were already right. They are now covered by tests.
 
-Not run: nothing was deployed, so the pages were not tested on a real iPhone or Android phone.
-The step wording for iPhone Chrome and Samsung Internet menus is from general knowledge of those
-browsers, not checked on a device.
+## How it works
 
-## PWA check findings (nothing was broken, nothing changed)
+`scripts/seo.py` writes all of this from `lakes.json`, `tournaments.json` and the page itself. The daily
+refresh runs it near the end; if it fails, the refresh logs a warning and carries on. By hand:
+`python3 scripts/seo.py` (or `--check`). To add a page to the sitemap, edit `SITEMAP` in that file.
 
-- `manifest.webmanifest`: `display: standalone`, `start_url: ./?src=pwa`, `scope: ./`, icons
-  `icon-b4u-192.png` (192x192) and `icon-b4u-512.png` (512x512). Both files exist with the right
-  sizes. Good.
-- `apple-touch-icon-b4u.png`: 180x180, no transparency, is the B4U sunset icon. Good.
-- `index.html` has the manifest link, `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
-  status bar style and title `B4U.FISH`, and registers `sw.js`. Good.
-- Live site: manifest, `sw.js` and all three icons return 200 with correct content types
-  (`application/manifest+json` for the manifest).
-- Headless Chrome fired a real `beforeinstallprompt` on the local copy, which means Chrome
-  considers the site installable.
-- Two things worth knowing, left alone because they are not broken:
-  - The lake guide pages and the privacy page have the apple-touch-icon but no manifest link or
-    web-app tags. Someone who adds a lake guide page to their Home Screen (instead of the main
-    page) gets that page as a bookmark-style icon. The guide steps say "open the main page".
-  - The manifest icons have no `maskable` variant, so some Android launchers put the square icon
-    inside a white circle. Cosmetic only.
+## Tests
 
-## App Store link finding
+- Python: 83 before, 119 now, all pass (35 in the new `tests/test_seo.py`, 1 more in the offline refresh test).
+- I broke the pages 12 different ways on purpose; the new tests caught all 12.
+- `tests/site_audit.py` was updated to the new titles and headings. Its one remaining issue was there before:
+  `paid/3d.html` links to `pass.html#signin`, which does not exist.
+- Headless Chrome, 7 pages at 320, 390 and 1280 px: no sideways scrolling and no contrast problems. The only
+  new small tap targets are the lake names on the homepage cards; the whole card around them opens the same page.
+- `scripts/build_site.sh` builds, and the built site passes the same audit.
+- Not checked: a real phone, Google's Rich Results Test and Search Console (they need the live site), and a
+  full refresh against the real data sources (only the offline one was run).
 
-There is **no B4UFish App Store URL anywhere**: not in this repo, not in the app repo, and not
-on the live site. https://b4u.fish (checked Dec 15) has only the LimitLock and Live BMS store
-links and says "Coming soon to the App Store" for B4UFish; the refresh script enforces that text.
+## Merging
 
-So `/widgets/` shows a "Coming soon to the App Store" badge that is **not a link**, marked in the
-HTML with `<!-- TODO(APP-STORE-LINK) PLACEHOLDER ... -->` and
-`id="app-store-placeholder" data-app-store-link="PLACEHOLDER"`. No id was guessed. When the app is
-live, replace that span with the real link.
+Merges cleanly with `origin/main`, `web/airnow-lake-1215` and `web/gated-lake-data-1215` as of 1 PM, apart from
+this RESULT.md. A later data refresh on main can conflict in the lake pages, `index.html` or `sitemap.xml`. If so,
+take main's copy of those files, run `python3 scripts/seo.py`, then `python3 scripts/emit_guides_json.py`.
 
-## Decisions for Tim
+## For Tim
 
-- `/widgets/` is linked only from `/add-to-home/` and the two new pages' footers (the task asked
-  for one new site link). Say if you want it in the homepage footer or the app toolkit card.
-- `/widgets/` says widgets need an active B4UFish subscription and otherwise show a "Subscribe in
-  B4UFish" card. That is what the widget code does; remove the line if you'd rather not say it.
-- The page describes the Lake Card large size with wind-blown banks, satellite view and best
-  times. The refresh script keeps those app-only items off the free dashboard pages; here they are
-  only described as app features, no data is shown.
-
-## Screenshots
-
-In `/Users/tim/dev/b4u-web-add-to-home-1215-shots/` (each at `-390.png` iPhone width and
-`-412.png` Android width):
-
-- `add-to-home-detected-iphone-safari`, `-iphone-chrome`, `-android-chrome`, `-samsung`: the tab
-  each browser gets first
-- `add-to-home-android-install-button`: the one-tap Install button
-- `add-to-home-already-installed`, `add-to-home-already-installed-android`: the installed note
-- `add-to-home-tab-click-samsung`, `add-to-home-hash-android`: switching tabs by tap and by link
-- `widgets`: the full widgets page
-- `home-footer-link`: the new link in the homepage footer
-- `add-to-home-desktop-1280.png`: the page on a computer
+1. **Canyon Lake tournament on Feb 20, 2027 (Roostertales).** Our own note says the Forest Service closure runs
+   through Feb 28, with reopening targeted for mid-January. Worth checking with the club. It was already listed;
+   it is now in the event markup too.
+2. **Your email is in the refresh script.** The User-Agent in `scripts/refresh.py` includes your Yahoo address,
+   so it goes to the sites the refresh fetches from. It was there before this job and I did not change it.
+   Keep it, or pick a different contact?
+3. **Read the report line** on one lake page before merging. It is new visible text and sits above the numbers.
+4. **The bite score code has a part commented "Water temp (15)"** (`scripts/refresh.py`). I only saw the comment
+   and left the scoring alone. The new test finds no water temperature wording on any published page.
+5. Not done, needs your call: today's level inside the Google description, ramp status or satellite photos on the
+   public lake pages, a share image per lake, and an intro paragraph on the homepage.
