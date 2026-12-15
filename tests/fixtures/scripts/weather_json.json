@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-15T10:15:00-07:00",
+  "source": "National Weather Service (api.weather.gov)",
+  "credit": "Weather: National Weather Service",
+  "lakes": [
+    {
+      "key": "pleasant",
+      "name": "Lake Pleasant",
+      "lat": 33.877,
+      "lon": -112.2733,
+      "updated_at": "2026-12-15T10:14:00-07:00",
+      "stale": false,
+      "station": {"id": "KDVT", "name": "Phoenix, Phoenix-Deer Valley Municipal Airport", "distance_mi": 17.5},
+      "observed": {"time": "2026-12-15T09:53:00-07:00", "temp_f": 54.4, "wind_mph": 6, "wind_dir_deg": 225, "pressure_inhg": 30.04, "sky": "Overcast"},
+      "hourly": [
+        {"time": "2026-12-15T09:00:00-07:00", "temp_f": 52, "short": "Clear"},
+        {"time": "2026-12-15T10:00:00-07:00", "temp_f": 57, "short": "Sunny"},
+        {"time": "2026-12-15T11:00:00-07:00", "temp_f": 60, "short": "Mostly Sunny"}
+      ],
+      "daily": [
+        {"date": "2026-12-15", "hi_f": 65, "lo_f": 43, "wind_mph_max": 12, "wind_dir": "SW", "precip_pct": 0, "sky_pct_avg": 5, "short": "Sunny"},
+        {"date": "2026-12-16", "hi_f": 68, "lo_f": 45, "wind_mph_max": 10, "wind_dir": "NNW", "precip_pct": 0, "sky_pct_avg": 15, "short": "Mostly Clear"},
+        {"date": "2026-12-17", "hi_f": 70, "lo_f": 47, "wind_mph_max": 14, "wind_dir": "W", "precip_pct": 10, "sky_pct_avg": 45, "short": "Partly Cloudy"},
+        {"date": "2026-12-18", "hi_f": 66, "lo_f": 44, "wind_mph_max": 16, "wind_dir": "WSW", "precip_pct": 20, "sky_pct_avg": 60, "short": "Sunny then Slight Chance Showers"},
+        {"date": "2026-12-19", "hi_f": 62, "lo_f": 41, "wind_mph_max": 11, "wind_dir": "NW", "precip_pct": 40, "sky_pct_avg": 80, "short": "Chance Light Rain"},
+        {"date": "2026-12-20", "hi_f": 64, "lo_f": 42, "wind_mph_max": 8, "wind_dir": "NNE", "precip_pct": 5, "sky_pct_avg": 20, "short": "Patchy Fog"},
+        {"date": "2026-12-21", "hi_f": 67, "lo_f": 44, "wind_mph_max": 7, "wind_dir": null, "precip_pct": 0, "sky_pct_avg": 10, "short": ""}
+      ]
+    },
+    {
+      "key": "roosevelt",
+      "name": "Roosevelt Lake",
+      "lat": 33.67,
+      "lon": -111.15,
+      "updated_at": "2026-12-15T10:14:00-07:00",
+      "stale": false,
+      "station": {"id": "TTBA3", "name": "TONTO BASIN", "distance_mi": 18.7},
+      "observed": {"time": "2026-12-15T08:10:00-07:00", "temp_f": 46, "wind_mph": 4, "wind_dir_deg": 180, "pressure_inhg": 30.08, "sky": "Clear"},
+      "hourly": [
+        {"time": "2026-12-15T10:00:00-07:00", "temp_f": 53, "short": "Mostly Cloudy"}
+      ],
+      "daily": [
+        {"date": "2026-12-15", "hi_f": null, "lo_f": 38, "wind_mph_max": 9, "wind_dir": "S", "precip_pct": 0, "sky_pct_avg": 10, "short": "Clear"},
+        {"date": "2026-12-16", "hi_f": 63, "lo_f": 39, "wind_mph_max": 8, "wind_dir": "SSE", "precip_pct": 0, "sky_pct_avg": 20, "short": "Sunny"},
+        {"date": "2026-12-17", "hi_f": 64, "lo_f": 40, "wind_mph_max": 10, "wind_dir": "SW", "precip_pct": 10, "sky_pct_avg": 30, "short": "Mostly Sunny"},
+        {"date": "2026-12-18", "hi_f": 61, "lo_f": 39, "wind_mph_max": 12, "wind_dir": "W", "precip_pct": 30, "sky_pct_avg": 75, "short": "Sunny then Chance Showers And Thunderstorms"},
+        {"date": "2026-12-19", "hi_f": 59, "lo_f": 36, "wind_mph_max": 9, "wind_dir": "NW", "precip_pct": 15, "sky_pct_avg": 50, "short": "Partly Sunny"},
+        {"date": "2026-12-20", "hi_f": 61, "lo_f": 37, "wind_mph_max": 6, "wind_dir": "N", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-21", "hi_f": 64, "lo_f": 39, "wind_mph_max": 6, "wind_dir": "E", "precip_pct": 0, "sky_pct_avg": 5, "short": "Sunny"}
+      ]
+    },
+    {
+      "key": "apache",
+      "name": "Apache Lake",
+      "lat": 33.58,
+      "lon": -111.2333,
+      "updated_at": "2026-12-15T10:14:00-07:00",
+      "stale": false,
+      "station": {"id": "TTBA3", "name": "TONTO BASIN", "distance_mi": 20.4},
+      "observed": null,
+      "hourly": [
+        {"time": "2026-12-15T10:00:00-07:00", "temp_f": 55, "short": "Partly Cloudy"}
+      ],
+      "daily": [
+        {"date": "2026-12-15", "hi_f": 64, "lo_f": 40, "wind_mph_max": 8, "wind_dir": "SW", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-16", "hi_f": 66, "lo_f": 41, "wind_mph_max": 8, "wind_dir": "SW", "precip_pct": 0, "sky_pct_avg": 15, "short": "Sunny"},
+        {"date": "2026-12-17", "hi_f": 67, "lo_f": 42, "wind_mph_max": 9, "wind_dir": "W", "precip_pct": 5, "sky_pct_avg": 25, "short": "Mostly Sunny"},
+        {"date": "2026-12-18", "hi_f": 64, "lo_f": 40, "wind_mph_max": 11, "wind_dir": "WSW", "precip_pct": 20, "sky_pct_avg": 50, "short": "Partly Cloudy"},
+        {"date": "2026-12-19", "hi_f": 61, "lo_f": 38, "wind_mph_max": 9, "wind_dir": "NW", "precip_pct": 10, "sky_pct_avg": 40, "short": "Partly Sunny"},
+        {"date": "2026-12-20", "hi_f": 63, "lo_f": 39, "wind_mph_max": 6, "wind_dir": "N", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-21", "hi_f": 65, "lo_f": 41, "wind_mph_max": 6, "wind_dir": "NE", "precip_pct": 0, "sky_pct_avg": 5, "short": "Sunny"}
+      ]
+    },
+    {
+      "key": "canyon",
+      "name": "Canyon Lake",
+      "lat": 33.54,
+      "lon": -111.46,
+      "updated_at": "2026-12-15T10:14:00-07:00",
+      "stale": false,
+      "station": {"id": "KFFZ", "name": "Mesa / Falcon Field", "distance_mi": 16.5},
+      "observed": {"time": "2026-12-15T09:47:00-07:00", "temp_f": 56, "wind_mph": 5, "wind_dir_deg": 240, "pressure_inhg": 30.05, "sky": "Clear"},
+      "hourly": [
+        {"time": "2026-12-15T10:00:00-07:00", "temp_f": 57, "short": "Sunny"}
+      ],
+      "daily": [
+        {"date": "2026-12-15", "hi_f": 65, "lo_f": 42, "wind_mph_max": 8, "wind_dir": "SW", "precip_pct": 0, "sky_pct_avg": 5, "short": "Sunny"},
+        {"date": "2026-12-16", "hi_f": 67, "lo_f": 43, "wind_mph_max": 7, "wind_dir": "W", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-17", "hi_f": 68, "lo_f": 44, "wind_mph_max": 9, "wind_dir": "W", "precip_pct": 0, "sky_pct_avg": 20, "short": "Mostly Sunny"},
+        {"date": "2026-12-18", "hi_f": 65, "lo_f": 42, "wind_mph_max": 10, "wind_dir": "WSW", "precip_pct": 15, "sky_pct_avg": 45, "short": "Partly Cloudy"},
+        {"date": "2026-12-19", "hi_f": 62, "lo_f": 40, "wind_mph_max": 8, "wind_dir": "NW", "precip_pct": 5, "sky_pct_avg": 30, "short": "Mostly Sunny"}
+      ]
+    },
+    {
+      "key": "saguaro",
+      "name": "Saguaro Lake",
+      "lat": 33.568,
+      "lon": -111.545,
+      "updated_at": "2026-12-15T10:14:00-07:00",
+      "stale": false,
+      "station": {"id": "KFFZ", "name": "Mesa / Falcon Field", "distance_mi": 12.2},
+      "observed": {"time": "2026-12-15T09:47:00-07:00", "temp_f": 56, "wind_mph": 5, "wind_dir_deg": 240, "pressure_inhg": 30.05, "sky": "Clear"},
+      "hourly": [
+        {"time": "2026-12-15T10:00:00-07:00", "temp_f": 58, "short": "Sunny"}
+      ],
+      "daily": [
+        {"date": "2026-12-15", "hi_f": 66, "lo_f": 43, "wind_mph_max": 8, "wind_dir": "SW", "precip_pct": 0, "sky_pct_avg": 5, "short": "Sunny"},
+        {"date": "2026-12-16", "hi_f": 68, "lo_f": 44, "wind_mph_max": 7, "wind_dir": "W", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-17", "hi_f": 69, "lo_f": 45, "wind_mph_max": 9, "wind_dir": "W", "precip_pct": 0, "sky_pct_avg": 15, "short": "Mostly Sunny"},
+        {"date": "2026-12-18", "hi_f": 66, "lo_f": 43, "wind_mph_max": 10, "wind_dir": "WSW", "precip_pct": 10, "sky_pct_avg": 40, "short": "Partly Cloudy"},
+        {"date": "2026-12-19", "hi_f": 63, "lo_f": 41, "wind_mph_max": 8, "wind_dir": "NW", "precip_pct": 5, "sky_pct_avg": 25, "short": "Mostly Sunny"},
+        {"date": "2026-12-20", "hi_f": 65, "lo_f": 42, "wind_mph_max": 6, "wind_dir": "N", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-21", "hi_f": 67, "lo_f": 43, "wind_mph_max": 6, "wind_dir": "E", "precip_pct": 0, "sky_pct_avg": 5, "short": "Sunny"}
+      ]
+    },
+    {
+      "key": "bartlett",
+      "name": "Bartlett Lake",
+      "lat": 33.8167,
+      "lon": -111.6333,
+      "updated_at": "2026-12-15T10:14:00-07:00",
+      "stale": false,
+      "station": {"id": "KSDL", "name": "Scottsdale Airport", "distance_mi": 21.8},
+      "observed": {"time": "2026-12-15T09:53:00-07:00", "temp_f": 55, "wind_mph": 6, "wind_dir_deg": 210, "pressure_inhg": 30.06, "sky": "Clear"},
+      "hourly": [
+        {"time": "2026-12-15T10:00:00-07:00", "temp_f": 56, "short": "Sunny"}
+      ],
+      "daily": [
+        {"date": "2026-12-15", "hi_f": 64, "lo_f": 41, "wind_mph_max": 9, "wind_dir": "SSW", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-16", "hi_f": 66, "lo_f": 42, "wind_mph_max": 8, "wind_dir": "SW", "precip_pct": 0, "sky_pct_avg": 15, "short": "Sunny"},
+        {"date": "2026-12-17", "hi_f": 67, "lo_f": 43, "wind_mph_max": 10, "wind_dir": "W", "precip_pct": 0, "sky_pct_avg": 20, "short": "Mostly Sunny"},
+        {"date": "2026-12-18", "hi_f": 64, "lo_f": 41, "wind_mph_max": 11, "wind_dir": "WSW", "precip_pct": 15, "sky_pct_avg": 45, "short": "Partly Cloudy"},
+        {"date": "2026-12-19", "hi_f": 61, "lo_f": 39, "wind_mph_max": 9, "wind_dir": "NW", "precip_pct": 10, "sky_pct_avg": 35, "short": "Mostly Sunny"},
+        {"date": "2026-12-20", "hi_f": 63, "lo_f": 40, "wind_mph_max": 7, "wind_dir": "N", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-21", "hi_f": 66, "lo_f": 42, "wind_mph_max": 6, "wind_dir": "NE", "precip_pct": 0, "sky_pct_avg": 5, "short": "Sunny"}
+      ]
+    },
+    {
+      "key": "alamo",
+      "name": "Alamo Lake",
+      "lat": 34.234,
+      "lon": -113.578,
+      "updated_at": "2026-12-15T10:14:00-07:00",
+      "stale": false,
+      "station": {"id": "QHQA3", "name": "SMITH PEAK", "distance_mi": 15.5},
+      "observed": {"time": "2026-12-15T08:00:00-07:00", "temp_f": 48, "wind_mph": 7, "wind_dir_deg": 270, "pressure_inhg": 30.09, "sky": "Clear"},
+      "hourly": [],
+      "daily": [
+        {"date": "2026-12-15", "hi_f": 65, "lo_f": 40, "wind_mph_max": 11, "wind_dir": "W", "precip_pct": 0, "sky_pct_avg": 5, "short": "Sunny"},
+        {"date": "2026-12-16", "hi_f": 67, "lo_f": 41, "wind_mph_max": 10, "wind_dir": "WNW", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-17", "hi_f": 68, "lo_f": 42, "wind_mph_max": 12, "wind_dir": "NW", "precip_pct": 0, "sky_pct_avg": 20, "short": "Mostly Sunny"},
+        {"date": "2026-12-18", "hi_f": 65, "lo_f": 40, "wind_mph_max": 13, "wind_dir": "W", "precip_pct": 10, "sky_pct_avg": 40, "short": "Partly Cloudy"},
+        {"date": "2026-12-19", "hi_f": 63, "lo_f": 39, "wind_mph_max": 10, "wind_dir": "NNW", "precip_pct": 5, "sky_pct_avg": 25, "short": "Mostly Sunny"},
+        {"date": "2026-12-20", "hi_f": 65, "lo_f": 40, "wind_mph_max": 8, "wind_dir": "N", "precip_pct": 0, "sky_pct_avg": 10, "short": "Sunny"},
+        {"date": "2026-12-21", "hi_f": 67, "lo_f": 41, "wind_mph_max": 7, "wind_dir": "NE", "precip_pct": 0, "sky_pct_avg": 5, "short": "Sunny"}
+      ]
+    }
+  ]
+}

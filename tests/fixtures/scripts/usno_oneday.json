@@ -1,0 +1,21 @@
+{
+  "apiversion": "4.0.1",
+  "properties": {
+    "data": {
+      "curphase": "Waxing Crescent",
+      "fracillum": "37%",
+      "sundata": [
+        {"phen": "Begin Civil Twilight", "time": "06:58"},
+        {"phen": "Rise", "time": "07:24"},
+        {"phen": "Upper Transit", "time": "12:23"},
+        {"phen": "Set", "time": "17:22"},
+        {"phen": "End Civil Twilight", "time": "17:48"}
+      ],
+      "moondata": [
+        {"phen": "Rise", "time": "11:18"},
+        {"phen": "Upper Transit", "time": "16:52"},
+        {"phen": "Set", "time": "22:33"}
+      ]
+    }
+  }
+}
