@@ -127,6 +127,17 @@ jobs:
           done
           echo "push failed after retries" >&2
           exit 1
+      - name: Write the gated lake data copy
+        # docs/GATED-DATA.md. Skipped unless the repository variable GATED_LAKE_DATA_WRITE is "1". Sends the
+        # data just committed to the Worker's private storage; never changes the public files or fails the job.
+        if: steps.guard.outputs.skip != 'true' && vars.GATED_LAKE_DATA_WRITE == '1'
+        continue-on-error: true
+        env:
+          TZ: America/Phoenix
+          GATED_LAKE_DATA_WRITE: ${{ vars.GATED_LAKE_DATA_WRITE }}
+          GATED_LAKE_DATA_URL: ${{ vars.GATED_LAKE_DATA_URL }}
+          LAKE_DATA_INGEST_SECRET: ${{ secrets.LAKE_DATA_INGEST_SECRET }}
+        run: python3 scripts/gated_copy.py
       - name: Dispatch satellite if it missed today's slot
         # satellite.yml crons (12:41 / 12:51 PM Phoenix) are often hours late or dropped. After 12:30 PM
         # Phoenix, if no satellite.yml run (any event, not cancelled) was created since 12:30 PM Phoenix
