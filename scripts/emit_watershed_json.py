@@ -58,7 +58,7 @@ def _cap_basin(cap, prev, now):
     b["storage_af"] = _n(cap["stor"])
     b["pct_full"] = _n(cap.get("pct"))
     b["as_of"] = asof.astimezone(TZ).isoformat(timespec="seconds") if asof else None
-    cur_day = (asof.astimezone(TZ) if asof else now).date()
+    cur_day = (asof or now).astimezone(TZ).date()
     p = next((x for x in (prev or {}).get("basins", []) if x.get("key") == "cap"), None)
     if p and p.get("storage_af") is not None and p.get("as_of"):
         try:
@@ -106,15 +106,17 @@ def _strip(d):
     return {k: v for k, v in (d or {}).items() if k != "generated_at"}
 
 
-def load_prev(path=OUT):
+def load_prev(path=None):
+    path = OUT if path is None else path
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
         return None
 
 
-def emit(srp, cap, now, path=OUT):
+def emit(srp, cap, now, path=None):
     """Build and write if content changed. Returns (changed, doc). Raises on bad input."""
+    path = OUT if path is None else path
     prev = load_prev(path)
     doc = build(srp, cap, prev, now)
     if prev is not None and _strip(prev) == _strip(doc):
