@@ -37,7 +37,7 @@ export function placeholderBox(doc, { title, text }, cta, cfg = PAID_CONFIG, lin
   const app = cta === 'app' && appStoreUrl(cfg);
   a.href = app || (link && link.href) || '/paid/pass.html';
   a.textContent = app ? 'Get it in the B4UFish app' : link ? link.text : `Try free for ${PAID_CONFIG.TRIAL_DAYS} days, then ${PAID_CONFIG.PRICE_TEXT}`;
-  a.style.cssText = 'display:inline-block;margin-top:8px;font-weight:600;color:#ffc56b';
+  a.style.cssText = 'display:inline-block;margin-top:0;padding:10px 0;min-height:44px;box-sizing:border-box;font-weight:600;color:#ffc56b'; // 44 px tap target
   box.append(h, p, a);
   return box;
 }

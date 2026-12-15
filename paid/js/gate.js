@@ -149,7 +149,8 @@ export function heroOffer(doc, cfg = PAID_CONFIG, st = { state: 'none' }) {
   a.href = o.href;
   a.textContent = o.text;
   // Site navy + gold, same values as the pass bar and the locked boxes. Static: no animation.
-  a.style.cssText = 'display:inline-block;box-sizing:border-box;max-width:100%;margin:10px 0 0;padding:6px 12px;border-radius:10px;background:rgba(19,32,46,.92);border:1px solid rgba(245,180,76,.55);color:#ffc56b;font:600 14px/1.35 system-ui,sans-serif;text-decoration:none;text-shadow:none;overflow-wrap:anywhere';
+  // 44 px tall so it is a comfortable tap target (a11y pass, Dec 15 2026).
+  a.style.cssText = 'display:inline-block;box-sizing:border-box;max-width:100%;min-height:44px;margin:10px 0 0;padding:12px 14px;border-radius:10px;background:rgba(19,32,46,.92);border:1px solid rgba(245,180,76,.55);color:#ffc56b;font:600 14px/1.35 system-ui,sans-serif;text-decoration:none;text-shadow:none;overflow-wrap:anywhere';
   hl.after(a);
   return a;
 }

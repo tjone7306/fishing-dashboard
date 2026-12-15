@@ -8,7 +8,9 @@
 <link rel="icon" href="../favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Oswald headings: loaded without blocking first paint (system font until it arrives). -->
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="./css/paid.css">
 <style>
   html, body { height:100%; overflow:hidden; }
@@ -30,10 +32,10 @@
   #lakeinfo[open] > summary::after { content:' \25B4'; }
   #info b { color:var(--gold-soft); }
   #info-more { color:var(--muted); margin-top:3px; }
-  #status { color:var(--muted); font-size:11px; }
+  #status { color:var(--muted); font-size:12px; }
   /* zoom buttons */
   #zoom { position:absolute; right:10px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:8px; }
-  #zoom button { width:42px; height:42px; margin:0; padding:0; border-radius:10px; font:600 22px/1 system-ui,sans-serif;
+  #zoom button { width:44px; height:44px; margin:0; padding:0; border-radius:10px; font:600 22px/1 system-ui,sans-serif;
                  background:rgba(10,20,32,.85); color:var(--text); border:1px solid rgba(245,180,76,.55); }
   #zoom button:active { background:var(--gold); color:#0a1420; }
   #profile { position:absolute; left:8px; right:8px; bottom:8px; background:rgba(13,24,38,.95); border:1px solid var(--border-2); border-radius:10px; padding:8px; }
@@ -44,7 +46,7 @@
   #lock .card { max-width:420px; margin:16px; }
   /* data sources: in the footer, never over the terrain */
   #foot { flex:none; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; padding:5px 12px calc(5px + env(safe-area-inset-bottom));
-          background:var(--surface); border-top:1px solid var(--border); font-size:11px; color:var(--muted); }
+          background:var(--surface); border-top:1px solid var(--border); font-size:12px; color:var(--muted); }
   #credits > summary { cursor:pointer; color:var(--gold-2); }
   #credits[open] { flex-basis:100%; }
   #attr { margin:4px 0 2px; max-height:28vh; overflow:auto; }
@@ -52,6 +54,13 @@
   #attr ul { margin:0; padding-left:16px; }
   #hint { margin-left:auto; }
   @media (max-width:520px){ #hint { display:none; } }
+  /* a11y (Dec 15 2026): 44 px touch targets on phones without changing the compact layout. The two
+     disclosure rows get a taller hit area through padding cancelled by a negative margin. */
+  @media (pointer:coarse){
+    .pbar select, .pbar button { min-height:44px; }
+    #lakeinfo > summary, #credits > summary { padding:14px 0; margin:-14px 0; }
+  }
+  #lock .card a.btn { margin-top:0; }
 </style>
 </head>
 <body>
@@ -63,8 +72,9 @@
   <button id="clear" type="button">Clear line</button>
   <span class="note" id="passnote"></span>
 </header>
-<div id="wrap">
-  <canvas id="view" aria-label="3D lake terrain. One finger rotates, two fingers pan and twist, pinch zooms, slide two fingers up or down to tilt. Tap two points for a depth cross-section."></canvas>
+<main id="wrap">
+  <h1 class="sr-only">3D lake cross-section</h1>
+  <canvas id="view" role="img" aria-label="3D lake terrain. One finger rotates, two fingers pan and twist, pinch zooms, slide two fingers up or down to tilt. Tap two points for a depth cross-section."></canvas>
   <div id="hud">
     <details id="lakeinfo"><summary id="lakeinfo-toggle"><span id="info">Loading...</span></summary><div id="info-more"></div></details>
     <div id="status">Loading...</div>
@@ -79,11 +89,11 @@
       <h2>3D lake cross-sections</h2>
       <p id="lock-signedout" hidden><b id="lock-signedout-text"></b> <a href="./pass.html">Sign in again</a></p>
       <p>See the lake bed in 3D with today's water level, and draw a line to get a depth profile. Part of the b4u.fish web pass.</p>
-      <p><a href="./pass.html"><button class="primary" type="button">Start the free trial</button></a></p>
+      <p><a class="btn primary" href="./pass.html">Start the free trial</a></p>
       <p class="muted">Already have a pass? <a href="./pass.html#signin">Sign in by email</a>.</p>
     </div>
   </div>
-</div>
+</main>
 <footer id="foot">
   <details id="credits"><summary id="credits-toggle">Data sources</summary><div id="attr"></div></details>
   <span id="hint">One finger: rotate &middot; two fingers: pan, twist, slide up/down to tilt &middot; pinch or +/&minus;: zoom</span>
