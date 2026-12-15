@@ -18,6 +18,8 @@
 //   POST /devices/signout {link}                   -> "Not you? Sign out other devices" (signed, single-use,
 //                                                     24 h link from the magic-link email; POST only)
 //   POST /refund          pulled Dec 13 2026: answers 410 Gone
+//   GET  /data/lakes, /data/lake/<slug> (token)   -> gated core lake data (src/lakedata.js); 404 while GATED_LAKE_DATA is not "1"
+//   POST /data/ingest     (X-B4U-Ingest-Secret)    -> refresh pipeline writes it; 404 while the secret is unset
 //   GET  /reminders/off?a=<id>&s=<sig>             -> trial reminder opt-out
 //   POST /plans/set {lake, date} (token)            -> "Planning to go" (src/plans.js; 404 unless SOCIAL_PLANS=on)
 //   POST /plans/cancel {date}   (token)             -> cancel that day's plan
@@ -61,6 +63,7 @@ import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
 import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
 import { appHousekeeping } from './app/store.js';
+import { lakeDataRoute } from './lakedata.js';
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
 
@@ -506,6 +509,7 @@ export default {
       if (p.startsWith('/__e2e/')) return await e2eRoute(env, req, p);
       if (p.startsWith('/plans/')) return await plansRoute(env, req, p, url);
       if (p.startsWith('/chat/')) return await chatRoute(env, req, p, url, { json, body, now: nowMs(env), fx: fx(env) });
+      if (p.startsWith('/data/')) return await lakeDataRoute(env, req, p, { json, now: nowMs(env) });
       if (p.startsWith('/app/')) return await appRoute(env, req, p, { json, body, now: nowMs(env), fx: fx(env) });
       if (req.method === 'POST') {
         if (p === '/auth/start') return await authStart(env, req);
