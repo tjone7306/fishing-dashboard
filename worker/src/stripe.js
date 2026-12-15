@@ -163,13 +163,23 @@ export function applyEvent(acct, event, nowMs, graceDays = 7) {
   const refundedSub = acct.self_refund && acct.self_refund.subscription;
   if (refundedSub && (event.type === 'checkout.session.completed' || event.type === 'invoice.paid')
     && subscriptionIdFromObject(o) === refundedSub) return { changed: false, note: 'refunded subscription' };
+  // Subscription events about a different subscription than the one on record (a spare one bought in a second
+  // tab, or a late "deleted" for last year's) must not end or mark the live pass.
+  if ((event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted')
+    && acct.subscription_id && o.id && o.id !== acct.subscription_id) return { changed: false, note: 'other subscription' };
   switch (event.type) {
     case 'checkout.session.completed': {
       if (o.mode && o.mode !== 'subscription') return { changed: false, note: 'not a subscription' };
       if (o.status && o.status !== 'complete') return { changed: false, note: 'not complete' };
-      acct.customer_id = (typeof o.customer === 'string' ? o.customer : o.customer && o.customer.id) || acct.customer_id;
-      acct.subscription_id = subscriptionIdFromObject(o) || acct.subscription_id;
       const sub = o.subscription && typeof o.subscription === 'object' ? o.subscription : null;
+      // A Checkout Session stays "complete" for good, so /claim (a reload of the success page) or a replayed
+      // event must not bring back a pass that a refund, a dispute or an immediate cancellation ended.
+      // Buying again makes a new subscription, which does restore access.
+      const sid = subscriptionIdFromObject(o);
+      if (acct.revoked && sid && sid === acct.subscription_id) return { changed: false, note: 'revoked subscription' };
+      if (sub && sub.status === 'canceled') return { changed: false, note: 'cancelled subscription' };
+      acct.customer_id = (typeof o.customer === 'string' ? o.customer : o.customer && o.customer.id) || acct.customer_id;
+      acct.subscription_id = sid || acct.subscription_id;
       const periodEnd = sub && (sub.current_period_end || (sub.items && sub.items.data && sub.items.data[0] && sub.items.data[0].current_period_end));
       // Until invoice.paid arrives, grant a year from now (+grace); invoice.paid sets the exact date.
       const until = periodEnd ? periodEnd * 1000 + grace : nowMs + 365 * 864e5 + grace;
