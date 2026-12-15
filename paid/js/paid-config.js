@@ -23,9 +23,12 @@ export const PAID_CONFIG = {
   SELLER_NAME: 'Before You Fish',
   SUPPORT_EMAIL: 'timjones+b4ufish@mail.grokbot.com',
   TRIAL_DAYS: 7,
+  // B4UFish App Store link for the iPhone/iPad call to action. Empty until B4UFish is public on the
+  // App Store: while empty, every device (iPhone included) is offered the web pass trial.
+  APP_STORE_URL: '',
   // "Who's going" plan counts (paid/js/plans.js, SOCIAL.md). false = no button, no chip, no Worker call.
   // Turn on only together with the Worker var SOCIAL_PLANS = "on".
-  SOCIAL_PLANS: false,
+  SOCIAL_PLANS: true,   // ON Dec 13 2026 (Tim OK 8:55 PM): angler counts live
   // 1:1 member chat (paid/js/chat.js, docs/chat-api.md). false = no inbox button, no "Message" links,
   // no chat request from any page. Turn on only together with the Worker var SOCIAL_CHAT = "on".
   // CHAT RELEASE GATE (Tim, Dec 13 2026): keep false until BOTH the web client and the iOS chat client

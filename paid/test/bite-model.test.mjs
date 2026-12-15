@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { accessMode, statewideRows, availableDates, hourBars, lakeDay, hourLabel } from '../js/bite-model.js';
 
 const SAMPLE = JSON.parse(readFileSync(new URL('../../lake/az/bite-statewide.json', import.meta.url), 'utf8'));
+// The live file above is rewritten by every daily refresh, so date-specific assertions use a pinned copy:
+// lake/az/bite-statewide.json as committed in c98084c (paid tier r5, today = 2026-12-13, 15 lakes x 7 days).
+const DEC13 = JSON.parse(readFileSync(new URL('./fixtures/bite-statewide-2026-12-13.json', import.meta.url), 'utf8'));
 
 const doc = {
   today: '2026-12-13',
@@ -72,12 +75,12 @@ test('branch sample file: 15 lakes (round 5), today ranked, hours render', () =>
 
 test('round 3/5: shared best window is detected only when every lake shares it; note states the real spread', async () => {
   const { sharedBestWindow, sharedBestNote, astroSpreadMinutes } = await import('../js/bite-model.js');
-  // Dec 13 sample: 14 lakes 3-5 PM, Lake Mohave 4-6 PM (its own, later sun and moon) -> no note
-  const today = statewideRows(SAMPLE, SAMPLE.today);
+  // Dec 13 fixture (pinned, not the live file): 14 lakes 3-5 PM, Lake Mohave 4-6 PM (its own, later sun and moon) -> no note
+  const today = statewideRows(DEC13, DEC13.today);
   assert.equal(sharedBestWindow(today), null);
   assert.equal(today.find((r) => r.key === 'mohave').best_hours[0].text, '4:00 PM – 6:00 PM');
   // Dec 14: all 15 share 4-6 PM -> note, with the real (not "only minutes") spread
-  const d14 = statewideRows(SAMPLE, '2026-12-14');
+  const d14 = statewideRows(DEC13, '2026-12-14');
   assert.equal(sharedBestWindow(d14), '4:00 PM – 6:00 PM');
   const spread = astroSpreadMinutes(d14);
   assert.ok(spread >= 20 && spread <= 30, String(spread));

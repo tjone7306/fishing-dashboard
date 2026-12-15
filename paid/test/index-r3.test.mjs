@@ -1,9 +1,10 @@
 // Round 3 (Tim's Dec 13 2026 review) on the real index.html, in jsdom:
 //  1. the home dial shows the numeric bite score (0-100) with the word as the smaller line, or a clear
 //     "Score unavailable: <reason>"; the 7-day tiles show the number too (or "Score n/a" with a reason);
-//  2. exactly ONE Copperstate banner: the top #cst-sale-bar (the cst-sale-bubble.js pop-up is no longer
-//     loaded here); x dismisses it and the dismissal is remembered for that sale; it hides itself after
-//     10 s; it is hidden once the sale has ended. The app-facing copperstate-sale.json contract is unchanged.
+//  2. at most ONE Copperstate banner (the top #cst-sale-bar; the cst-sale-bubble.js pop-up is not loaded),
+//     and none while no sale is active: the bar was removed on Dec 14 in 2407175 after the sale ended.
+//     When a bar is present: x dismisses it (remembered for that sale), it hides itself after 10 s, and it
+//     is hidden once the sale has ended. The app-facing copperstate-sale.json contract is unchanged.
 // Only the two inline scripts under test are run (the page's other scripts call outside services).
 // Needs jsdom (dev only):  cd paid/test && npm install
 import test from 'node:test';
@@ -135,16 +136,28 @@ test('refresh.py publishes the day score in bs-data (public key), nothing else n
 });
 
 // ------------------------------------------------------------------ 2. one Copperstate banner
-test('exactly one Copperstate banner on the home page; the pop-up script is not loaded; paid pages show none', () => {
-  assert.equal((HTML.match(/id="cst-sale-bar"/g) || []).length, 1);
-  assert.equal((HTML.match(/id="cst-sale-x"/g) || []).length, 1);
+// The sale ended 12/13 and the bar (markup + its inline script) was removed from index.html on Dec 14
+// in 2407175 "Remove expired Copperstate sale bar". The contract now is: no bar markup while no sale is
+// active (copperstate-sale.json active=false), at most one bar when a sale is on, and the app-facing
+// JSON contract is unchanged. The bar-behaviour tests below run again automatically if a bar returns.
+const BAR_GONE = !BANNER_JS && 'no #cst-sale-bar on index.html: removed on purpose in 2407175 (sale ended 12/13); runs again when a bar returns';
+
+test('at most one Copperstate banner; none while no sale is active; the pop-up script is not loaded; paid pages show none', () => {
+  const bars = (HTML.match(/id="cst-sale-bar"/g) || []).length;
+  if (SALE_JSON.active) {
+    assert.equal(bars, 1, 'an active sale shows exactly one bar');
+    assert.equal((HTML.match(/id="cst-sale-x"/g) || []).length, 1);
+  } else {
+    assert.equal(bars, 0, 'no sale bar markup while copperstate-sale.json is inactive (2407175)');
+    assert.equal((HTML.match(/id="cst-sale-(x|wrap)"/g) || []).length, 0);
+  }
   assert.ok(!/<script[^>]+cst-sale-bubble\.js/.test(HTML), 'bottom pop-up no longer loaded on index.html');
   for (const f of readdirSync(path.join(ROOT, 'paid')).filter((n) => n.endsWith('.html'))) {
     assert.doesNotMatch(readFileSync(path.join(ROOT, 'paid', f), 'utf8'), /cst-sale|Copperstate/i, f);
   }
 });
 
-test('banner shows while the sale is on and hides itself after 10 seconds', { skip: !JSDOM }, async () => {
+test('banner shows while the sale is on and hides itself after 10 seconds', { skip: !JSDOM || BAR_GONE }, async () => {
   const { d, timers } = await page({ bs: bsData(57), run: [BANNER_JS] });
   const wrap = d.getElementById('cst-sale-wrap');
   assert.equal(wrap.hidden, false);
@@ -157,7 +170,7 @@ test('banner shows while the sale is on and hides itself after 10 seconds', { sk
   assert.equal(wrap.hidden, true, 'hidden after the fade');
 });
 
-test('x dismisses it, and the dismissal is remembered for that sale only', { skip: !JSDOM }, async () => {
+test('x dismisses it, and the dismissal is remembered for that sale only', { skip: !JSDOM || BAR_GONE }, async () => {
   const a = await page({ bs: bsData(57), run: [BANNER_JS] });
   a.d.getElementById('cst-sale-x').click();
   assert.equal(a.d.getElementById('cst-sale-wrap').hidden, true);
@@ -174,16 +187,40 @@ test('x dismisses it, and the dismissal is remembered for that sale only', { ski
   assert.equal(c.d.getElementById('cst-sale-wrap').hidden, false);
 });
 
-test('hidden when the sale is not active (after data-ends)', { skip: !JSDOM }, async () => {
+test('hidden when the sale is not active (after data-ends)', { skip: !JSDOM || BAR_GONE }, async () => {
   const { d, timers } = await page({ bs: bsData(57), now: AFTER_END, run: [BANNER_JS] });
   assert.equal(d.getElementById('cst-sale-wrap').hidden, true);
   assert.equal(timers.length, 0);
 });
 
-test('app contract unchanged: the bar markup still drives copperstate-sale.json', () => {
+test('app contract unchanged: copperstate-sale.json keys, in sync with the page, and the sync rules', () => {
   assert.deepEqual(Object.keys(SALE_JSON).sort(), ['active', 'end', 'headline', 'holiday', 'percent', 'updated', 'url']);
-  const a = HTML.match(/<a\b([^>]*\bid="cst-sale-bar"[^>]*)>/)[1];
-  assert.doesNotMatch(a, /(^|\s)hidden(\s|=|$)/, 'the bar is never hidden in the markup (the sync reads markup)');
+  if (BANNER_JS || /id="cst-sale-bar"/.test(HTML)) {
+    const a = HTML.match(/<a\b([^>]*\bid="cst-sale-bar"[^>]*)>/)[1];
+    assert.doesNotMatch(a, /(^|\s)hidden(\s|=|$)/, 'the bar is never hidden in the markup (the sync reads markup)');
+  } else {
+    assert.equal(SALE_JSON.active, false, 'no bar on the page -> the app banner is off');
+  }
   const out = execFileSync('python3', ['scripts/sync_copperstate_sale.py', '--check'], { cwd: ROOT }).toString();
   assert.match(out, /in sync/);
+  // The markup -> JSON rules on fixed fixtures (independent of whether a sale is live today).
+  const fx = {
+    on: '<a id="cst-sale-bar" href="https://copperstatetackle.com/sale" data-ends="2026-12-13T23:59:59-07:00">20% off this weekend →</a>',
+    hidden: '<a id="cst-sale-bar" hidden href="https://copperstatetackle.com" data-ends="2026-12-13T23:59:59-07:00">x</a>',
+    none: '<p>no bar</p>',
+  };
+  const res = JSON.parse(execFileSync('python3', ['-c', [
+    'import sys, json, datetime as dt; sys.path.insert(0, "scripts"); import sync_copperstate_sale as s',
+    'fx = json.loads(sys.argv[1]); tz = s.PHOENIX',
+    'before = dt.datetime(2026, 12, 13, 11, 0, tzinfo=tz); after = dt.datetime(2026, 12, 14, 0, 0, 1, tzinfo=tz)',
+    'print(json.dumps({"on": s.bar_state(fx["on"], before), "ended": s.bar_state(fx["on"], after),',
+    '  "hidden": s.bar_state(fx["hidden"], before), "none": s.bar_state(fx["none"], before)}))',
+  ].join('\n'), JSON.stringify(fx)], { cwd: ROOT }).toString());
+  assert.equal(res.on.active, true);
+  assert.equal(res.on.url, 'https://copperstatetackle.com/sale');
+  assert.equal(res.on.end, '2026-12-13T23:59:59-07:00');
+  assert.equal(res.on.headline, '20% off this weekend');
+  assert.equal(res.ended.active, false, 'past data-ends -> off');
+  assert.equal(res.hidden.active, false, 'hidden bar -> off');
+  assert.equal(res.none.active, false, 'no bar -> off');
 });
