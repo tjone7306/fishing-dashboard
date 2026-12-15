@@ -568,10 +568,10 @@
   .hour-graph line{stroke:#ffffff !important;stroke-opacity:.34 !important}
   .hour-graph path[fill^="url"]{display:none !important}
   #hero-hourly .hx-kick{color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.9)}
-  .hx-now{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:2px;margin-top:8px;padding:8px 12px;background:#0d1826;border:1px solid rgba(255,255,255,.1);border-radius:13px;color:#eaf1f8;font-size:15px;line-height:1.3}
-  .hx-now-k{flex:1 1 100%;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:#dbe6f1}
-  .hx-now-v b{font-size:28px;font-weight:700;color:#fff}
-  .hx-now-l,.hx-now-sky{font-size:15px;color:#eaf1f8}
+  .hx-now{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:12px;row-gap:2px;margin-top:8px;padding:8px 12px;background:#0d1826;border:1px solid rgba(255,255,255,.1);border-radius:13px;color:#eaf1f8;line-height:1.3}
+  .hx-now-k{grid-column:1/-1;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:#dbe6f1}
+  .hx-now-t{font-size:30px;font-weight:700;color:#fff;line-height:1.1}
+  .hx-now-d{display:flex;flex-direction:column;min-width:0;font-size:15px;color:#eaf1f8}
   .hx-col{display:contents}
   @keyframes hxpulse{0%,100%{box-shadow:0 0 0 0 rgba(245,180,76,.5)}50%{box-shadow:0 0 22px 3px rgba(245,180,76,.32)}}
   @media(max-width:780px){.hx-hero,.hx-layer{min-height:0}.hx-layer{justify-content:flex-start;gap:16px}.hx-gauge{width:138px;height:138px}}
@@ -676,8 +676,8 @@
       </div>
       <div class="hx-now" id="hero-airnow" aria-live="polite">
         <span class="hx-now-k">Air now near Saguaro Lake</span>
-        <span class="hx-now-v"><b id="hero-airnow-t">&mdash;</b> <span class="hx-now-l" id="hero-airnow-lbl"></span></span>
-        <span class="hx-now-sky" id="hero-airnow-sky"></span>
+        <b class="hx-now-t" id="hero-airnow-t">&mdash;</b>
+        <span class="hx-now-d"><span id="hero-airnow-lbl"></span><span id="hero-airnow-sky"></span></span>
       </div>
     </div>
     </div>
@@ -795,7 +795,7 @@
     var t = document.getElementById('hero-airnow-t'), l = document.getElementById('hero-airnow-lbl'),
         s = document.getElementById('hero-airnow-sky');
     if(t) t.textContent = r.text;
-    if(l) l.textContent = r.label;
+    if(l) l.textContent = r.label.replace(/, (\d+) mi$/, ',\u00a0$1\u00a0mi'); // keep "13 mi" on one line
     if(s) s.textContent = r.sky;
   }
   var api = {MAX_AGE_MS: MAX_AGE_MS, stationName: stationName, timeLabel: timeLabel, hourLabel: hourLabel,
