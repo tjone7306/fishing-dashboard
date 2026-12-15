@@ -93,7 +93,7 @@ export class AlertsUI {
     if (d.getElementById('status-card')) this.passCard();
     pushActive(this.o.win).then((v) => { this.pushOn = v; });
   }
-  unmount() { for (const e of [this.card, this.bell, this.panel, this.status]) if (e) e.remove(); this.renders++; }
+  unmount() { clearTimeout(this.settle); for (const e of [this.card, this.bell, this.panel, this.status]) if (e) e.remove(); this.renders++; }
   async refresh() {
     const r = await this.api.me();
     if (r.ok) this.me = r.body;
@@ -226,7 +226,13 @@ export class AlertsUI {
     const hash = (this.o.win.location && this.o.win.location.hash) || '';
     if (hash === '#alerts' && this.card.scrollIntoView) this.card.scrollIntoView();
   }
-  tell(msg, bad = false) { this.say.textContent = msg; this.say.classList.toggle('bad', bad); }
+  /** Answer a tap. It floats over the card for a few seconds (the card is taller than a phone), then settles at
+   *  the end of the card so it never covers a row for long. */
+  tell(msg, bad = false) {
+    this.say.textContent = msg; this.say.classList.toggle('bad', bad); this.say.classList.toggle('float', !!msg);
+    clearTimeout(this.settle);
+    if (msg) { this.settle = setTimeout(() => this.say.classList.remove('float'), 6000); if (this.settle.unref) this.settle.unref(); }
+  }
   /** One change at a time, in order. A refused change re-renders, so no control shows a value that wasn't saved. */
   act(fn, done) {
     this.work = this.work.then(async () => {
@@ -256,8 +262,9 @@ export class AlertsUI {
       list.append(el(d, 'li', { class: 'b4u-alerts-row' + (s.paused ? ' paused' : '') },
         el(d, 'span', { class: 'b4u-alerts-lake' }, el(d, 'b', { text: nm }), el(d, 'span', { class: 'muted', text: ` ${channelsText(s.channels)}${s.paused ? ', paused' : ''}` })),
         thr,
-        el(d, 'button', { type: 'button', id: `b4u-alert-p-${s.id}`, 'aria-label': `${s.paused ? 'Resume' : 'Pause'} ${nm} alert`, onclick: () => act(() => this.api.update(s.id, { paused: !s.paused }), `${nm} alert ${s.paused ? 'resumed' : 'paused'}.`) }, s.paused ? 'Resume' : 'Pause'),
-        el(d, 'button', { type: 'button', 'aria-label': `Remove ${nm} alert`, onclick: () => act(() => this.api.remove(s.id), `${nm} alert removed.`) }, 'Remove'),
+        el(d, 'span', { class: 'b4u-alerts-row-btns' },
+          el(d, 'button', { type: 'button', id: `b4u-alert-p-${s.id}`, 'aria-label': `${s.paused ? 'Resume' : 'Pause'} ${nm} alert`, onclick: () => act(() => this.api.update(s.id, { paused: !s.paused }), `${nm} alert ${s.paused ? 'resumed' : 'paused'}.`) }, s.paused ? 'Resume' : 'Pause'),
+          el(d, 'button', { type: 'button', 'aria-label': `Remove ${nm} alert`, onclick: () => act(() => this.api.remove(s.id), `${nm} alert removed.`) }, 'Remove')),
         ...(reachable(me, s) ? [] : [el(d, 'span', { class: 'b4u-alert-warn' }, 'This alert has no way to reach you. ',
           me.channels.email ? el(d, 'button', { type: 'button', 'aria-label': `Email me the ${nm} alert`, onclick: () => act(() => this.api.update(s.id, { channels: [...s.channels, 'email'] }), `${nm} alert now comes by email.`) }, 'Email me instead') : 'Turn on notifications below.')])));
     }
@@ -307,7 +314,9 @@ export class AlertsUI {
     pause.addEventListener('change', () => act(() => this.api.prefs({ paused: pause.checked }), pause.checked ? 'All alerts paused.' : 'Alerts are back on.'));
     c.append(el(d, 'div', { class: 'b4u-alerts-quiet' },
       el(d, 'label', { class: 'switch', for: 'b4u-alert-quiet-on' }, qOn, ' Quiet hours (Arizona time)'),
-      el(d, 'div', { class: 'b4u-alerts-times' }, el(d, 'label', { for: 'b4u-alert-quiet-start', text: 'From' }), qs, el(d, 'label', { for: 'b4u-alert-quiet-end', text: 'to' }), qe),
+      el(d, 'div', { class: 'b4u-alerts-times' },
+        el(d, 'span', {}, el(d, 'label', { for: 'b4u-alert-quiet-start', text: 'From' }), qs),
+        el(d, 'span', {}, el(d, 'label', { for: 'b4u-alert-quiet-end', text: 'to' }), qe)),
       el(d, 'p', { class: 'muted', text: 'An alert that lands in quiet hours waits until they end.' }),
       el(d, 'label', { class: 'switch', for: 'b4u-alert-pause' }, pause, ' Pause all alerts')));
     if (me.subscriptions.length) c.append(el(d, 'button', { type: 'button', onclick: () => act(() => this.api.stopAll(), 'All lake alerts removed.') }, 'Stop all alerts'));

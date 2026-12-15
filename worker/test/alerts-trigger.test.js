@@ -84,6 +84,8 @@ describe('limits', () => {
     t.to(az(2026, 12, 14, 17)); await run(t, { saguaro: 85, alamo: 84, bartlett: 83, canyon: 82 }, o);
     expect(o.mail.length).toBe(3);
     expect(o.subjects[2]).toBe('Saguaro turned on: 85');
+    t.to(az(2026, 12, 14, 18)); await run(t, { saguaro: 85, alamo: 84, bartlett: 83, canyon: 82 }, o); // the next run remembers
+    expect(o.mail.length).toBe(3);
   });
   it('ALERTS_MAX_PER_DAY overrides; junk values fall back to the default', async () => {
     for (const [v, want] of [['1', 1], ['0', 3], ['-4', 3], ['lots', 3], ['', 3]]) {

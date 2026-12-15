@@ -63,6 +63,7 @@ describe('off sticks', () => {
       expect(t.rows('SELECT status FROM alert_deliveries')).toEqual([{ status: 'queued' }]);
       const tok = await signUnsub(t.env, scope === 'one' ? id : 'all', m.id);
       await call(t, req('POST', '/alerts/unsubscribe?t=' + encodeURIComponent(tok)));
+      expect(t.rows('SELECT * FROM alert_deliveries')).toEqual([]);
       t.to(az(2026, 12, 14, 9));
       await run(t, { saguaro: 90 }, o);
       expect(o.mail).toEqual([]);
