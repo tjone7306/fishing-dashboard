@@ -77,5 +77,5 @@ Merging
 - Clean with main and `web/worker-tests-1215`. Small conflicts in shared files with `web/social-alerts-tests-1215`
   and `web/social-derby-tests-1215` (`paid-config.js`, `pass.html`, `worker/src/index.js`) and with
   `web/gated-lake-data-1215` (`worker/src/index.js`). I only listed them; I didn't look at how to resolve them.
-- The iPhone app's photo code (`ios/catch-photos-1215`) doesn't know the new `too_many_pixels` answer. It shrinks
-  photos before sending, so it shouldn't meet it.
+- The iPhone app's photo code (`ios/catch-photos-1215`) needs no change: for the new `too_many_pixels` answer it
+  shows the Worker's own message.
