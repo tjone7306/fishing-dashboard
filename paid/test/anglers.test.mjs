@@ -74,11 +74,12 @@ test('loadPublic: flag off makes no request; on = one anonymous GET, cached; bad
   A._resetCache();
 });
 
-test('flag off (shipped): no DOM change and no load, even if the script were present', { skip: !JSDOM }, async () => {
+// SOCIAL_PLANS ships ON (Tim OK Dec 13 2026 8:55 PM), so the flag-off cases pass cfg: OFF explicitly.
+test('flag off: no DOM change and no load, even if the script were present', { skip: !JSDOM }, async () => {
   const dom = page();
   const before = dom.serialize();
   let loaded = 0;
-  const r = await A.mountLakeLine(dom.window.document, { load: async () => { loaded++; return pub({ '2026-12-13': { saguaro: 9 } }); }, token: live() });
+  const r = await A.mountLakeLine(dom.window.document, { cfg: OFF, load: async () => { loaded++; return pub({ '2026-12-13': { saguaro: 9 } }); }, token: live() });
   assert.equal(r, null);
   assert.equal(loaded, 0);
   assert.equal(dom.serialize(), before);
@@ -169,7 +170,7 @@ test('3D viewer summary chip: flag off untouched; on appends one chip, replaced 
   const dom = new JSDOM('<p id="info"><b>Saguaro</b> 1526.2 ft</p>');
   const el = dom.window.document.getElementById('info');
   const before = el.outerHTML;
-  assert.equal(await A.appendLakeChip(el, 'saguaro', { load: async () => pub({ '2026-12-13': { saguaro: 9 } }) }), '');
+  assert.equal(await A.appendLakeChip(el, 'saguaro', { cfg: OFF, load: async () => pub({ '2026-12-13': { saguaro: 9 } }) }), '');
   assert.equal(el.outerHTML, before);
   assert.equal(await A.appendLakeChip(el, 'saguaro', { cfg: ON, load: async () => pub({ '2026-12-13': { saguaro: 2 } }) }), '');
   assert.equal(el.outerHTML, before);
