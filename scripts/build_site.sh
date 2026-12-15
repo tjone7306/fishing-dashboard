@@ -59,6 +59,10 @@ python3 scripts/build_premium_json.py --site-dir _site
 # PAID_CONFIG.SOCIAL_PLANS is true; with the shipped false it changes nothing.
 python3 scripts/anglers_hook.py --site-dir _site
 
+# Gated core lake data (docs/GATED-DATA.md): adds the gate to the published pages only when
+# PAID_CONFIG.GATE_CORE_LAKE_DATA is true; with the shipped false it changes nothing.
+python3 scripts/gated_hook.py --site-dir _site
+
 if command -v sha256sum >/dev/null 2>&1; then
   sha() { sha256sum "$@"; }
 else

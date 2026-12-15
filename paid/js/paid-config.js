@@ -18,6 +18,10 @@ export const PAID_CONFIG = {
   // wind, flows, ...). Only 3D and the premium extras are locked. Keep this false.
   // (true would replace free features with locked placeholder boxes.)
   PAYWALL_HIDES_FREE_FEATURES: false,
+  // Core lake data (levels, flows, air temperature, bite score, hourly) only for trial / pass / App Store
+  // members, read from the Worker (paid/js/gated-data.js, docs/GATED-DATA.md). false = no page changes at all.
+  // Turn on only after the Worker var GATED_LAKE_DATA = "1" is live and the gated copy is being written.
+  GATE_CORE_LAKE_DATA: false,
   PRICE_TEXT: '$1.99/year',
   // Seller and support contact shown on the paid pages (same address as the site's privacy page).
   SELLER_NAME: 'Before You Fish',
