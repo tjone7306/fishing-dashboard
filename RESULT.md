@@ -1,114 +1,81 @@
-# b4u-web-add-to-home-1215: /add-to-home/ and /widgets/ pages (Dec 15 2026)
+# x-web-social-photos: catch photos for b4u.fish (photos only)
 
-Branch `web/add-to-home-1215` (from `origin/main` e6898eb). PREVIEW ONLY: nothing merged, nothing
-deployed, no force-push. `paid/`, `worker/`, `netlify/`, `manifest.webmanifest`, `sw.js` and the
-icons were not touched.
+Branch `web/social-photos-tests-1215` (from `origin/web/social-media`, with `origin/main` merged in on Dec 15).
+**Both flags are OFF** (`SOCIAL_MEDIA = "off"` in the Worker, `PAID_CONFIG.SOCIAL_MEDIA: false` on the site).
+Not merged to main, nothing deployed, no real OpenAI / xAI / Cloudflare call. Design: `docs/SOCIAL-MEDIA.md`.
 
-## What landed
+## State
 
-1. **`/add-to-home/` "Use b4u.fish like an app"** (`add-to-home/index.html`)
-   - Four tabs: iPhone Safari, iPhone Chrome (iOS 16.4 or later), Android Chrome, Samsung Internet.
-     4 steps each, with simple inline SVG line icons (no screenshots).
-   - Detects the phone and browser and opens the matching tab first. A `#android-chrome` style
-     hash also opens a tab. On a computer it shows a "open b4u.fish on your phone" note.
-   - Android: a one-tap "Install b4u.fish" button appears only when the browser fires
-     `beforeinstallprompt`. It is never shown on iPhone.
-   - Already installed (`display-mode: standalone` or `navigator.standalone`): the guide is hidden
-     and a "You're all set" note shows instead.
-   - Without JavaScript all four guides show stacked, so nothing is lost.
-   - The page carries the same manifest and apple-mobile-web-app tags as the dashboard, so adding
-     from this page still installs the dashboard (manifest `start_url` is the site root).
-2. **Footer link "Add to Home Screen"** to `/add-to-home/`: homepage `#lake-links` footer (next
-   to Privacy), plus the footers of the lake index, the 7 lake guides and the privacy page. No
-   pop-up, no banner. The homepage has no header nav, so the footer was the fit.
-3. **`/widgets/` "B4UFish iPhone widgets"** (`widgets/index.html`): Lake Card (small, medium,
-   large, Lock Screen circle / rectangle / one line), Dusk (small, medium), Dock Brief (small,
-   medium, large), each described from the WidgetKit code only; iOS 26 add-widget steps; App Store
-   placeholder (see below). Size outlines are plain shapes, not screenshots.
-4. Both pages are in `sitemap.xml`. No sale bar or sale bubble on either page. No mention of
-   water temperature ("temperature" is called air temperature). Body type is 17px, step titles
-   larger.
+The feature works end to end behind the flag: add a photo, checks, lake gallery, report, appeal, delete.
 
-## Files changed
+**Video.** The branch had no video upload, processing or moderation. One way in was left: a HEIC "motion photo"
+carries a whole video clip (with the clip's own location) inside the photo file, and it was stored and
+downloadable. It is now removed and the still photo is kept. 19 kinds of video file are refused, including real
+.mov and .mp4 files renamed to .jpg; four of them (camcorder m2ts, Ogg, RealMedia, MP4 fragments) used to get the
+general "file type" message and now say videos aren't supported.
 
-- New: `add-to-home/index.html`, `widgets/index.html`
-- `index.html`: one footer link added
-- `lake/az/index.html`, `lake/az/*/index.html` (7), `privacy/index.html`: one footer link each
-- `sitemap.xml`: two URLs added
-- `scripts/refresh.py`: `SITEMAP_URLS` (+2) and `guide_footer_nav_html()` (+ link). Needed because
-  the daily refresh rewrites the sitemap and the lake guide footers; without this the next refresh
-  would drop the new pages and the link.
-- `tests/site_audit.py` (INDEXABLE +2), `tests/test_lake_pages.py`, `tests/test_refresh_offline.py`,
-  `tests/browser_audit.mjs` (default page list +2)
+## Fixed
 
-## Checks run
+Upload
+1. HEIC: motion photo clips, unknown boxes, text and date notes, and hidden data no picture uses are blanked.
+   12 Apple HEIC files decode to identical pixels before and after.
+2. Turned PNG photos came out sideways, because the rotation was removed with the location (WebP too, in Safari).
+   Rotation is now kept, alone.
+3. A tiny file claiming billions of pixels was accepted and could crash phones that open the gallery. Limit: 64
+   megapixels, 20,000 px a side. Normal phone photos and panoramas fit.
 
-| Check | Result |
+Moderation
+4. Grok now runs only on photos OpenAI flagged. Before, it also got 5% of clean photos and every photo OpenAI
+   failed on. `MEDIA_SECOND_PASS_SAMPLE` is gone.
+5. An empty OpenAI answer counted as "clean" and the photo went public. It is now held. Every failed check is
+   held; a dropped connection or server error gets one more try first.
+6. If Grok says a flagged photo may involve a minor, it is kept for you and hidden, not deleted automatically.
+7. A photo whose check was cut off stayed on "Checking" forever. After 15 minutes it goes to your queue.
+8. If storage was down when a photo was refused, the file stayed behind for good. It is now retried hourly.
+9. After you approved a reported photo, one more report hid it again. Now it takes three new ones.
+
+Web page
+10. Trying again after a failed upload used up another of the day's 10 photos. It no longer does.
+11. A photo shared from a lake card appears there right away; the "Only you / Shared" label follows a change;
+    "Photo deleted." stays readable; a double tap opens one dialog; buttons and menus are 44 px tall.
+
+## Tests
+
+| what | result |
 |---|---|
-| `python3 -m unittest discover -s tests` | 67 tests, OK |
-| `python3 tests/site_audit.py` | meta 0 issues, lakes 0 issues, links 1 issue: `paid/3d.html` links to `./pass.html#signin`, which has no such id. In `paid/`, not touched by this job. |
-| `python3 scripts/sync_copperstate_sale.py --check` | in sync (active=False) |
-| `node tests/browser_audit.mjs` on both new pages at 320, 390, 412 px | overflow 0, tap targets under 44px 0, small text 0, contrast 0 |
-| Headless Chrome, 23 screenshots at 390 and 412 px | no horizontal overflow, 0 console errors, 0 JS exceptions, 0 failed local requests on both pages |
+| Worker, all files | 380 pass (289 before) |
+| of those, photos | 183, of which 94 are in the 3 new files; 37 of the 94 fail on the old code |
+| Web pages (`node --test paid/test/*.test.mjs`) | 190 pass, 1 fail, 3 skipped (7 new) |
+| Site (`python3 -m unittest discover -s tests`) | 83 pass |
+| Local wrangler dev, real local D1 and R2 | 19 of 19 |
+| Headless Chrome at 320, 390 and 1280 px, flag off and on | 22 of 22 |
 
-In the headless runs the only failed requests were the pageview beacon's outside calls
-(`pv.js` to geojs and Firestore), which the test blocks on purpose so no fake pageviews are
-recorded. `pv.js` is the same beacon every other page has.
+The 1 web failure is `index-hook-chrome.test.mjs`: Chrome itself crashed while closing on the busy machine. Run
+alone afterwards it passed twice.
 
-Not run: nothing was deployed, so the pages were not tested on a real iPhone or Android phone.
-The step wording for iPhone Chrome and Samsung Internet menus is from general knowledge of those
-browsers, not checked on a device.
+New files: `worker/src/media/dimensions.js`, `worker/test/media-{harness,upload.test,moderation.test,display.test}.js`,
+`worker/test/photos/` (6 small made-up pictures and clips), `worker/e2e/run-media-chrome.mjs`,
+`paid/test/media-flows.test.mjs`.
 
-## PWA check findings (nothing was broken, nothing changed)
+## What remains
 
-- `manifest.webmanifest`: `display: standalone`, `start_url: ./?src=pwa`, `scope: ./`, icons
-  `icon-b4u-192.png` (192x192) and `icon-b4u-512.png` (512x512). Both files exist with the right
-  sizes. Good.
-- `apple-touch-icon-b4u.png`: 180x180, no transparency, is the B4U sunset icon. Good.
-- `index.html` has the manifest link, `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
-  status bar style and title `B4U.FISH`, and registers `sw.js`. Good.
-- Live site: manifest, `sw.js` and all three icons return 200 with correct content types
-  (`application/manifest+json` for the manifest).
-- Headless Chrome fired a real `beforeinstallprompt` on the local copy, which means Chrome
-  considers the site installable.
-- Two things worth knowing, left alone because they are not broken:
-  - The lake guide pages and the privacy page have the apple-touch-icon but no manifest link or
-    web-app tags. Someone who adds a lake guide page to their Home Screen (instead of the main
-    page) gets that page as a bookmark-style icon. The guide steps say "open the main page".
-  - The manifest icons have no `maskable` variant, so some Android launchers put the square icon
-    inside a white circle. Cosmetic only.
+Tim decides
+- **Possible child abuse images.** They are held for you, but the owner can still delete the photo or the account,
+  and the file goes with it. A reporting procedure (NCMEC) is needed before launch, and it should settle this.
+- **HEIC.** Neither OpenAI nor Grok reads HEIC, so every HEIC waits for you. Safari and the app send JPEG instead,
+  so this is mostly Chrome and Android uploads of iPhone files.
+- The other open choices are in `docs/SOCIAL-MEDIA.md` section 12 (trial accounts, limits, signed-out gallery).
 
-## App Store link finding
+Before turning it on
+- Create the storage bucket, apply the database change `0300_media_photos.sql`, set the keys, update the privacy
+  policy. A deploy of this branch fails until the bucket exists, even with the flag off.
+- Check the Grok model name, and that OpenAI still scores "sexual/minors" on text only (from its docs as I know
+  them, not checked live).
+- Not tested: a real iPhone or Safari, and the real OpenAI / xAI services.
 
-There is **no B4UFish App Store URL anywhere**: not in this repo, not in the app repo, and not
-on the live site. https://b4u.fish (checked Dec 15) has only the LimitLock and Live BMS store
-links and says "Coming soon to the App Store" for B4UFish; the refresh script enforces that text.
-
-So `/widgets/` shows a "Coming soon to the App Store" badge that is **not a link**, marked in the
-HTML with `<!-- TODO(APP-STORE-LINK) PLACEHOLDER ... -->` and
-`id="app-store-placeholder" data-app-store-link="PLACEHOLDER"`. No id was guessed. When the app is
-live, replace that span with the real link.
-
-## Decisions for Tim
-
-- `/widgets/` is linked only from `/add-to-home/` and the two new pages' footers (the task asked
-  for one new site link). Say if you want it in the homepage footer or the app toolkit card.
-- `/widgets/` says widgets need an active B4UFish subscription and otherwise show a "Subscribe in
-  B4UFish" card. That is what the widget code does; remove the line if you'd rather not say it.
-- The page describes the Lake Card large size with wind-blown banks, satellite view and best
-  times. The refresh script keeps those app-only items off the free dashboard pages; here they are
-  only described as app features, no data is shown.
-
-## Screenshots
-
-In `/Users/tim/dev/b4u-web-add-to-home-1215-shots/` (each at `-390.png` iPhone width and
-`-412.png` Android width):
-
-- `add-to-home-detected-iphone-safari`, `-iphone-chrome`, `-android-chrome`, `-samsung`: the tab
-  each browser gets first
-- `add-to-home-android-install-button`: the one-tap Install button
-- `add-to-home-already-installed`, `add-to-home-already-installed-android`: the installed note
-- `add-to-home-tab-click-samsung`, `add-to-home-hash-android`: switching tabs by tap and by link
-- `widgets`: the full widgets page
-- `home-footer-link`: the new link in the homepage footer
-- `add-to-home-desktop-1280.png`: the page on a computer
+Merging
+- Clean with main and `web/worker-tests-1215`. Small conflicts in shared files with `web/social-alerts-tests-1215`
+  and `web/social-derby-tests-1215` (`paid-config.js`, `pass.html`, `worker/src/index.js`) and with
+  `web/gated-lake-data-1215` (`worker/src/index.js`). I only listed them; I didn't look at how to resolve them.
+- The iPhone app's photo code (`ios/catch-photos-1215`) doesn't know the new `too_many_pixels` answer. It shrinks
+  photos before sending, so it shouldn't meet it.

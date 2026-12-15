@@ -56,9 +56,13 @@ token (chatPrincipal), with the two-device check.
    reads at most `MAX_BYTES` (10 MB; a larger Content-Length or body is refused with 413 before storing
    anything), **sniffs the magic bytes** (the declared type is ignored), accepts only JPEG, PNG, WebP or
    HEIC/HEIF, refuses video containers by name (MP4/MOV/3GP/M4V `ftyp` brands, WebM/MKV, AVI, MPEG-PS/TS,
-   FLV, ASF) and everything else, **strips metadata** (section 4a) unless `keep_location`, stores the result
+   FLV, ASF, Ogg, RealMedia) and everything else, **strips metadata** (section 4a) unless `keep_location`, stores the result
    in R2 under `p/<photo id>` (no account id in the key), sets state `pending` and runs moderation
-   (section 5) before answering. The answer is the photo with its new state.
+   (section 5) before answering. The answer is the photo with its new state. A picture over 64 megapixels or
+   20,000 px on a side is refused (`too_many_pixels`, 413; worker/src/media/dimensions.js): a few KB of
+   JPEG or PNG can claim billions of pixels and crash every phone that opens the gallery. 48/50 MP phone
+   photos and full iPhone panoramas fit. A refused file leaves the record open, so the same record takes
+   the next try (the web dialog does this, and it costs no extra upload from the day's limit).
 
 Rows that never get their upload are deleted after 1 hour (cron). No thumbnails are generated (the web UI
 uses CSS `object-fit` on the stored image; images are capped at 10 MB).
@@ -72,14 +76,18 @@ uses CSS `object-fit` on the stored image; images are capped at 10 MB).
   JPEG with its own EXIF). Progressive JPEGs (many SOS) are handled. If the original Exif has an Orientation
   other than 1, a minimal new Exif segment with only that tag is written back.
 - **PNG**: allow-list of chunks (IHDR, PLTE, IDAT, IEND, tRNS, cHRM, gAMA, iCCP, sBIT, sRGB, bKGD, pHYs);
-  drops eXIf, tEXt, zTXt, iTXt, tIME and anything unknown; nothing after IEND.
+  drops eXIf, tEXt, zTXt, iTXt, tIME and anything unknown; nothing after IEND. If the photo is turned, a new
+  `eXIf` chunk with only the orientation tag is written back (browsers turn PNGs by it).
 - **WebP**: RIFF chunks; drops EXIF and XMP (and unknown chunks), clears the EXIF/XMP bits in VP8X and
-  rewrites the RIFF size.
+  rewrites the RIFF size. The orientation tag is written back the same way (Safari uses it, Chrome doesn't).
 - **Animated PNG (APNG) and animated WebP are refused** (`animated_not_supported`, 415): moderation judges
   one still frame while browsers play the others. Photos only.
 - **HEIC/HEIF**: the Exif and XMP *items* and every thumbnail item (`iref` type `thmb`), found through
   `meta`/`iinf`/`iloc`/`iref`, are overwritten with zeros in place, so no offsets change and the picture is
-  untouched. Rotation lives in the `irot` property, so it survives. Files with more than one `meta`, a
+  untouched. The same goes for everything else the picture doesn't use: every `mime` and `uri ` item, unknown
+  boxes at the top level and in `meta` (a HEIC **motion photo** keeps a whole video clip, with the clip's own
+  location, in a top-level `mpvd` box), text and date properties (`udes`, `altt`, `crtt`, `mdft`), and any
+  `mdat`/`idat` bytes no kept item points at. Checked on real Apple HEICs: the decoded pixels are identical. Rotation lives in the `irot` property, so it survives. Files with more than one `meta`, a
   duplicate `iinf`/`iloc`/`iref`, a top-level `moov` (movie track), iloc field sizes other than 0/4/8,
   more than 1,000 extents in total, or an open-ended (length 0) metadata extent are refused, so a crafted
   file can't exhaust the Worker's memory or CPU. HEIF image sequences (`msf1`) count as video.
@@ -104,27 +112,29 @@ approved  --reports >= threshold--> held   approved --admin reject--> rejected
   image as a base64 data URL). Secret name `OPENAI_API_KEY` (the same one chat uses). Result classes:
   `clean` (no flag, every score < 0.5), `flagged` (flagged or a score >= 0.5), `severe` (a score >= 0.85),
   `minors` (any sexual/minors signal), `error` (no key, HTTP error, timeout, unreadable answer, or a format
-  OpenAI can't read: HEIC).
+  OpenAI can't read: HEIC). An answer without a verdict or without numeric scores is an `error`, never
+  `clean`. A dropped connection, timeout or 5xx gets one more try; a 4xx doesn't.
 - **Second pass, Grok vision (xAI)**, `POST /v1/chat/completions`, secret name `XAI_API_KEY`, model from
-  `MEDIA_XAI_MODEL`. Runs ONLY when the first pass is `flagged`, `severe` or `error`, or for a random sample
-  of `clean` photos (`MEDIA_SECOND_PASS_SAMPLE`, default 0.05 = 5%). It answers strict JSON
+  `MEDIA_XAI_MODEL`. Runs ONLY when the first pass is `flagged` or `severe` (Tim: OpenAI first, Grok only on
+  flags). Clean photos and photos OpenAI couldn't check are never sent to xAI. It answers strict JSON
   `{"verdict":"ok"|"violation"|"unsure","categories":[...]}`.
 - **Decision** (hide when unclear or when any check fails):
   | first pass | second pass        | result |
   |------------|--------------------|--------|
-  | clean      | not sampled        | approved |
-  | clean      | ok                 | approved |
-  | clean      | violation / unsure / error | held |
+  | clean      | (not run)          | approved |
   | flagged    | violation          | rejected |
   | flagged    | ok / unsure / error| held |
   | severe     | violation          | rejected |
   | severe     | ok / unsure / error| held |
-  | error      | ok                 | held (a check failed) |
-  | error      | violation          | rejected |
-  | error      | unsure / error     | held |
+  | flagged / severe | names a possible minor | held, `urgent` (as below), not deleted |
+  | error      | (not run)          | held (a check failed) |
   | minors     | (not run)          | held, `urgent`, file kept for Tim (see below) |
+- OpenAI scores its sexual/minors category on text only, not on images (per its docs; re-check before launch),
+  so for photos Grok's answer is the real signal for `minors`.
+- A check that never finishes (the Worker was stopped after storing the file) is found by the hourly cron:
+  after 15 minutes in `pending` the photo is held for Tim, or its record removed if the file never arrived.
 - `SOCIAL_MEDIA_MODERATION="manual"` skips both AI passes: every photo is held for Tim.
-- **Rejected**: the R2 object is deleted at once; the row keeps only metadata (no image) so the owner sees
+- **Rejected**: the R2 object is deleted at once (if R2 is down, nobody is served the file and the hourly cron deletes it); the row keeps only metadata (no image) so the owner sees
   *Removed* with a generic reason ("This photo was removed because it doesn't meet the community rules.")
   and can appeal; one **strike** is recorded. 3 strikes in 90 days = no new photos for 30 days (photo ban,
   `media_bans`). The chat ban (chat_bans) also blocks posting.
@@ -136,7 +146,8 @@ approved  --reports >= threshold--> held   approved --admin reject--> rejected
 - **Reports** reuse the chat report mechanism: rows go into the same `chat_reports` table (same reasons
   list, same 20/day per-account limit, same 90-day retention, same admin queue `GET /chat/admin/reports`),
   with `thread_id` = the photo id and a snapshot of the photo's metadata. When `MEDIA_REPORT_HOLD` (default
-  3) different members have reported an approved photo, it goes to `held` automatically.
+  3) different members have reported an approved photo, it goes to `held` automatically. Only reports since
+  the last decision count, so one more report can't undo Tim's approval.
 - **Appeals**: `POST /media/photos/<id>/appeal {note}` once per photo, for held or rejected photos; lands in
   the admin queue. Appealing a rejected photo asks Tim to review the decision and the strike (the file is
   already gone).
@@ -202,8 +213,7 @@ The photos live in the same D1 database as chat (handles, blocks, bans and repor
 | `SOCIAL_MEDIA` | `off` | master switch (off = every /media/* 404, nothing touched) |
 | `SOCIAL_MEDIA_TRIAL` | `false` | trial accounts may post |
 | `SOCIAL_MEDIA_PAUSED` | `false` | stop new uploads and sharing changes |
-| `SOCIAL_MEDIA_MODERATION` | `auto` | `auto` = AI passes; `manual` = hold everything for Tim |
-| `MEDIA_SECOND_PASS_SAMPLE` | `0.05` | share of clean photos also checked by Grok |
+| `SOCIAL_MEDIA_MODERATION` | `auto` | `auto` = OpenAI, then Grok on flagged photos; `manual` = hold everything for Tim |
 | `MEDIA_REPORT_HOLD` | `3` | distinct reporters that auto-hold a photo |
 | `MEDIA_XAI_MODEL` | `grok-2-vision-latest` | xAI vision model (check the current name before enabling) |
 
@@ -246,8 +256,8 @@ needs the report/block/filter/contact pieces, which exist.
 
 ## 12. Cost, launch checklist (Tim to approve), open decisions
 
-**Cost.** Moderation: $0 (OpenAI omni-moderation is free; Grok runs on about 5% of photos plus flagged
-ones, a few cents per thousand photos). R2: 10 GB storage free, then $0.015/GB-month; class A (writes)
+**Cost.** Moderation: $0 (OpenAI omni-moderation is free; Grok runs on flagged photos
+only, cents per thousand photos). R2: 10 GB storage free, then $0.015/GB-month; class A (writes)
 1M/month free; class B (reads) 10M/month free; **egress is free** on R2. Example: 1,000 members x 20
 photos x 3 MB = 60 GB = about $0.75/month. Worker requests: within the existing plan (Workers Paid $5/month
 is already likely for chat's Durable Objects; photos don't add a requirement). D1: a few rows per photo.
@@ -266,11 +276,12 @@ bucket exists (same as chat's placeholder D1 id), so create it (step 1) before t
 1. Moderate private photos too? Default **yes** (everything stored is checked; consistent and catches
    illegal content). Alternative: check only when a photo is shared (more private, fewer AI calls).
 2. CSAM handling (held + preserved, not deleted) needs a reporting procedure (NCMEC CyberTipline) before
-   launch. Tim decides.
+   launch. Tim decides. Also to decide there: the owner can still delete such a photo, or their account, and
+   the file goes with it; an admin "reject" deletes it too.
 3. Trials post photos? Default **no** (`SOCIAL_MEDIA_TRIAL=false`).
 4. Public gallery visible signed-out? Default **yes** (good for the site; only approved + public).
 5. Quotas 10/day, 40/week, 300 photos / 1 GB per account; 3 strikes / 90 days -> 30-day photo ban.
-6. HEIC: OpenAI can't read HEIC, so HEIC uploads are always held for Tim unless Grok flags them; the web
+6. HEIC: OpenAI can't read HEIC, so HEIC uploads are always held for Tim; the web
    UI converts HEIC to JPEG in the browser when it can (Safari). Accept HEIC at all? Default yes.
 7. Report threshold 3 distinct members.
 8. Approved photo + friends visibility uses chat contacts; revisit if a follow feature arrives.
@@ -281,7 +292,12 @@ bucket exists (same as chat's placeholder D1 id), so create it (step 1) before t
 |---|---|---|
 | `worker/test/media-review.test.js` | regressions for the independent review: APNG / animated WebP refused, keep_location stores GPS tags only, crafted HEIC iloc refused in milliseconds, HEIF sequences / `moov` = video, JPEG JFIF thumbnail / JFXX / odd segments dropped, HEIC thumbnails zeroed | 11 |
 | `worker/test/media-strip.test.js` | magic-byte sniffing (4 photo types, 12 video containers refused by name, others), JPEG / PNG / WebP / HEIC strippers with fixtures built in code (Exif+GPS, XMP, IPTC, MPF, comments, trailing images, progressive scans, orientation kept, CRCs, idempotence, broken files refused) | 20 |
-| `worker/test/media.test.js` | flag off (every route 404, bindings untouched, deletion still works), who can post, create + upload, video refused at both steps, size cap, quotas incl. parallel creates, visibility matrix (owner / friend / other / signed out x private / friends / public x every state), friends = two-way chat thread without a block, gallery, moderation state machine (decision table, OpenAI + Grok fakes, sample rate, errors, HEIC, minors, manual mode), strikes -> ban, owner changes, reports -> auto-hold, appeals, admin, deletion + housekeeping | 53 (+8 pipeline cases) |
+| `worker/test/media.test.js` | flag off (every route 404, bindings untouched, deletion still works), who can post, create + upload, video refused at both steps, size cap, quotas incl. parallel creates, visibility matrix (owner / friend / other / signed out x private / friends / public x every state), friends = two-way chat thread without a block, gallery, moderation state machine (decision table, OpenAI + Grok fakes, errors, HEIC, minors, manual mode), strikes -> ban, owner changes, reports -> auto-hold, appeals, admin, deletion + housekeeping | 58 |
+| `worker/test/media-upload.test.js` | real files in `worker/test/photos/` (Apple JPEG / PNG / HEIC, cwebp WebP, H.264 .mov / .mp4): metadata gone and pixels untouched, rotation kept, motion photo clips removed, 19 kinds of video refused, truncated files, pixel and byte limits | 42 |
+| `worker/test/media-moderation.test.js` | OpenAI first, Grok only on flags; 14 ways OpenAI can fail and 12 ways Grok can: always held; possible minors kept; interrupted checks; R2 down; reports after an approval | 42 |
+| `worker/test/media-display.test.js` | exact public fields, going private, held photos stay hidden, deletion from every state, R2 down, account deletion | 10 |
+| `paid/test/media-flows.test.mjs` | retry uses the same record, strip refresh after sharing, double tap, chip after a change, delete messages and focus, video names refused | 7 |
+| `worker/e2e/run-media-chrome.mjs` (`npm run e2e:media-chrome`) | headless Chrome on the real home and pass pages at 320 / 390 / 1280 px against the real Worker code with fakes: flag off = nothing loaded; add, share, view, refuse, go private, delete | 22 |
 | `paid/test/media.test.mjs` | flag off (no import, no DOM change, no request), photos-only client, words, field checks, HEIC re-encode, API wire format, lake-card gallery, Add-your-catch dialog, report, pass-page card (jsdom) | 20 |
 | `worker/e2e/run-media-wrangler.mjs` (`npm run e2e:media`) | local `wrangler dev`: real local D1 (all migrations) + local R2, OpenAI/xAI mock on 127.0.0.1: strip -> store -> moderate -> gallery, private 404s, reject deletes from R2, held -> admin approve, video + size refused, 3 reports auto-hold, account deletion removes every object | 19 |
 
