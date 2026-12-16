@@ -107,13 +107,13 @@ export function splitLine(split) {
   const [band, n] = Object.entries(split).sort((a, b) => b[1] - a[1] || BAND_ORDER.indexOf(a[0]) - BAND_ORDER.indexOf(b[0]))[0];
   return `${Math.round((n / total) * 100)}% picked ${bandLabel(band)}`;
 }
-/** Result line for one lake: "You: Tough. Came in Fair (57). +1". */
-export function lakeResultLine(l) {
+/** Result line for one lake: "You: Tough. Came in Fair (57). +1 point.". */
+export function lakeResultLine(l, withScore = true) { // false: the page sets the score itself, in large type
   const pick = l.pick ? bandLabel(l.pick) : 'no pick';
   if (!l.result) return `You: ${pick}. No data for this lake this weekend (no points either way).`;
   const pts = !l.pick ? 0 : l.pick === l.result.band ? 3 : Math.abs(BAND_ORDER.indexOf(l.pick) - BAND_ORDER.indexOf(l.result.band)) === 1 ? 1 : 0;
   const fc = Number.isFinite(l.forecast_at_lock) ? ` Forecast at lock: ${l.forecast_at_lock}.` : '';
-  return `You: ${pick}. Came in ${bandLabel(l.result.band)} (${l.result.score}).${fc} ${pts ? '+' + pts : '0'}`;
+  return `You: ${pick}. Came in ${bandLabel(l.result.band)}${withScore ? ` (${l.result.score})` : ''}.${fc} ${pts ? '+' + pts : 0} ${pts === 1 ? 'point' : 'points'}.`; // "52. 0" read as 52.0
 }
 /** Summary for a scored week. */
 export function resultSummary(r) {
@@ -124,7 +124,26 @@ export function resultSummary(r) {
 }
 /** Rank cell: "1", "T-2". */
 export const rankText = (row) => (row.tied ? `T-${row.rank}` : String(row.rank));
-export const BOARD_TABS = Object.freeze([['week', 'This week'], ['season', 'Season'], ['all', 'All-time']]);
+/** "Week of Dec 7" for a week id (the Monday's date). */
+export function weekName(id) {
+  const t = Date.parse(`${id}T12:00:00Z`);
+  return Number.isFinite(t) ? `Week of ${new Date(t).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}` : '';
+}
+/** Line under the board: which board this is and how many are on it. */
+export function boardLine({ kind, id, total }) {
+  if (!total) return kind === 'week' && !id ? 'The first weekly board appears after the first weekend is scored (Monday morning).' : 'Nobody on this board yet.';
+  const which = kind === 'week' ? weekName(id) : kind === 'season' ? String(id || '').replace(/^(\d{4})-Q(\d)$/, 'Season $2 of $1') : '';
+  return `${which ? which + '. ' : ''}${total} on this board.`;
+}
+/** Note while last week is not scored yet, or never will be; '' when there is a result (or they didn't play). */
+export function lastWeekNote(last) {
+  if (!last || !last.mine) return '';
+  if (last.status === 'open') return 'Last week\'s picks are waiting to be scored. Results come Monday morning, or a little later if the bite scores are late.';
+  if (last.status === 'void') return 'Last week didn\'t count: no bite scores came in for the weekend. Nobody lost a streak.';
+  return '';
+}
+// The weekly board is the last week that was scored, never the running one, so it isn't called "This week".
+export const BOARD_TABS = Object.freeze([['week', 'Last week'], ['season', 'Season'], ['all', 'All-time']]);
 
 /** Copy text to the clipboard; false if the browser refuses (the text stays selectable on the page). */
 export async function copyText(text, nav = globalThis.navigator) {

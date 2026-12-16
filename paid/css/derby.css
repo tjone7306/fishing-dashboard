@@ -2,6 +2,9 @@
    Uses the paid.css tokens (navy surfaces, gold accent, Oswald headings). */
 .derby .kicker { margin: 0 0 2px; }
 .derby h2 { margin-bottom: 4px; }
+/* every control is at least 44 px high */
+.derby .switch, .derby button, .derby-board button, .derby-tiebreak input { min-height: 44px; }
+.derby .switch { margin: 6px 0; }
 .derby-intro { margin: 0 0 8px; }
 .derby-lock { margin: 0 0 12px; font-size: .92rem; color: var(--gold-soft); }
 .derby-note { margin: 6px 0; }
@@ -26,6 +29,8 @@
 .derby-band-tough .derby-band-label { color: var(--accent); }
 .derby-band-slow .derby-band-label { color: var(--muted); }
 .derby-after { margin: 6px 0 0; }
+/* bite scores are key facts: large type wherever they appear */
+.derby-num { font-family: var(--oswald); font-size: 1.5rem; line-height: 1.1; color: var(--text); }
 .derby-tiebreak { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; }
 .derby-tiebreak input { width: 5.5em; font: inherit; color: var(--text); background: #0d1826; border: 1px solid var(--border-2); border-radius: 8px; padding: 8px 10px; }
 .derby-hide { margin-top: 12px; }
@@ -33,20 +38,22 @@
 .derby-last { border-left: 3px solid var(--gold); background: rgba(245, 180, 76, .06); border-radius: 0 10px 10px 0; padding: 8px 12px; margin: 0 0 14px; }
 .derby-last h3 { margin: 0 0 4px; font-size: 1rem; }
 .derby-score { margin: 0 0 6px; font-weight: 600; }
-.derby-results { margin: 0 0 8px; padding-left: 18px; font-size: .92rem; }
+.derby-results { list-style: none; margin: 0 0 8px; padding: 0; font-size: .92rem; }
+.derby-results li { display: grid; grid-template-columns: 2.4rem 1fr; gap: 8px; align-items: start; padding: 4px 0; }
 .derby-share { margin: 6px 0; padding: 8px 10px; background: #0d1826; border-radius: 8px; font-size: .9rem; user-select: all; overflow-wrap: anywhere; }
 
-.derby-tabs { display: flex; gap: 6px; margin: 8px 0; }
-.derby-tabs [role=tab] { min-height: 44px; }
+.derby-tabs[hidden], #derby-more[hidden] { display: none; }
+.derby-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .derby-tabs [role=tab][aria-selected=true] { border-color: var(--gold); color: var(--gold-2); }
 .derby-mine { margin: 4px 0 8px; font-weight: 600; }
 .derby-list { list-style: none; margin: 0; padding: 0; }
-.derby-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 4px; border-bottom: 1px solid var(--border); }
+.derby-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 4px; border-bottom: 1px solid var(--border); }
 .derby-row.me { background: rgba(245, 180, 76, .08); border-radius: 8px; }
-.derby-rank { min-width: 2.6em; font-family: var(--oswald); color: var(--gold); }
+.derby-rank { min-width: 2.2em; font-family: var(--oswald); color: var(--gold); }
 .derby-handle { flex: 1; overflow-wrap: anywhere; font-weight: 600; }
-.derby-pts { color: var(--muted); }
-.derby-report { padding: 4px 10px; font-size: .8rem; background: transparent; }
+.derby-disc { display: inline-block; }
+.derby-pts { color: var(--muted); white-space: nowrap; }
+.derby-report { margin: 0; padding: 4px 8px; font-size: .8rem; background: transparent; }
 .derby-report-box { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .9rem; }
 #derby-more { margin-top: 10px; }
 

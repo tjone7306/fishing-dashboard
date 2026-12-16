@@ -11,6 +11,7 @@ import { REPORT_KEEP_DAYS } from '../chat/limits.js';
 
 const db = (env) => env.CHAT_DB;
 const CHUNK = 200;                  // statements per D1 batch
+const SCORE_CHUNK = 1000;           // entries scored per statement
 const VOID_AFTER_MS = 48 * 3600e3;  // a week with no result data at all waits this long, then is void
 const CAPTURE_AFTER_END_MS = 864e5; // keep capturing until a day after the week ends (late Sunday refresh)
 
@@ -151,17 +152,25 @@ export async function scoreWeek(env, wk, now) {
   const prev = await prevScoredWeek(env, wk.week);
   const entries = (await db(env).prepare(`SELECT e.account_id, e.picks, e.tiebreak, p.streak, p.last_week
     FROM derby_entries e LEFT JOIN derby_players p ON p.account_id = e.account_id WHERE e.week = ?`).bind(wk.week).all()).results || [];
-  const stmts = [];
-  for (const e of entries) {
+  const rows = entries.map((e) => {
     // Streak including this week. A re-run after a partial write (last_week already = this week) keeps it.
     const streak = e.last_week === wk.week ? (e.streak || 1) : (prev && e.last_week === prev ? (e.streak || 0) + 1 : 1);
     const s = scoreEntry({ picks: parse(e.picks, {}), tiebreak: e.tiebreak }, results, wk.lakes, streak);
-    stmts.push(db(env).prepare('UPDATE derby_entries SET scored = 1, points = ?, exact = ?, near = ?, bonus = ?, tb_diff = ? WHERE week = ? AND account_id = ?')
-      .bind(s.points, s.exact, s.near, s.bonus, s.tb_diff, wk.week, e.account_id));
-    stmts.push(db(env).prepare('UPDATE derby_players SET streak = ?, last_week = ?, updated_at = ? WHERE account_id = ? AND (last_week IS NULL OR last_week < ?)')
-      .bind(streak, wk.week, now, e.account_id, wk.week));
+    return [e.account_id, s.points, s.exact, s.near, s.bonus, s.tb_diff, streak];
+  });
+  // Two statements per SCORE_CHUNK entries (the rows travel as one JSON value), not two per entry: D1 limits
+  // the number of queries one Worker run may make.
+  for (let i = 0; i < rows.length; i += SCORE_CHUNK) {
+    const json = JSON.stringify(rows.slice(i, i + SCORE_CHUNK));
+    const v = (n) => `json_extract(j.value, '$[${n}]')`;
+    await db(env).batch([
+      db(env).prepare(`UPDATE derby_entries SET scored = 1, points = ${v(1)}, exact = ${v(2)}, near = ${v(3)}, bonus = ${v(4)}, tb_diff = ${v(5)}
+        FROM json_each(?) j WHERE derby_entries.week = ? AND derby_entries.account_id = ${v(0)}`).bind(json, wk.week),
+      db(env).prepare(`UPDATE derby_players SET streak = ${v(6)}, last_week = ?, updated_at = ?
+        FROM json_each(?) j WHERE derby_players.account_id = ${v(0)} AND (derby_players.last_week IS NULL OR derby_players.last_week < ?)`)
+        .bind(wk.week, now, json, wk.week),
+    ]);
   }
-  await batched(env, stmts);
   // "Scored" and the boards land in ONE transaction: a week is never marked scored without its boards (a
   // failure leaves it open and the next hourly tick does it again), and readers never see half a board.
   await db(env).batch([

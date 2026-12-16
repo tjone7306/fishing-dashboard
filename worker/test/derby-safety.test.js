@@ -92,6 +92,12 @@ describe('derby hide me', () => {
     expect(e).toMatchObject({ rank: 3, players: 3, hidden: true });
     expect(e.share).not.toMatch(/#/);
   });
+  it('a hidden member further up still counts themselves in the number of players', async () => {
+    const t = derbyEnv();
+    const [a] = await scored(t);
+    await post(t, a, '/derby/settings', { hidden: true });
+    expect((await get(t, a, '/derby/me?week=' + WEEK)).entry).toMatchObject({ rank: 1, players: 3 });
+  });
   it('a member whose pass ended can still leave the boards (paid-only derby)', async () => {
     const t = derbyEnv({ SOCIAL_DERBY_WHO: 'paid' });
     const [a, b] = await scored(t);

@@ -1,6 +1,6 @@
-// Shared set-up for the derby test files (derby-weeks, derby-scoring, derby-safety): D1 on node:sqlite with the
+// Shared set-up for the derby test files (derby-weeks, derby-scoring, derby-safety, and
+// paid/test/derby-chrome.test.mjs, which runs under plain node, so nothing from vitest here): D1 on node:sqlite with the
 // real chat + derby migrations, signed-in members, a conditions document. Fakes only, no network.
-import { expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import worker from '../src/index.js';
 import { accountId, getAccount, putAccount } from '../src/store.js';
@@ -46,7 +46,7 @@ export async function member(t, name, { paid = true, email = `${name.toLowerCase
   await putAccount(t.env, a, t.now);
   return { id, dev, email, name };
 }
-const tok = (t, m) => signToken(t.env.HMAC_SECRET, { sub: m.id, st: 'paid', exp: Math.floor(t.now / 1000) + 3600, iat: Math.floor(t.now / 1000) });
+export const tok = (t, m) => signToken(t.env.HMAC_SECRET, { sub: m.id, st: 'paid', exp: Math.floor(t.now / 1000) + 3600, iat: Math.floor(t.now / 1000) });
 const J = async (r) => ({ status: r.status, ...(await r.json()) });
 export const post = async (t, m, path, b = {}) => J(await call(t.env, req('POST', path, { body: b, token: await tok(t, m), headers: { [DEVICE_HEADER]: m.dev } })));
 export const get = async (t, m, path) => J(await call(t.env, req('GET', path, m ? { token: await tok(t, m), headers: { [DEVICE_HEADER]: m.dev } } : {})));
@@ -55,7 +55,7 @@ export const admin = async (t, method, path, b, token = ADMIN) => J(await call(t
 export async function player(t, name, opts = {}) {
   const m = await member(t, name, opts);
   const r = await post(t, m, '/derby/join', { age_confirmed: true, hidden: !!opts.hidden });
-  expect(r.status).toBe(200);
+  if (r.status !== 200) throw new Error('join: ' + JSON.stringify(r));
   m.handle = r.handle;
   return m;
 }

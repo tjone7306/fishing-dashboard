@@ -133,10 +133,10 @@ test('words: errors, lock line, saved line, split, results, ranks', () => {
   assert.equal(C.splitLine({ hot: 2, fair: 2 }), '50% picked Hot', 'tie: the higher band wins, stable');
   assert.equal(C.splitLine({}), '');
   assert.equal(C.splitLine(null), '');
-  assert.equal(C.lakeResultLine({ pick: 'tough', result: { band: 'fair', score: 57 }, forecast_at_lock: 52 }), 'You: Tough. Came in Fair (57). Forecast at lock: 52. +1');
-  assert.equal(C.lakeResultLine({ pick: 'fair', result: { band: 'fair', score: 60 } }), 'You: Fair. Came in Fair (60). +3');
-  assert.equal(C.lakeResultLine({ pick: 'hot', result: { band: 'slow', score: 20 } }), 'You: Hot. Came in Slow (20). 0');
-  assert.equal(C.lakeResultLine({ pick: null, result: { band: 'slow', score: 20 } }), 'You: no pick. Came in Slow (20). 0');
+  assert.equal(C.lakeResultLine({ pick: 'tough', result: { band: 'fair', score: 57 }, forecast_at_lock: 52 }), 'You: Tough. Came in Fair (57). Forecast at lock: 52. +1 point.');
+  assert.equal(C.lakeResultLine({ pick: 'fair', result: { band: 'fair', score: 60 } }), 'You: Fair. Came in Fair (60). +3 points.');
+  assert.equal(C.lakeResultLine({ pick: 'hot', result: { band: 'slow', score: 20 } }), 'You: Hot. Came in Slow (20). 0 points.');
+  assert.equal(C.lakeResultLine({ pick: null, result: { band: 'slow', score: 20 } }), 'You: no pick. Came in Slow (20). 0 points.');
   assert.match(C.lakeResultLine({ pick: 'hot', result: null }), /No data for this lake/);
   assert.equal(C.resultSummary({ points: 11, exact: 3, rank: 4, players: 212, bonus: 2 }), '11 points, 3 exact. #4 of 212. Includes a +2 streak bonus.');
   assert.equal(C.resultSummary({ points: 1, exact: 0, rank: 9, players: 10, hidden: true }), '1 point, 0 exact. You\'d be #9 of 10 (you\'re hidden from the board).');
