@@ -27,8 +27,9 @@ BLOCK_RE = re.compile(r"<!--b4u-gated-(\w+)-->.*?<!--/b4u-gated-\1-->\n?", re.S)
 HIDE = {
     "home": (".hx-band", "#hero-hourly", "#fcst-7day", "#fcst-detail", "#fcst-pick-line", ".card:has(>#fcst-7day)",
              "#ws-card", ".lake-card .lk-stats", ".lake-card .lk-name .pill", ".lake-card .lk-asof", ".lake-card .bar",
-             ".lake-card .lk-cons", ".lake-card .lk-body .row:not(:has(a))"),
-    "lake": ("#map-card", "#live-stats li:not(:has([data-live=bite]))"),
+             ".lake-card .lk-cons", ".lake-card .lk-body .row:not(:has(a))", ".lake-card [data-wx-local]",
+             ".lake-card .habitat"),  # the fish-structure map prints today's level and works depths out from it
+    "lake": ("#map-card", "#live-stats li:not(:has([data-live=bite]))", "#live-stats [data-live]:not([data-live=bite])"),
 }
 CARD_BEFORE = {"home": "  <!-- 7-DAY OUTLOOK", "lake": '  <div class="card live">'}
 

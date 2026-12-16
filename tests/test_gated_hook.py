@@ -69,6 +69,16 @@ class GatedHook(unittest.TestCase):
             self.assertNotRegex(card, r"(?i)water temp")
             self.assertEqual(gh.BLOCK_RE.sub("", h).encode(), before[p])  # nothing else was changed
 
+    def test_fish_structure_map_and_old_browsers_are_covered(self):
+        d = self.site("true")
+        self.run_hook(d)
+        home = (d / "index.html").read_text(encoding="utf-8")
+        self.assertIn("data-surface=", home)  # the panel prints this level, so the whole block is hidden
+        self.assertIn("html:not(.b4u-data-ok) .lake-card .habitat{display:none!important}", home)
+        # a browser without :has() drops those rules: the lake page numbers have one that doesn't need it
+        lake = (d / "lake/az/bartlett/index.html").read_text(encoding="utf-8")
+        self.assertIn("html:not(.b4u-data-ok) #live-stats [data-live]:not([data-live=bite]){display:none!important}", lake)
+
     def test_turning_the_flag_back_off_restores_the_pages(self):
         d = self.site("true")
         before = self.snapshot(d)
