@@ -1,114 +1,145 @@
-# b4u-web-add-to-home-1215: /add-to-home/ and /widgets/ pages (Dec 15 2026)
+# y-web-agy-review: review of the AGY web branches and the social test branches (Dec 15 2026)
 
-Branch `web/add-to-home-1215` (from `origin/main` e6898eb). PREVIEW ONLY: nothing merged, nothing
-deployed, no force-push. `paid/`, `worker/`, `netlify/`, `manifest.webmanifest`, `sw.js` and the
-icons were not touched.
+Branch `web/agy-review-1215` (from `origin/main` c6f8c72). Nothing merged to main, nothing deployed, no
+force-push. All the test runs below used fakes only. Python and Worker suites were also run inside a macOS
+sandbox that blocks every outbound connection except localhost, so "no live calls" is checked, not assumed.
+The paid JS suite was run outside that sandbox, because headless Chrome cannot start inside it.
 
-## What landed
+## Verdicts
 
-1. **`/add-to-home/` "Use b4u.fish like an app"** (`add-to-home/index.html`)
-   - Four tabs: iPhone Safari, iPhone Chrome (iOS 16.4 or later), Android Chrome, Samsung Internet.
-     4 steps each, with simple inline SVG line icons (no screenshots).
-   - Detects the phone and browser and opens the matching tab first. A `#android-chrome` style
-     hash also opens a tab. On a computer it shows a "open b4u.fish on your phone" note.
-   - Android: a one-tap "Install b4u.fish" button appears only when the browser fires
-     `beforeinstallprompt`. It is never shown on iPhone.
-   - Already installed (`display-mode: standalone` or `navigator.standalone`): the guide is hidden
-     and a "You're all set" note shows instead.
-   - Without JavaScript all four guides show stacked, so nothing is lost.
-   - The page carries the same manifest and apple-mobile-web-app tags as the dashboard, so adding
-     from this page still installs the dashboard (manifest `start_url` is the site root).
-2. **Footer link "Add to Home Screen"** to `/add-to-home/`: homepage `#lake-links` footer (next
-   to Privacy), plus the footers of the lake index, the 7 lake guides and the privacy page. No
-   pop-up, no banner. The homepage has no header nav, so the footer was the fit.
-3. **`/widgets/` "B4UFish iPhone widgets"** (`widgets/index.html`): Lake Card (small, medium,
-   large, Lock Screen circle / rectangle / one line), Dusk (small, medium), Dock Brief (small,
-   medium, large), each described from the WidgetKit code only; iOS 26 add-widget steps; App Store
-   placeholder (see below). Size outlines are plain shapes, not screenshots.
-4. Both pages are in `sitemap.xml`. No sale bar or sale bubble on either page. No mention of
-   water temperature ("temperature" is called air temperature). Body type is 17px, step titles
-   larger.
+| Branch | Head | Verdict | Conflicts vs main |
+|---|---|---|---|
+| `web/scripts-tests-1215-agy` | 7f8831c | **Ready** | none (it does replace main's RESULT.md) |
+| `web/docktalk-social-1215-agy` | bd53bd2 | **Ready with my fixes** (raw branch: needs work, filter gaps) | none (RESULT.md only) |
+| `web/perf-1215-agy` | dcb4298 | **Ready with my fixes** (raw branch: conflicts with every daily refresh) | `index.html` (the `#bs-data` line) |
+| `web/social-alerts-tests-1215` | 924b8d9 | **Ready** for merge with flags off | none |
+| `web/social-derby-tests-1215` | b5daf46 | **Ready** for merge with flags off | none |
+| `web/social-photos-tests-1215` | 85d13fe | **Needs a Tim step before merge**: the R2 bucket (see below) | none |
+| `web/social-market-tests-1215` | e94e4d2 | **Ready** for merge with flags off | none |
 
-## Files changed
+**This branch = the three AGY branches combined, with the review fixes on top.** scripts-tests and docktalk
+merged cleanly; perf needed the one `index.html` line resolved. Main's RESULT.md was kept each time, and each
+AGY RESULT.md is still on its own branch. If Tim wants the AGY work, merge this branch rather than the three
+raw branches.
 
-- New: `add-to-home/index.html`, `widgets/index.html`
-- `index.html`: one footer link added
-- `lake/az/index.html`, `lake/az/*/index.html` (7), `privacy/index.html`: one footer link each
-- `sitemap.xml`: two URLs added
-- `scripts/refresh.py`: `SITEMAP_URLS` (+2) and `guide_footer_nav_html()` (+ link). Needed because
-  the daily refresh rewrites the sitemap and the lake guide footers; without this the next refresh
-  would drop the new pages and the link.
-- `tests/site_audit.py` (INDEXABLE +2), `tests/test_lake_pages.py`, `tests/test_refresh_offline.py`,
-  `tests/browser_audit.mjs` (default page list +2)
+## Combined-branch commits
 
-## Checks run
+- `eac7c6d` tests: the Dec 13 "top window can differ" check now reads the saved Dec 13 sample. **It was failing
+  on main.** It read the live `bite-statewide.json`, which is regenerated every day, and some days all lakes
+  really do share one best window.
+- Merges: scripts-tests-agy, then docktalk-agy.
+- `99c87e6` social reports fixes (6 new tests in the new file `tests/test_social_reports_review.py`):
+  - **Lakes in other states were getting through.** Sponsor and town words such as "Phoenix Boats", "Mesa
+    Tackle" and "Peoria" made Lake Roosevelt WA, Canyon Lake TX and Lake Pleasant NY videos count as Arizona.
+    Now, when a post names the other lake's area, its title must say Arizona/AZ (or name an Arizona place) to
+    count.
+  - Titles like "Texas rig at Saguaro" are no longer thrown out as being from another state.
+  - **More water-temperature wordings are now dropped** (product rule): "low 60s", "mid-50s water", "the water
+    is 61", "water's 58", "water warming/cooling", "cold water". Plain technique tips still pass.
+  - The per-lake failure log now removes API keys from what it prints.
+  - Comment in the hook: never add a YouTube embed, thumbnail or player to the card (catch media is photos
+    only). The card is text plus a link out, so it does not break that rule today.
+- `b60c759` merge of perf-agy:
+  - **index.html conflict resolved:** kept main's regenerated `#bs-data` line. The early `b4u:data` dispatch now
+    sits as the first statement of the next script, one line away from `#bs-data`. I simulated a future daily
+    refresh: it merges cleanly with this branch, while the raw perf branch still conflicts.
+  - `tests/test_web_perf.py` updated to match.
+  - The early `weather.json` fetch can no longer log "Uncaught (in promise)" when offline.
+  - `sw.js`: a failed cache write (`waitUntil` throwing) can no longer turn a good network response into the
+    offline fallback.
 
-| Check | Result |
-|---|---|
-| `python3 -m unittest discover -s tests` | 67 tests, OK |
-| `python3 tests/site_audit.py` | meta 0 issues, lakes 0 issues, links 1 issue: `paid/3d.html` links to `./pass.html#signin`, which has no such id. In `paid/`, not touched by this job. |
-| `python3 scripts/sync_copperstate_sale.py --check` | in sync (active=False) |
-| `node tests/browser_audit.mjs` on both new pages at 320, 390, 412 px | overflow 0, tap targets under 44px 0, small text 0, contrast 0 |
-| Headless Chrome, 23 screenshots at 390 and 412 px | no horizontal overflow, 0 console errors, 0 JS exceptions, 0 failed local requests on both pages |
+## Checks on the combined branch (HEAD b60c759, before this RESULT commit)
 
-In the headless runs the only failed requests were the pageview beacon's outside calls
-(`pv.js` to geojs and Firestore), which the test blocks on purpose so no fake pageviews are
-recorded. `pv.js` is the same beacon every other page has.
+- **Python:** 220 tests OK, with network blocked. Main is 83 tests, 1 failing; that failure is fixed above.
+- **Worker:** 197/197 with network blocked.
+- **paid JS:** 164 pass, 0 fail, 3 skipped (same as main).
+- **Other checks:**
+  - `sync_copperstate_sale.py --check`: in sync.
+  - `emit_guides_json.py --check`: up to date.
+- **Headless Chrome** (`tests/browser_audit.mjs`, 15 pages at 320/390/1280: home, lake index, 5 lake guides,
+  privacy, add-to-home, widgets, satellite, pass, bite, 3d, terms):
+  - No sideways scroll anywhere.
+  - Tap targets under 44 px: **72 on main, 11 on this branch.** The 11 left are 5 on `/paid/3d.html` at desktop
+    width with a mouse, and 2 per width on `/satellite/`. Both were there before this work and no branch touches
+    them.
+  - Text under 12 px and contrast are unchanged from main.
+  - Key facts are still in large type.
+- **Dock Talk card turned on** (`--force-on` with the fixture data): 0 issues at 320/390/1280 on Saguaro and
+  Alamo (overflow, tap, small text, contrast).
 
-Not run: nothing was deployed, so the pages were not tested on a real iPhone or Android phone.
-The step wording for iPhone Chrome and Samsung Internet menus is from general knowledge of those
-browsers, not checked on a device.
+## Test counts per branch (each run in its own scratch checkout)
 
-## PWA check findings (nothing was broken, nothing changed)
+| Branch | Python | Worker | paid JS (pass/fail/skip) |
+|---|---|---|---|
+| main c6f8c72 | 83 (1 fail, fixed here) | 197/197 | 164/0/3 |
+| docktalk-agy | 130 OK | 197/197 | 164/0/3 |
+| perf-agy | 103 OK | 197/197 | 164/0/3 |
+| scripts-tests-agy | 147 OK | 197/197 | 164/0/3 (one Chrome flake on the first run, clean on rerun) |
+| social-alerts | 83 OK | 323/323 | 194/0/3 |
+| social-derby | 83 OK | 294/294 | 198/0/3 + 1 Chrome flake, clean on rerun |
+| social-photos | 83 OK | 380/380 | 190/0/3 + 1 Chrome flake, clean on rerun |
+| social-market | 88 OK | 428/428 | 197/0/3 |
 
-- `manifest.webmanifest`: `display: standalone`, `start_url: ./?src=pwa`, `scope: ./`, icons
-  `icon-b4u-192.png` (192x192) and `icon-b4u-512.png` (512x512). Both files exist with the right
-  sizes. Good.
-- `apple-touch-icon-b4u.png`: 180x180, no transparency, is the B4U sunset icon. Good.
-- `index.html` has the manifest link, `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
-  status bar style and title `B4U.FISH`, and registers `sw.js`. Good.
-- Live site: manifest, `sw.js` and all three icons return 200 with correct content types
-  (`application/manifest+json` for the manifest).
-- Headless Chrome fired a real `beforeinstallprompt` on the local copy, which means Chrome
-  considers the site installable.
-- Two things worth knowing, left alone because they are not broken:
-  - The lake guide pages and the privacy page have the apple-touch-icon but no manifest link or
-    web-app tags. Someone who adds a lake guide page to their Home Screen (instead of the main
-    page) gets that page as a bookmark-style icon. The guide steps say "open the main page".
-  - The manifest icons have no `maskable` variant, so some Android launchers put the square icon
-    inside a white circle. Cosmetic only.
+**Flaky tests** (fail only when the Mac is heavily loaded; clean on rerun):
+- `paid/test/index-hook-chrome.test.mjs` "page renders the same with no hook, a failed gate.js…" (timing).
+- On the alerts branch: `alerts: routes > caps subscriptions per account, also under a parallel burst` returned
+  `rate_limited` once under load. It passed 3 of 3 times on rerun with network blocked.
 
-## App Store link finding
+No test on any branch left the checkout dirty.
 
-There is **no B4UFish App Store URL anywhere**: not in this repo, not in the app repo, and not
-on the live site. https://b4u.fish (checked Dec 15) has only the LimitLock and Live BMS store
-links and says "Coming soon to the App Store" for B4UFish; the refresh script enforces that text.
+## Trial merges
 
-So `/widgets/` shows a "Coming soon to the App Store" badge that is **not a link**, marked in the
-HTML with `<!-- TODO(APP-STORE-LINK) PLACEHOLDER ... -->` and
-`id="app-store-placeholder" data-app-store-link="PLACEHOLDER"`. No id was guessed. When the app is
-live, replace that span with the real link.
+- **Each branch into main:** only perf-agy conflicts (`index.html`, the `#bs-data` line that is regenerated
+  several times a day). Fixed on this branch.
+- **The three AGY branches together:** only RESULT.md (all three replace it) plus that same `index.html` line.
+- **Social branches with each other:** they conflict in the shared hook points, so merge them one at a time and
+  resolve by keeping both sides.
+  - Every pair conflicts in: `RESULT.md`, `paid/js/paid-config.js` (each adds its own flag), `paid/pass.html`
+    and `worker/src/index.js` (each adds its route, import and cron line).
+  - Also `worker/wrangler.toml` for alerts with derby and alerts with market, `paid/bite.html` for alerts with
+    derby, and `worker/package.json` for derby with photos (e2e script lines).
+- **docktalk-agy with each social branch:** `paid/js/paid-config.js` and RESULT.md only.
+- **Migrations do not collide:** 0100 alerts, 0200 derby, 0300 photos, 0400 market.
 
-## Decisions for Tim
+## Flags, secrets, live calls, product rules
 
-- `/widgets/` is linked only from `/add-to-home/` and the two new pages' footers (the task asked
-  for one new site link). Say if you want it in the homepage footer or the app toolkit card.
-- `/widgets/` says widgets need an active B4UFish subscription and otherwise show a "Subscribe in
-  B4UFish" card. That is what the widget code does; remove the line if you'd rather not say it.
-- The page describes the Lake Card large size with wind-blown banks, satellite view and best
-  times. The refresh script keeps those app-only items off the free dashboard pages; here they are
-  only described as app features, no data is shown.
+- **Flags still off in every branch:**
+  - Web side: `SHOW_SOCIAL_REPORTS`, `SOCIAL_ALERTS`, `SOCIAL_DERBY`, `SOCIAL_MEDIA` and `SOCIAL_MARKET` are all
+    false.
+  - Worker side: the matching variables are all "off". `SOCIAL_PLANS` on is from main.
+  - Docktalk's workflow step only runs when the repo variable `SOCIAL_REPORTS_ENABLED == 'true'`, and it cannot
+    fail the refresh.
+  - The cron work is gated on its flag in each Worker (`alertsCron`, `derbyCron`, `mediaCron`, `marketCron`). No
+    new cron triggers are switched on; each branch leaves them commented out for Tim.
+  - The alerts push service worker is scoped to `/paid/alerts-push/`, so it never takes over `/sw.js`.
+- **Secrets:** the added lines in all 7 branches were scanned for key patterns and secret files. The only hit is
+  the public Firebase web apiKey, which is already on main and was just moved.
+- **Live calls:** none. Every Python and Worker suite passed with outbound network blocked.
+- **Product rules:**
+  - No mention of water temperature anywhere a user would see it. The only matches are filter code and the
+    instruction to the summarizer.
+  - No layout-maker credits.
+  - Photos and marketplace both refuse video in code, with tests.
+  - Key facts are not shrunk: perf only makes `#status`/`#foot` larger, 11 to 12 px.
 
-## Screenshots
+## Findings left for Tim (not fixed here)
 
-In `/Users/tim/dev/b4u-web-add-to-home-1215-shots/` (each at `-390.png` iPhone width and
-`-412.png` Android width):
-
-- `add-to-home-detected-iphone-safari`, `-iphone-chrome`, `-android-chrome`, `-samsung`: the tab
-  each browser gets first
-- `add-to-home-android-install-button`: the one-tap Install button
-- `add-to-home-already-installed`, `add-to-home-already-installed-android`: the installed note
-- `add-to-home-tab-click-samsung`, `add-to-home-hash-android`: switching tabs by tap and by link
-- `widgets`: the full widgets page
-- `home-footer-link`: the new link in the homepage footer
-- `add-to-home-desktop-1280.png`: the page on a computer
+1. **Photos: blocks merge.** `worker/wrangler.toml` adds an active `[[r2_buckets]] MEDIA` binding to
+   `b4ufish-media`, which does not exist yet. Any Worker deploy after merging fails, even with `SOCIAL_MEDIA`
+   off. That branch's RESULT says so too. Before merging, either create the bucket or comment the binding out.
+2. **Docktalk: the raw JSON is public by design.** Once `SOCIAL_REPORTS_ENABLED` is on, `data/social_reports.json`
+   is published by Pages whatever `SHOW_SOCIAL_REPORTS` says. The iPhone app needs it there, so I left it.
+   - Tips in that JSON can contain app-only words (inflow, solunar). The web card filters them out.
+3. **Docktalk: a rebase conflict in the daily-refresh workflow throws away that run's new social report.** The
+   conflict path resets to origin/main. The next slot rebuilds the report, costing one extra round of YouTube
+   and LLM calls (pennies).
+4. **Perf: first-visit counts may dip slightly.** The Firebase visit beacon now waits for load plus idle, so
+   visitors who leave within about 2 s are no longer counted. `pv.js` pageviews are unaffected.
+5. **Perf: a large blank space on phones when no forecast loads.** `#fcst-7day` reserves 634 px at ≤420 px,
+   which stays empty when only the one-line NWS fallback shows.
+6. **Scripts-tests: the stand-alone emitter judges staleness by the page's own time.** When
+   `emit_lakes_json.py` runs on its own, it now judges `flows.stale` by the page's `generated` time rather than
+   the current time. `refresh.py` overwrites it, so live output is unchanged.
+7. **Scripts-tests: the satellite tests ran on stand-in modules.** This Mac has no numpy, rasterio or PIL; the
+   real-library path only runs in the GitHub satellite workflow.
+8. **Pre-existing, not from any branch:** `/satellite/` has 2 tap targets under 44 px and 1 contrast miss.
