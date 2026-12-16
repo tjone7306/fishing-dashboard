@@ -1,6 +1,7 @@
 # "Your lake turned on" alerts (phase C1)
 
-Branch `web/social-alerts` (from `web/social-overnight` 8f7fa4e). Nothing merged, nothing deployed.
+Branch `web/social-alerts-tests-1215` (from `web/social-alerts`, with `main` merged in on Dec 15 2026). Nothing
+merged to main, nothing deployed.
 **Every switch ships OFF.** With the flags off the site and the Worker behave exactly as before
 (tested: every `/alerts/*` path is the same 404 as an unknown route, the cron skips alerts, the pages
 load one 12-line boot file that imports nothing and changes nothing).
@@ -12,14 +13,19 @@ lake and a bite-score line, e.g. "tell me when Saguaro reaches 70". When that la
 crosses the line, they get **one** heads-up by email and/or browser notification:
 
 > **Saguaro turned on: 82**
-> Bite score 82/100 today (Drop everything). Best: 5:40–7:40 AM. You asked for 70+.
-> [See the hours] (opens `paid/bite.html#lake=saguaro`)
+> Bite score 82/100 today, Mon, Dec 14 (Solid bite). Best: 5:00 PM – 7:00 PM. You asked for 70+.
+> [See the hours] (opens `paid/bite.html#lake=saguaro&day=2026-12-14`, on that lake and that day)
+
+The date is always spelled out (mail is often read the next day), and "Best" names the next window that is not over.
 
 - **Today**, and from 3 PM Arizona, **tomorrow** (a heads-up the evening before).
 - One alert per lake per crossing (hysteresis: after an alert the score has to fall to line − 8
-  before the lake can alert again), never more than once per lake per day, at most 3 alerts a day in total.
+  before the lake can alert again), never twice about the same lake and day, at most 3 alerts a day in total
+  (highest scores first; the others stay ready for the next day).
 - Quiet hours (default 9 PM–6 AM Arizona, adjustable or off): an alert found during quiet hours waits
-  until they end; if the day it was about is over by then, it is dropped, not sent late.
+  until they end; if the day it was about is over by then, it is dropped, not sent late. The score is checked
+  again before sending: the message carries the score as it is now, and if the lake has fallen back under the
+  line nothing is sent and the alert is ready again. Quiet hours must leave at least an hour a day (the cron is hourly).
 - Every message says who sent it and why, and has one-tap "stop this lake" and "stop all" links.
 
 ## Where it shows (flag on, signed in, allowed)
@@ -49,7 +55,7 @@ results, visible focus rings, reduced-motion respected. Every Worker string goes
 | `VAPID_SUBJECT` | var, optional | support mailto | contact the push services see |
 | `ALERTS_CRON_SECRET` | **secret**, optional | unset | enables `POST /alerts/run`; unset = that route is 404 |
 | `ALERTS_SCORES_URL` | var, optional | `<SITE_ORIGIN>/lake/az/bite-statewide.json` | score file (https only, or localhost for dev) |
-| `ALERTS_MAX_PER_DAY` / `ALERTS_EMAIL_DAILY_CAP` / `ALERTS_PUSH_DAILY_CAP` / `ALERTS_PER_RUN` | var, optional | 3 / 50 / 5000 / 400 | limit overrides |
+| `ALERTS_MAX_PER_DAY` / `ALERTS_EMAIL_DAILY_CAP` / `ALERTS_PUSH_DAILY_CAP` / `ALERTS_PER_RUN` / `ALERTS_D1_BUDGET` | var, optional | 3 / 50 / 5000 / 120 / 40 | limit overrides |
 | `ALERTS_DB` | D1 binding, optional | falls back to `CHAT_DB` | alerts tables live in the chat database |
 | `RESEND_API_KEY`, `EMAIL_FROM`, `HMAC_SECRET` | existing | — | reused (email helper, unsubscribe signatures) |
 
@@ -111,11 +117,18 @@ expiring (links in old emails must keep working), harmless once used.
 push and APNs senders are all injectable.
 
 1. **Crossing.** Target day = today (from 3 PM Arizona: tomorrow). For each subscribed lake with a fresh
-   score: an armed, unpaused subscription with score ≥ line queues one delivery per channel and disarms;
-   a disarmed one re-arms when the score falls to line − 8.
-2. **Delivery.** Queued rows due now are sent, re-checking at send time: still a member, not paused, not
-   in quiet hours, under 3 a day for the account, under the global daily email/push caps, at most 400 per
-   run (subrequest budget). Failures retry up to 3 times; push endpoints that are gone are deleted.
+   score: an armed, unpaused subscription with score ≥ line queues one delivery per channel and disarms, in one
+   transaction; a disarmed one re-arms when the score falls to line − 8. Members who can't get it right now
+   (paused, lapsed, over the daily limit, push-only with no browser on) stay armed.
+2. **Delivery.** Queued rows due now are claimed and sent, re-checking: still a member, not paused, channel still
+   on, not in quiet hours, the score still at or over the line, under the global daily email/push caps. Failures
+   retry up to 3 times; push endpoints that are gone are deleted. An alert that ends without reaching anyone
+   (mail outage, day over, paused) re-arms, so it isn't used up.
+
+**D1 budget.** Cloudflare allows 50 D1 calls per Worker invocation on the Free plan and 1,000 on Paid (a batch is
+one call; checked in their docs Dec 15 2026). A run makes 5 calls, plus 1 per email and 3 per push, and stops at
+`ALERTS_D1_BUDGET` (40): about 35 emails or 11 pushes an hour on Free. The rest go out in the next runs. On
+Workers Paid set it to about 900.
 
 **Schedule.** It runs from the Worker's existing hourly cron (`scheduled()`), only while
 `SOCIAL_ALERTS = "on"`: no new paid resource, no queue. The 15-minute cron for fishing hours is
@@ -148,6 +161,10 @@ so hourly is enough to start.
 - Unsubscribe in every message; one-click for mail apps; no login needed.
 - **Account deletion** (`/account/delete`) purges subscriptions, prefs, push browsers, the delivery log and
   rate-limit rows, even while alerts are off.
+- Turning anything **off** (pause, remove, stop all, this browser) always works: for lapsed members and when the
+  hourly limit for changes is used up. Signing out on the pass page also stops that browser's notifications.
+- Test sends count toward the global email/push caps, never toward a member's 3 a day, and carry only the
+  "stop all" link (they belong to no single alert).
 - Nothing is sold or shared; the pass card says so. Nothing goes to analytics.
 
 ## iOS proposal (docs only; no app code)
@@ -187,7 +204,7 @@ Expected: **$0** to start; **about $20/month** only if email volume outgrows the
 
 ## Launch checklist (Tim to approve; nothing created yet)
 
-1. Apply `worker/migrations/0100_alerts.sql` to the `b4ufish-chat` D1 (after 0001–0003).
+1. Apply `worker/migrations/0100_alerts.sql` to the `b4ufish-chat` D1 (it exists and has 0001–0003; its real id is now in `wrangler.toml`).
 2. Generate a VAPID pair offline; set `VAPID_PUBLIC_KEY` var and `VAPID_PRIVATE_KEY` secret; `SOCIAL_ALERTS_PUSH = "on"`.
 3. Optional: `ALERTS_CRON_SECRET` secret for manual runs. Optional: enable the commented 15-minute cron (free).
 4. Check Resend volume; decide whether to keep email capped at 50/day.
@@ -197,16 +214,28 @@ Expected: **$0** to start; **about $20/month** only if email volume outgrows the
 
 ## Tests
 
-- Worker (vitest, `worker/test/alerts.test.js`, 40 tests): flag-off 404s and cron skip, auth/device/
-  trial/ban, validation, limits, crossings + hysteresis + per-day dedupe, quiet hours (deferral and
-  expiry), daily per-account and global caps, stale score file, email content + List-Unsubscribe headers,
-  unsubscribe tokens (scope, owner, rotation, GET page vs POST), web push encryption round-trip and VAPID
-  JWT, gone endpoints, APNs stub, account deletion purge.
-- Paid pages (node, `paid/test/alerts.test.mjs`, 16 tests): flags off in config + wrangler, boot file
-  imports nothing while off, no DOM change / no request when off, signed out or not allowed; helpers;
-  API paths; push enable flow; bell create/edit/remove/validation/errors/lake following/deep link; pass
-  card add/edit/pause/remove/stop all/quiet hours/pause all/test send/limits; XSS (Worker strings as text);
-  service worker (no fetch handler, same-origin URLs only, junk payloads).
+Everything runs on this machine with fakes. The alert suites replace `fetch` with one that throws, and Chrome is
+started with every host but 127.0.0.1 blocked, so no test can send an email or a push.
+
+Worker (`cd worker && npx vitest run`):
+
+| File (`worker/test/`) | What |
+|---|---|
+| `alerts.test.js` | routes, flags off, limits, email content, unsubscribe tokens, web push crypto, account deletion |
+| `alerts-trigger.test.js` | the line, hysteresis, de-duplication, daily limit, D1 budget, who is held, overlapping runs |
+| `alerts-time.test.js` | Arizona time against the time zone database for two years, quiet hours minute by minute, dates in messages |
+| `alerts-delivery.test.js` | score re-check, lost and failed sends, caps, push browsers, test sends, clean-up |
+| `alerts-off.test.js` | unsubscribe links, "off sticks" while an alert waits, off always allowed |
+| `alerts-season.test.js` | 90 days of hourly runs with jumpy scores and random failures; every promise checked on every send |
+| `alerts-d1.test.js` | the same SQL on Cloudflare's own local D1 engine |
+
+Paid pages (`cd paid/test && npm install`, then from the root `node --test paid/test/alerts*.test.mjs`):
+
+| File (`paid/test/`) | What |
+|---|---|
+| `alerts.test.mjs` | flags off, helpers, bell, pass card, XSS, service worker |
+| `alerts-client.test.mjs` | which channels an edit keeps, push key change, sign-in and sign-out on the pass page |
+| `alerts-chrome.test.mjs` | real pages + real Worker code in headless Chrome at 320, 390 and 1280 px (`ALERTS_SHOTS=<folder>` saves screenshots) |
 
 ## Open decisions (defaults chosen)
 

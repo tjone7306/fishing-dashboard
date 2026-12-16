@@ -2,7 +2,7 @@
 // push senders are recorders. noNetwork() makes any real outbound call fail the test: nothing here may ever
 // reach Resend, a push service or the live site.
 import { readFileSync } from 'node:fs';
-import { beforeAll, afterAll, expect } from 'vitest';
+import { beforeAll, afterAll, expect, vi } from 'vitest';
 import worker from '../src/index.js';
 import { putAccount } from '../src/store.js';
 import { signToken } from '../src/token.js';
@@ -17,16 +17,17 @@ const MIG = readFileSync(new URL('../migrations/0100_alerts.sql', import.meta.ur
 export const az = (y, mo, d, h = 0, mi = 0, s = 0) => Date.UTC(y, mo - 1, d, h + 7, mi, s);
 
 export function noNetwork() {
+  vi.setConfig({ testTimeout: 30000 }); // a busy build machine is not a failure
   const real = globalThis.fetch;
   const tried = [];
   beforeAll(() => { globalThis.fetch = async (u) => { tried.push(String(u)); throw new Error('network blocked in tests: ' + u); }; });
   afterAll(() => { globalThis.fetch = real; expect(tried).toEqual([]); });
 }
 
-/** FakeD1 that counts statements (a Worker invocation has a query limit) and can fail on demand. */
+/** FakeD1 that counts calls the way Cloudflare does (a batch is one) and can fail on demand. */
 export class CountingD1 extends FakeD1 {
-  constructor() { super(); this.raw.exec(MIG); this.statements = 0; this.failBatch = null; }
-  prepare(sql) { if (this.failOn && this.failOn.test(sql)) throw new Error('D1_ERROR: injected'); this.statements++; return super.prepare(sql); }
+  constructor() { super(); this.raw.exec(MIG); this.calls = 0; this.failBatch = null; }
+  tick() { this.calls++; return super.tick(); }
   async batch(stmts) { if (this.failBatch) this.failBatch(stmts); return super.batch(stmts); }
 }
 

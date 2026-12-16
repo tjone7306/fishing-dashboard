@@ -179,6 +179,17 @@ describe('test sends', () => {
   });
 });
 
+describe('sent means sent', () => {
+  it('push delivered but the browser bookkeeping write fails: not sent again', async () => {
+    const t = world(PUSH_ENV), o = outbox(), m = await person(t);
+    sub(t, m, 'saguaro', 70, { channels: 'push' }); device(t, m, 'a');
+    t.db.failBatch = (st) => { if (/UPDATE alert_push/.test(st[0].sql)) throw new Error('D1 hiccup'); };
+    for (let i = 0; i < 3; i++) { await run(t, { saguaro: 80 }, o); t.advance(36e5); }
+    expect(o.pushes.length).toBe(1);
+    expect(log(t)).toEqual([{ channel: 'push', status: 'sent', detail: null }]);
+  });
+});
+
 describe('housekeeping', () => {
   it('the log is kept 30 days, rate-limit rows one day', async () => {
     const t = world(), o = outbox(), m = await person(t);

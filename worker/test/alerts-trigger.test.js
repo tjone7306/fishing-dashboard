@@ -103,19 +103,28 @@ describe('limits', () => {
     expect(o.mail.length).toBe(10);
     expect(new Set(o.mail.map((m) => m.to)).size).toBe(10);
   });
-  it('D1 statements per run stay under 1,000 with a full budget and do not grow with lakes that stay quiet', async () => {
-    const t = world(), o = outbox();
-    const quietLakes = Object.fromEntries(C.ALERT_LAKES.map((l) => [l, 10]));
-    sub(t, await person(t), 'alamo', 70);
-    t.db.statements = 0;
-    await run(t, quietLakes, o);
-    expect(t.db.statements).toBeLessThanOrEqual(8);
-    for (let i = 0; i < 300; i++) sub(t, await person(t), 'saguaro', 70);
-    t.env.ALERTS_EMAIL_DAILY_CAP = '1000';
-    t.db.statements = 0;
-    const r = await run(t, { ...quietLakes, saguaro: 80 }, o);
-    expect(r).toMatchObject({ fired: C.LIMITS.firesPerRun, sent: C.LIMITS.perRun });
-    expect(t.db.statements).toBeLessThan(1000);
+  it('a run keeps to its D1 budget (Workers Free allows 50 calls), and a busy morning drains over the next runs', async () => {
+    const t = world({ ALERTS_EMAIL_DAILY_CAP: '1000' }), o = outbox();
+    const allQuiet = Object.fromEntries(C.ALERT_LAKES.map((l) => [l, 10]));
+    for (let i = 0; i < 80; i++) sub(t, await person(t), 'saguaro', 70);
+    const used = [], sent = [];
+    for (let i = 0; i < 5; i++) {
+      t.db.calls = 0;
+      sent.push((await run(t, { ...allQuiet, saguaro: 80 }, o)).sent);
+      used.push(t.db.calls); t.advance(36e5);
+    }
+    expect(Math.max(...used)).toBeLessThanOrEqual(C.LIMITS.d1PerRun);
+    expect(sent).toEqual([35, 35, 10, 0, 0]);
+    expect(new Set(o.mail.map((m) => m.to)).size).toBe(80);
+  });
+  it('the budget holds with push browsers too, and ALERTS_D1_BUDGET raises it', async () => {
+    for (const [budget, want] of [[undefined, 11], ['900', 30]]) {
+      const t = world({ ...PUSH_ENV, ALERTS_D1_BUDGET: budget }), o = outbox();
+      for (let i = 0; i < 30; i++) { const m = await person(t); device(t, m, 'a' + i); device(t, m, 'b' + i); sub(t, m, 'saguaro', 70, { channels: 'push' }); }
+      t.db.calls = 0;
+      expect((await run(t, { saguaro: 80 }, o)).sent).toBe(want);
+      expect(t.db.calls).toBeLessThanOrEqual(Number(budget || C.LIMITS.d1PerRun));
+    }
   });
 });
 

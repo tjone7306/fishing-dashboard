@@ -36,8 +36,9 @@ export const LIMITS = Object.freeze({
   pushPerAccount: 5,                  // browsers with push on
   alertsPerDay: 3,                    // alerts per account per Arizona day (all lakes, any channel counts once)
   attempts: 3,                        // delivery tries before 'failed'
-  perRun: 120,                        // deliveries handled per evaluator run (D1 query budget, see evaluate.js)
-  firesPerRun: 120,                   // new alerts queued per run; the rest stay armed and go in the next run
+  perRun: 120,                        // alerts queued, and deliveries handled, per evaluator run at most
+  d1PerRun: 40,                       // D1 calls one run may make (a batch is one call): Cloudflare allows 50 per
+                                      // invocation on Workers Free, 1,000 on Paid; the other cron jobs share it
   emailPerDay: 50,                    // global email cap per day (Resend free tier is 100/day, shared with sign-in)
   pushPerDay: 5000,                   // global push cap per day
   writes: [{ n: 30, win: 3600 }],     // subscription / prefs / push writes per account
