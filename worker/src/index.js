@@ -63,7 +63,7 @@ import { chatEnabled } from './chat/service.js';
 import { appRoute, purgeAppAccount } from './app/routes.js';
 import { appSession, pruneAppSessions, appAccountsEnabled } from './app/session.js';
 import { appHousekeeping } from './app/store.js';
-import { lakeDataRoute } from './lakedata.js';
+import { lakeDataRoute, lakeDataEnabled } from './lakedata.js';
 // 1:1 chat Durable Object (docs/chat-api.md). Exported so wrangler can bind it; unused while SOCIAL_CHAT is off.
 export { ChatThread } from './chat/thread-do.js';
 
@@ -137,7 +137,10 @@ export async function rateLimited(env, bucket, key, limit, windowSec) {
 async function tokenFor(env, acct) {
   const now = nowMs(env);
   const ent = entitlement(acct, now);
-  const exp = Math.floor(Math.min(ent.until || now + 86400e3, now + MAX_TOKEN_SECONDS * 1000) / 1000);
+  // An App Store member has no web pass, so the 1-day default would end their web sign-in before the gated
+  // pages' daily renewal comes round. The token only says who it is: every read checks the record again.
+  const appUntil = lakeDataEnabled(env) && Number(acct.app_paid_until) > now ? Number(acct.app_paid_until) : 0;
+  const exp = Math.floor(Math.min(Math.max(ent.until || 0, appUntil) || now + 86400e3, now + MAX_TOKEN_SECONDS * 1000) / 1000);
   const st = ent.state === 'paid' ? 'paid' : ent.state === 'trial' ? 'trial' : 'free';
   return { token: await signToken(env.HMAC_SECRET, { sub: acct.id, st, exp, iat: Math.floor(now / 1000) }), state: st, until: ent.until, profile: profileOf(acct) };
 }

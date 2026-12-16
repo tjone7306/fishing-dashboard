@@ -94,10 +94,12 @@ export function previewOf(doc) {
 }
 
 /** null when the document is usable, else a short reason. */
-export function ingestProblem(doc) {
+export function ingestProblem(doc, now = Infinity) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return 'not_json';
   if (doc.schema_version !== 1) return 'schema_version';
   if (typeof doc.generated_at !== 'string' || !Number.isFinite(Date.parse(doc.generated_at))) return 'generated_at';
+  // A copy dated in the future would make every later, correct one "older than stored".
+  if (Date.parse(doc.generated_at) > now + 864e5) return 'generated_at';
   if (!Array.isArray(doc.lakes) || !doc.lakes.length || doc.lakes.length > MAX_LAKES) return 'lakes';
   const seen = new Set();
   for (const l of doc.lakes) {
@@ -117,7 +119,7 @@ async function ingest(env, req, h) {
   if (raw.length > MAX_INGEST_BYTES) return h.json(env, req, 413, { error: 'too_large' });
   let doc = null;
   try { doc = JSON.parse(raw); } catch (e) { /* reported below */ }
-  const bad = ingestProblem(doc);
+  const bad = ingestProblem(doc, h.now);
   if (bad) return h.json(env, req, 400, { error: 'bad_document', reason: bad });
   const cur = await readJson(env, 'preview.json');
   if (cur && Date.parse(cur.generated_at) > Date.parse(doc.generated_at)) {
