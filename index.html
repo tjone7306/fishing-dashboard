@@ -484,6 +484,8 @@
   #fcst-7day{min-height:215px}
   @media (max-width:760px){#fcst-7day{min-height:433px}}
   @media (max-width:420px){#fcst-7day{min-height:634px}}
+  /* No forecast at all (only the one-line NWS link): drop the tile reservation so phones get no big blank gap. */
+  #fcst-7day.fcst-none{min-height:0}
   .hx-now-d{min-height:2.6em}
   .sort-bar{min-height:44px}
   @supports selector(:has(a)){@media (max-width:767px){
@@ -1717,6 +1719,7 @@ document.dispatchEvent(new Event('b4u:data')); // b4u-data-ready: #bs-data is pa
     el.textContent = 'Saved forecast, as of ' + txt;
   }
   function showNothing(){
+    grid.classList.add('fcst-none');
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:14px">' +
       'See the <a href="https://forecast.weather.gov/MapClick.php?lat=33.568&lon=-111.545" target="_blank" rel="noopener noreferrer">National Weather Service forecast</a> for the week ahead.</div>';
     if(pickEl) pickEl.textContent = 'Check back shortly.';
@@ -1754,6 +1757,7 @@ document.dispatchEvent(new Event('b4u:data')); // b4u-data-ready: #bs-data is pa
               '<div class="fcst-wind">'+windText+'</div>'+
               '</div>';
     }
+    grid.classList.remove('fcst-none');
     grid.innerHTML = html;
     var pickTile = grid.querySelector('[data-i="'+bestIdx+'"]');
     if(pickTile) pickTile.classList.add('pick');
@@ -1858,6 +1862,7 @@ document.dispatchEvent(new Event('b4u:data')); // b4u-data-ready: #bs-data is pa
               '<div class="fcst-wind">'+windText+popText+'</div>'+
               '</div>';
     }
+    grid.classList.remove('fcst-none');
     grid.innerHTML = html;
     // mark pick
     var pickTile = grid.querySelector('[data-i="'+bestIdx+'"]');
