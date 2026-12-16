@@ -1,0 +1,36 @@
+diff --git a/worker/e2e/run-media-chrome.mjs b/worker/e2e/run-media-chrome.mjs
+index 21ee2b7..077547a 100644
+--- a/worker/e2e/run-media-chrome.mjs
++++ b/worker/e2e/run-media-chrome.mjs
+@@ -3,7 +3,7 @@
+ // Everything stays on 127.0.0.1: Chrome can't resolve any other host, and nothing is deployed or called.
+ //   node --no-deprecation worker/e2e/run-media-chrome.mjs [folder for screenshots]
+ import http from 'node:http';
+-import { spawn } from 'node:child_process';
++import { launchChrome } from '../../tests/lib/headless-chrome.mjs';
+ import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import path from 'node:path';
+@@ -65,8 +65,9 @@ const tim = await member(t, 'Tim');
+ 
+ // ---------- Chrome over its DevTools socket ----------
+ const profile = mkdtempSync(path.join(tmpdir(), 'b4u-media-chrome-'));
+-const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-port=0',
+-  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
++const chromeRun = launchChrome(['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-port=0',
++  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { chrome: CHROME });
++const chrome = chromeRun.proc;
+ const wsUrl = await new Promise((resolve, reject) => {
+   let err = '';
+   const timer = setTimeout(() => reject(new Error('Chrome did not start')), 30000);
+@@ -233,9 +234,7 @@ try {
+   failed++;
+ } finally {
+   ws.close();
+-  const gone = new Promise((r) => chrome.once('exit', r));
+-  chrome.kill(); // the Chrome started above, nothing else
+-  await Promise.race([gone, new Promise((r) => setTimeout(r, 8000))]);
++  await chromeRun.close(); // Browser.close, then only this Chrome's process group; removes this run's code_sign_clone
+   for (const s of [api, siteOn, siteOff]) { s.closeAllConnections(); s.close(); }
+   rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+ }

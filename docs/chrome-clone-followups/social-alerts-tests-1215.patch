@@ -1,0 +1,43 @@
+diff --git a/paid/test/alerts-chrome.test.mjs b/paid/test/alerts-chrome.test.mjs
+index 7534bad..4636e51 100644
+--- a/paid/test/alerts-chrome.test.mjs
++++ b/paid/test/alerts-chrome.test.mjs
+@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
+ import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+ import { createServer, get } from 'node:http';
+ import { registerHooks } from 'node:module';
+-import { spawn } from 'node:child_process';
++import { launchChrome } from '../../tests/lib/headless-chrome.mjs';
+ import { fileURLToPath } from 'node:url';
+ import { tmpdir } from 'node:os';
+ import path from 'node:path';
+@@ -20,7 +20,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
+ const DEV = 'devCHROMEALERTTEST0001';
+ const ID = 'c'.repeat(32);
+ 
+-let W = null, chrome = null, cdp = null, prof = null, srv = null, base = '', realFetch = null;
++let W = null, chrome = null, chromeRun = null, cdp = null, prof = null, srv = null, base = '', realFetch = null;
+ 
+ /** The Worker with one paid member, plus the site around it. */
+ async function makeWorld() {
+@@ -157,8 +157,9 @@ before(async () => {
+   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+   base = `http://127.0.0.1:${srv.address().port}`;
+   prof = mkdtempSync(path.join(tmpdir(), 'b4u-alerts-'));
+-  chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars', `--user-data-dir=${prof}`, '--remote-debugging-port=0',
+-    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
++  chromeRun = launchChrome(['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars', `--user-data-dir=${prof}`, '--remote-debugging-port=0',
++    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { chrome: CHROME });
++  chrome = chromeRun.proc;
+   const port = await new Promise((resolve, reject) => {
+     let s = ''; chrome.stderr.on('data', (c) => { s += c; const m = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(s); if (m) resolve(m[1]); });
+     chrome.on('exit', () => reject(new Error('Chrome exited: ' + s.slice(-300))));
+@@ -169,7 +170,7 @@ before(async () => {
+ after(async () => {
+   if (skip) return;
+   if (cdp) { await cdp.send('Browser.close').catch(() => {}); cdp.close(); }
+-  if (chrome && chrome.exitCode === null) await new Promise((r) => { chrome.on('exit', r); setTimeout(() => { chrome.kill(); r(); }, 5000).unref(); });
++  if (chromeRun) await chromeRun.close(); // whole process group gone, this run's code_sign_clone removed
+   if (srv) { srv.closeAllConnections(); srv.close(); }
+   if (prof) rmSync(prof, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+   globalThis.fetch = realFetch;

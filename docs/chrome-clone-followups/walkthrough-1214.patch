@@ -1,0 +1,65 @@
+diff --git a/tests/walkthrough_e2e.mjs b/tests/walkthrough_e2e.mjs
+index 0e20100..bfc9e58 100644
+--- a/tests/walkthrough_e2e.mjs
++++ b/tests/walkthrough_e2e.mjs
+@@ -290,7 +290,7 @@ try {
+   fails.push('CRASH ' + (e && e.stack || e));
+   console.log(e);
+ } finally {
+-  chrome.kill(); srv.server.close();
++  await chrome.kill(); srv.server.close();
+ }
+ console.log(`\n${pass} passed, ${fails.length} failed`);
+ if (fails.length) console.log('FAILED:\n - ' + fails.join('\n - '));
+diff --git a/tests/walkthrough_harness.mjs b/tests/walkthrough_harness.mjs
+index 8c61430..3f55ea9 100644
+--- a/tests/walkthrough_harness.mjs
++++ b/tests/walkthrough_harness.mjs
+@@ -7,11 +7,12 @@
+ // - Can serve the two config modules with flags overridden in memory (e.g. WALKTHROUGH: true).
+ // - Chrome runs headless with its own throwaway profile; only 127.0.0.1 resolves, so no beacon,
+ //   Worker, font or third-party request ever leaves the machine. Never touches a visible Chrome.
+-import { spawn, execFileSync } from 'node:child_process';
++import { execFileSync } from 'node:child_process';
+ import { createServer } from 'node:http';
+ import { readFileSync, existsSync, statSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+ import { dirname, resolve, extname, join, normalize } from 'node:path';
+ import { fileURLToPath } from 'node:url';
++import { launchChrome as launchHeadless } from './lib/headless-chrome.mjs';
+ import { tmpdir } from 'node:os';
+ 
+ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+@@ -75,14 +76,15 @@ class CDP {
+ 
+ export async function launchChrome(debugPort) {
+   const profile = resolve(tmpdir(), 'b4u-walkthrough-chrome-' + process.pid);
+-  const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, '--no-first-run',
++  const run = launchHeadless(['--headless=new', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, '--no-first-run',
+     '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--disable-background-networking',
+-    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { stdio: 'ignore' });
+-  const kill = () => { try { chrome.kill(); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+-  process.on('exit', kill);
++    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { chrome: CHROME });
++  // Graceful close of this Chrome's process group only, then removes this run's code_sign_clone (returns a promise).
++  const kill = () => run.close().finally(() => { try { rmSync(profile, { recursive: true, force: true }); } catch {} });
++  process.on('exit', () => { try { rmSync(profile, { recursive: true, force: true }); } catch {} });
+   let up = false;
+   for (let i = 0; i < 75; i++) { try { await fetch(`http://127.0.0.1:${debugPort}/json/version`); up = true; break; } catch { await sleep(200); } }
+-  if (!up) { kill(); throw new Error('headless Chrome did not start'); }
++  if (!up) { await kill(); throw new Error('headless Chrome did not start'); }
+   return { kill, debugPort };
+ }
+ 
+diff --git a/tests/walkthrough_shots.mjs b/tests/walkthrough_shots.mjs
+index d172862..3030f77 100644
+--- a/tests/walkthrough_shots.mjs
++++ b/tests/walkthrough_shots.mjs
+@@ -65,7 +65,7 @@ try {
+     await g.shot(resolve(OUT, `guide-full-${tag}.png`));
+     await g.close();
+   }
+-} finally { chrome.kill(); srv.server.close(); }
++} finally { await chrome.kill(); srv.server.close(); }
+ console.log(problems.length ? 'PROBLEMS\n' + problems.join('\n') : 'no layout problems found');
+ console.log('screenshots in ' + OUT);
+ process.exit(problems.length ? 1 : 0);

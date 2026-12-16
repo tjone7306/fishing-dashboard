@@ -1,145 +1,168 @@
-# y-web-agy-review: review of the AGY web branches and the social test branches (Dec 15 2026)
+# z-web-chrome-clone-cleanup: headless Chrome no longer leaves 2.2 GB clones behind (Dec 15 2026)
 
-Branch `web/agy-review-1215` (from `origin/main` c6f8c72). Nothing merged to main, nothing deployed, no
-force-push. All the test runs below used fakes only. Python and Worker suites were also run inside a macOS
-sandbox that blocks every outbound connection except localhost, so "no live calls" is checked, not assumed.
-The paid JS suite was run outside that sandbox, because headless Chrome cannot start inside it.
+Branch `web/chrome-clone-cleanup-1215`, from `origin/web/agy-review-1215` (633f4a2). It is not merged to
+main, nothing was deployed and nothing was force-pushed. No Xcode or simulator was used. All tests used
+fakes or a local server only. The previous RESULT.md (y-web-agy-review) is still in history at 633f4a2.
 
-## Verdicts
+## Cause
 
-| Branch | Head | Verdict | Conflicts vs main |
+On this Mac, Chrome 159 copies its whole app bundle **at every launch** into
+`/private/var/folders/7c/…/X/com.google.Chrome.code_sign_clone/code_sign_clone.XXXXXX` (about 2.2 GB by
+`du`). This is the `MacAppCodeSignClone` feature (`chrome/browser/mac/code_sign_clone_manager.mm`).
+Chrome removes the copy **only when it quits normally**: when it shuts down it starts a separate
+`--type=code-sign-clone-cleanup` helper (in its own session), and that helper deletes the copy.
+
+Each case below was tested with real Chrome:
+
+| How Chrome was stopped | Clone left? |
+|---|---|
+| `--dump-dom` finishes and Chrome exits by itself | no (5 runs, 0 left) |
+| CDP `Browser.close` | no (gone within about 1 s) |
+| `child.kill()` = SIGTERM, then `process.exit()` (browser_audit, perf_audit) | **yes, every time** |
+| SIGTERM, then waiting for Chrome to exit | **yes, every time** (Chrome exits in about 25 ms and skips the cleanup) |
+| SIGKILL, crash, or the test process killed with Chrome still running | yes |
+
+So every launcher that stopped Chrome with `kill()` leaked 2.2 GB per run:
+
+- `tests/browser_audit.mjs`: spawn, then `chrome.kill()` in an exit handler.
+- `tests/perf_audit.mjs`: the same.
+- Social branches: `derby-chrome.test.mjs` (`proc.kill()`), `worker/e2e/run-media-chrome.mjs`
+  (`chrome.kill()`), and `walkthrough_harness.mjs` on web/walkthrough-1214 (`chrome.kill()`).
+- `alerts-chrome.test.mjs` sends `Browser.close` first, so it only leaked when Chrome hung and hit the
+  5 s `kill()` fallback.
+- The `--dump-dom` tests (`index-hook*-chrome`, `market-chrome`) only leaked on a timeout or crash.
+
+The 25 clones from 6:41 to 6:59 PM match y-web-agy-review's runs of browser_audit and the social Chrome
+tests.
+
+## Fix
+
+**`tests/lib/headless-chrome.mjs`** is one shared helper (Node built-ins only), and every launcher now
+uses it:
+
+1. **No clone at all:** it adds `--disable-features=MacAppCodeSignClone`, merged into any
+   `--disable-features` the caller passes. With this flag Chrome makes no clone even when it is
+   SIGTERMed. It was checked with real Chrome (SIGTERM run: 0 new entries) and in every run listed
+   below.
+   - Output is unchanged. browser_audit `--json` was **byte-identical** with and without the flag
+     (9 pages × 3 widths).
+   - 24 of 27 full-page screenshots were byte-identical. The other 3 (home page) differ only in the
+     "now" dot on the air-temperature chart, because the two runs were 2 minutes apart.
+   - The paid `--dump-dom` tests compare DOMs and pass both ways.
+   - `B4U_CHROME_ALLOW_CLONE=1` turns the flag off. That is how steps 2–4 were tested with real clones.
+2. **Own process group, graceful shutdown:**
+   - Chrome is spawned `detached` (pgid = its pid).
+   - `close()` tries CDP `Browser.close` first (the endpoint comes from `--remote-debugging-port=N` or
+     the "DevTools listening" line), then SIGTERM, then SIGKILL. Each step has a bounded wait and only
+     signals **that process group**.
+   - It then waits until the whole group has exited.
+3. **Per-run clone sweep:**
+   - The clone folders are snapshotted before launch.
+   - After exit, the helper waits for Chrome's own cleanup helper. It deletes a leftover entry only if
+     all of these hold:
+     - it is new since the snapshot and was made after our launch;
+     - it is named `code_sign_clone.*` and sits directly inside a `*.code_sign_clone` folder;
+     - it is a real directory (not a symlink) whose real path stays in that folder, and it is not under
+       `/Applications`;
+     - `lsof +D` shows nothing open in it;
+     - no other Chrome browser that started since our launch is still running;
+     - no Chrome cleanup helper is still working;
+     - no other process using this helper has a launch in flight (registry in
+       `$TMPDIR/b4u-headless-chrome-runs/`).
+   - If any check fails, the entry is left and the reason is logged (`B4U_CHROME_DEBUG=1`).
+   - It never quits Chrome, never touches Tim's own Chrome, and never touches older clones.
+4. **Aborted runs:**
+   - `process.on('exit')` covers normal exit, `process.exit()` and uncaught exceptions: it SIGKILLs
+     only our groups and sweeps synchronously.
+   - SIGINT, SIGTERM and SIGHUP get a graceful close (15 s cap), then the signal is re-raised, so exit
+     codes stay 130 and 143.
+   - API: `launchChrome(args)` → `{ proc, pid, exited, devtools(), close() }`; `runChrome(args)` is an
+     `execFile` replacement that resolves `{ stdout }` and rejects with `code`, `killed` and `stderr`.
+
+Launchers changed on this branch:
+- `tests/browser_audit.mjs` and `tests/perf_audit.mjs` now use `launchChrome` and
+  `await chrome.close()` before `process.exit`.
+- `paid/test/index-hook-chrome.test.mjs` and `paid/test/index-hook-r4-chrome.test.mjs` now use
+  `runChrome`.
+
+New tests: `tests/headless_chrome.test.mjs`, run with `node --test tests/headless_chrome.test.mjs`
+(**14/14 pass**). They use a fake Chrome (`tests/fixtures/headless-chrome/fake-chrome.mjs`) that makes a
+clone, has a helper that ignores SIGTERM in its group, and can hang or crash. They cover:
+- flag merging;
+- whole-group kill;
+- only the new clone is swept, while an older clone and an unrelated folder are kept;
+- SIGTERM-ignoring Chrome → SIGKILL;
+- a clone with an open file is kept;
+- no sweep while another run is in flight;
+- `runChrome` output, crash and timeout;
+- aborts by SIGTERM, SIGINT, `process.exit()` and uncaught exception.
+
+`tests/` is already excluded from the site build.
+
+## Commits
+
+- `fb0612a`: helper, fake Chrome, 14 tests
+- `92c2d7e`: browser_audit, perf_audit and the two paid Chrome tests use the helper
+- this RESULT.md commit, plus `docs/chrome-clone-followups/*.patch` (below)
+
+## Verification (clone counts = entries in the clone folder; real Chrome)
+
+Every run was bracketed with a count before and after. "Peak" was sampled every 0.5 s during the run.
+
+| Run | Before → after | Peak | Result |
 |---|---|---|---|
-| `web/scripts-tests-1215-agy` | 7f8831c | **Ready** | none (it does replace main's RESULT.md) |
-| `web/docktalk-social-1215-agy` | bd53bd2 | **Ready with my fixes** (raw branch: needs work, filter gaps) | none (RESULT.md only) |
-| `web/perf-1215-agy` | dcb4298 | **Ready with my fixes** (raw branch: conflicts with every daily refresh) | `index.html` (the `#bs-data` line) |
-| `web/social-alerts-tests-1215` | 924b8d9 | **Ready** for merge with flags off | none |
-| `web/social-derby-tests-1215` | b5daf46 | **Ready** for merge with flags off | none |
-| `web/social-photos-tests-1215` | 85d13fe | **Needs a Tim step before merge**: the R2 bucket (see below) | none |
-| `web/social-market-tests-1215` | e94e4d2 | **Ready** for merge with flags off | none |
+| browser_audit, 27 page × width loads, `--shots` | 28 → 28 | 28 (no clone made) | TOTAL identical to the run below |
+| browser_audit, `B4U_CHROME_ALLOW_CLONE=1` | 28 → 28 | 29 (made, then removed after `Browser.close`) | same |
+| perf_audit `/`, roosevelt, `--sw-check` | 28 → 28 | 28 | SW fresh V2 |
+| perf_audit with clone on, **Ctrl-C (SIGINT)** mid-run | 28 → 28 | 29 mid-run | exit 130, no Chrome left |
+| perf_audit with clone on, **SIGTERM** mid-run | 28 → 28 | 29 mid-run | exit 143, no Chrome left |
+| paid suite (whole, includes 5 Chrome runs) | 28 → 28 | | 164 pass / 0 fail / 3 skip |
+| paid Chrome tests ×2 more, plus ×1 with clone on | 28 → 28 each | | 3/3 each |
+| Patched social tests (below): market, derby, alerts, photos, walkthrough e2e | 30 → 30 each | | 1/1, 1/1, 10/10, 22/22, 112/0 |
 
-**This branch = the three AGY branches combined, with the review fixes on top.** scripts-tests and docktalk
-merged cleanly; perf needed the one `index.html` line resolved. Main's RESULT.md was kept each time, and each
-AGY RESULT.md is still on its own branch. If Tim wants the AGY work, merge this branch rather than the three
-raw branches.
+For comparison, the old way leaked a clone every time: 3 of 3 SIGTERM test runs left a clone before the
+fix.
 
-## Combined-branch commits
+- **Suites (unchanged vs. the base's RESULT.md):**
+  - Python `unittest discover -s tests`: **220 OK**
+  - Worker vitest: **197/197**
+  - paid `node --test paid/test/*.test.mjs`: **164/0/3**
+  - helper tests: **14/14**
+- **Free disk:** 17 GiB at start (7:26 PM) and 11 GiB at the end. The drop is from other jobs; this
+  job's scratch was at most about 0.7 GB (npm deps plus exports) and has been deleted.
+- **Clone folder:** 25 at start and 30 at the end. **None of the 5 extra came from the helper.**
+  - 3 are from my own experiments before the helper existed, which reproduced the bug:
+    `code_sign_clone.6TXYQZ`, `.hFe6MR` and `.RVAxgp` (7:27–7:28 PM).
+  - 2 appeared at 7:42 and 7:43 PM, outside any run of mine. The likely source is z-web-review-followups,
+    which started at 7:41 PM on the base without this helper.
+  - As instructed, I did not delete any of them by hand; the CoS cleanup can remove all 30.
 
-- `eac7c6d` tests: the Dec 13 "top window can differ" check now reads the saved Dec 13 sample. **It was failing
-  on main.** It read the live `bite-statewide.json`, which is regenerated every day, and some days all lakes
-  really do share one best window.
-- Merges: scripts-tests-agy, then docktalk-agy.
-- `99c87e6` social reports fixes (6 new tests in the new file `tests/test_social_reports_review.py`):
-  - **Lakes in other states were getting through.** Sponsor and town words such as "Phoenix Boats", "Mesa
-    Tackle" and "Peoria" made Lake Roosevelt WA, Canyon Lake TX and Lake Pleasant NY videos count as Arizona.
-    Now, when a post names the other lake's area, its title must say Arizona/AZ (or name an Arizona place) to
-    count.
-  - Titles like "Texas rig at Saguaro" are no longer thrown out as being from another state.
-  - **More water-temperature wordings are now dropped** (product rule): "low 60s", "mid-50s water", "the water
-    is 61", "water's 58", "water warming/cooling", "cold water". Plain technique tips still pass.
-  - The per-lake failure log now removes API keys from what it prints.
-  - Comment in the hook: never add a YouTube embed, thumbnail or player to the card (catch media is photos
-    only). The card is text plus a link out, so it does not break that rule today.
-- `b60c759` merge of perf-agy:
-  - **index.html conflict resolved:** kept main's regenerated `#bs-data` line. The early `b4u:data` dispatch now
-    sits as the first statement of the next script, one line away from `#bs-data`. I simulated a future daily
-    refresh: it merges cleanly with this branch, while the raw perf branch still conflicts.
-  - `tests/test_web_perf.py` updated to match.
-  - The early `weather.json` fetch can no longer log "Uncaught (in promise)" when offline.
-  - `sw.js`: a failed cache write (`waitUntil` throwing) can no longer turn a good network response into the
-    offline fallback.
+## Follow-ups: other branches that still launch Chrome without the helper
 
-## Checks on the combined branch (HEAD b60c759, before this RESULT commit)
+Each branch first needs `tests/lib/headless-chrome.mjs`, by merging this branch or copying that one
+file. Then apply the matching patch from `docs/chrome-clone-followups/` with `git apply`. Each patch was
+applied to an export of the branch head and that Chrome test was run once with real Chrome: all pass,
+with 0 clones left.
 
-- **Python:** 220 tests OK, with network blocked. Main is 83 tests, 1 failing; that failure is fixed above.
-- **Worker:** 197/197 with network blocked.
-- **paid JS:** 164 pass, 0 fail, 3 skipped (same as main).
-- **Other checks:**
-  - `sync_copperstate_sale.py --check`: in sync.
-  - `emit_guides_json.py --check`: up to date.
-- **Headless Chrome** (`tests/browser_audit.mjs`, 15 pages at 320/390/1280: home, lake index, 5 lake guides,
-  privacy, add-to-home, widgets, satellite, pass, bite, 3d, terms):
-  - No sideways scroll anywhere.
-  - Tap targets under 44 px: **72 on main, 11 on this branch.** The 11 left are 5 on `/paid/3d.html` at desktop
-    width with a mouse, and 2 per width on `/satellite/`. Both were there before this work and no branch touches
-    them.
-  - Text under 12 px and contrast are unchanged from main.
-  - Key facts are still in large type.
-- **Dock Talk card turned on** (`--force-on` with the fixture data): 0 issues at 320/390/1280 on Saguaro and
-  Alamo (overflow, tap, small text, contrast).
+| Branch (head) | File | Change |
+|---|---|---|
+| `web/social-alerts-tests-1215` (924b8d9) | `paid/test/alerts-chrome.test.mjs` | `import { launchChrome } from '../../tests/lib/headless-chrome.mjs'` in place of `spawn`; `chromeRun = launchChrome([...same args], { chrome: CHROME }); chrome = chromeRun.proc;`; in `after()` replace the 5 s `chrome.kill()` fallback with `if (chromeRun) await chromeRun.close();` (add `chromeRun = null` to the `let`). 10/10 pass. |
+| `web/social-derby-tests-1215` (b5daf46) | `paid/test/derby-chrome.test.mjs` | `const run = launchChrome([...same args], { chrome: CHROME }); const proc = run.proc;`; in `close()` replace `proc.kill(); await gone;` with `await run.close();`. 1/1 pass. |
+| `web/social-market-tests-1215` (e94e4d2) | `paid/test/market-chrome.test.mjs` | `run()` uses `(await runChrome([...same args], { chrome: CHROME, maxBuffer: 1 << 26 })).stdout` in place of `execFile`, removing the profile in `finally`. 1/1 pass. |
+| `web/social-photos-tests-1215` (85d13fe) | `worker/e2e/run-media-chrome.mjs` | `const chromeRun = launchChrome([...same args], { chrome: CHROME }); const chrome = chromeRun.proc;`; in `finally` replace the `chrome.kill()` + 8 s race with `await chromeRun.close();`. 22/22 pass. |
+| `web/walkthrough-1214` (2fe1c70) | `tests/walkthrough_harness.mjs` (+ e2e, shots) | `launchChrome` in the harness calls the helper (`launchHeadless`), and its `kill()` now returns `run.close()`; `walkthrough_e2e.mjs` and `walkthrough_shots.mjs` `await chrome.kill()`. e2e 112/0. |
 
-## Test counts per branch (each run in its own scratch checkout)
+Other web branches only carry the files fixed here: `index-hook*-chrome`, `browser_audit` and
+`perf_audit`. They pick up the fix when they merge main after this lands. Until then, each SIGTERM-style
+run on those branches can still leak.
 
-| Branch | Python | Worker | paid JS (pass/fail/skip) |
-|---|---|---|---|
-| main c6f8c72 | 83 (1 fail, fixed here) | 197/197 | 164/0/3 |
-| docktalk-agy | 130 OK | 197/197 | 164/0/3 |
-| perf-agy | 103 OK | 197/197 | 164/0/3 |
-| scripts-tests-agy | 147 OK | 197/197 | 164/0/3 (one Chrome flake on the first run, clean on rerun) |
-| social-alerts | 83 OK | 323/323 | 194/0/3 |
-| social-derby | 83 OK | 294/294 | 198/0/3 + 1 Chrome flake, clean on rerun |
-| social-photos | 83 OK | 380/380 | 190/0/3 + 1 Chrome flake, clean on rerun |
-| social-market | 88 OK | 428/428 | 197/0/3 |
+## Notes / limits
 
-**Flaky tests** (fail only when the Mac is heavily loaded; clean on rerun):
-- `paid/test/index-hook-chrome.test.mjs` "page renders the same with no hook, a failed gate.js…" (timing).
-- On the alerts branch: `alerts: routes > caps subscriptions per account, also under a parallel burst` returned
-  `rate_limited` once under load. It passed 3 of 3 times on rerun with network blocked.
-
-No test on any branch left the checkout dirty.
-
-## Trial merges
-
-- **Each branch into main:** only perf-agy conflicts (`index.html`, the `#bs-data` line that is regenerated
-  several times a day). Fixed on this branch.
-- **The three AGY branches together:** only RESULT.md (all three replace it) plus that same `index.html` line.
-- **Social branches with each other:** they conflict in the shared hook points, so merge them one at a time and
-  resolve by keeping both sides.
-  - Every pair conflicts in: `RESULT.md`, `paid/js/paid-config.js` (each adds its own flag), `paid/pass.html`
-    and `worker/src/index.js` (each adds its route, import and cron line).
-  - Also `worker/wrangler.toml` for alerts with derby and alerts with market, `paid/bite.html` for alerts with
-    derby, and `worker/package.json` for derby with photos (e2e script lines).
-- **docktalk-agy with each social branch:** `paid/js/paid-config.js` and RESULT.md only.
-- **Migrations do not collide:** 0100 alerts, 0200 derby, 0300 photos, 0400 market.
-
-## Flags, secrets, live calls, product rules
-
-- **Flags still off in every branch:**
-  - Web side: `SHOW_SOCIAL_REPORTS`, `SOCIAL_ALERTS`, `SOCIAL_DERBY`, `SOCIAL_MEDIA` and `SOCIAL_MARKET` are all
-    false.
-  - Worker side: the matching variables are all "off". `SOCIAL_PLANS` on is from main.
-  - Docktalk's workflow step only runs when the repo variable `SOCIAL_REPORTS_ENABLED == 'true'`, and it cannot
-    fail the refresh.
-  - The cron work is gated on its flag in each Worker (`alertsCron`, `derbyCron`, `mediaCron`, `marketCron`). No
-    new cron triggers are switched on; each branch leaves them commented out for Tim.
-  - The alerts push service worker is scoped to `/paid/alerts-push/`, so it never takes over `/sw.js`.
-- **Secrets:** the added lines in all 7 branches were scanned for key patterns and secret files. The only hit is
-  the public Firebase web apiKey, which is already on main and was just moved.
-- **Live calls:** none. Every Python and Worker suite passed with outbound network blocked.
-- **Product rules:**
-  - No mention of water temperature anywhere a user would see it. The only matches are filter code and the
-    instruction to the summarizer.
-  - No layout-maker credits.
-  - Photos and marketplace both refuse video in code, with tests.
-  - Key facts are not shrunk: perf only makes `#status`/`#foot` larger, 11 to 12 px.
-
-## Findings left for Tim (not fixed here)
-
-1. **Photos: blocks merge.** `worker/wrangler.toml` adds an active `[[r2_buckets]] MEDIA` binding to
-   `b4ufish-media`, which does not exist yet. Any Worker deploy after merging fails, even with `SOCIAL_MEDIA`
-   off. That branch's RESULT says so too. Before merging, either create the bucket or comment the binding out.
-2. **Docktalk: the raw JSON is public by design.** Once `SOCIAL_REPORTS_ENABLED` is on, `data/social_reports.json`
-   is published by Pages whatever `SHOW_SOCIAL_REPORTS` says. The iPhone app needs it there, so I left it.
-   - Tips in that JSON can contain app-only words (inflow, solunar). The web card filters them out.
-3. **Docktalk: a rebase conflict in the daily-refresh workflow throws away that run's new social report.** The
-   conflict path resets to origin/main. The next slot rebuilds the report, costing one extra round of YouTube
-   and LLM calls (pennies).
-4. **Perf: first-visit counts may dip slightly.** The Firebase visit beacon now waits for load plus idle, so
-   visitors who leave within about 2 s are no longer counted. `pv.js` pageviews are unaffected.
-5. **Perf: a large blank space on phones when no forecast loads.** `#fcst-7day` reserves 634 px at ≤420 px,
-   which stays empty when only the one-line NWS fallback shows.
-6. **Scripts-tests: the stand-alone emitter judges staleness by the page's own time.** When
-   `emit_lakes_json.py` runs on its own, it now judges `flows.stale` by the page's `generated` time rather than
-   the current time. `refresh.py` overwrites it, so live output is unchanged.
-7. **Scripts-tests: the satellite tests ran on stand-in modules.** This Mac has no numpy, rasterio or PIL; the
-   real-library path only runs in the GitHub satellite workflow.
-8. **Pre-existing, not from any branch:** `/satellite/` has 2 tap targets under 44 px and 1 contrast miss.
+- The flag name is Chrome-internal. If a future Chrome renames it, the clone comes back, but steps 2–4
+  still remove it (that path was tested with `B4U_CHROME_ALLOW_CLONE=1`).
+- If the node process itself is SIGKILLed, no handler can run. With the flag on there is still no clone,
+  but the headless Chrome is orphaned (as before).
+- `lsof` cannot tell which clone a running Chrome uses: the main binary is hard-linked into every clone,
+  so lsof can report any clone's name. That is why the sweep also refuses to run while any other Chrome
+  started during our run is alive. A false "in use" only means an entry is kept, never wrongly deleted.
+- The helper needs Node 22 or later (global `WebSocket`), the same as the existing launchers.

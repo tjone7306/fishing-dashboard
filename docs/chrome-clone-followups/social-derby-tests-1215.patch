@@ -1,0 +1,35 @@
+diff --git a/paid/test/derby-chrome.test.mjs b/paid/test/derby-chrome.test.mjs
+index f6e3417..e42c7ef 100644
+--- a/paid/test/derby-chrome.test.mjs
++++ b/paid/test/derby-chrome.test.mjs
+@@ -7,7 +7,7 @@ import test from 'node:test';
+ import assert from 'node:assert/strict';
+ import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+ import { createServer } from 'node:http';
+-import { spawn } from 'node:child_process';
++import { launchChrome } from '../../tests/lib/headless-chrome.mjs';
+ import { fileURLToPath } from 'node:url';
+ import { tmpdir } from 'node:os';
+ import { register } from 'node:module';
+@@ -51,8 +51,9 @@ function serve(t, worker) {
+ /** Headless Chrome over the DevTools protocol (no dependencies: node's own WebSocket). */
+ async function chrome() {
+   const prof = mkdtempSync(path.join(tmpdir(), 'b4u-derby-'));
+-  const proc = spawn(CHROME, ['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, '--no-first-run', '--remote-debugging-port=0',
+-    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
++  const run = launchChrome(['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, '--no-first-run', '--remote-debugging-port=0',
++    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { chrome: CHROME });
++  const proc = run.proc;
+   const ws = await new Promise((resolve, reject) => {
+     let s = '';
+     const timer = setTimeout(() => reject(new Error('Chrome did not start: ' + s)), 30000);
+@@ -108,8 +109,7 @@ async function chrome() {
+     },
+     async close() {
+       sock.close();
+-      const gone = new Promise((r) => proc.once('exit', r));
+-      proc.kill(); await gone;
++      await run.close(); // Browser.close, then this Chrome's process group only; removes this run's code_sign_clone
+       rmSync(prof, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+     },
+   };
