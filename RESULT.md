@@ -1,3 +1,43 @@
+# z-web-review-followups (Dec 15 2026): AGY web review follow-ups
+
+Branch `web/agy-review-followups-1215`, from `origin/web/agy-review-1215` (633f4a2). Not merged, nothing
+deployed or published, no force-push. Every suite ran with outbound network blocked (macOS sandbox) and fakes only.
+
+## What was fixed
+
+| Finding | Commit | Fix | New tests |
+|---|---|---|---|
+| 5: big blank gap on phones when no forecast loads | `09107fe` | When every forecast source fails and only the one-line NWS link shows, the 7-day grid gets the `fcst-none` class, and `#fcst-7day.fcst-none{min-height:0}` drops the 634 / 433 / 215 px reservation. When tiles render, the class comes off and the reservation stays, so the normal path has no new layout shift. | 4 (`tests/test_review_followups_1215.py`; two run the page's own 7-day script in node against a fake DOM: all sources down releases the space, seeded tiles keep it) |
+| 8: `/satellite/` tap targets and contrast | `04ab626` | Leaflet zoom +/- buttons are now 44 x 44 px (they were 30 x 30). The attribution text is 12 px, on a .92 white panel, and the link colour is `#00506f` (the link was 3.31:1). Headless audit before: tap<44 = 2, contrast = 1. After, at 320, 375 and 430 px: 0 overflow, 0 tap, 0 small text, 0 contrast. | 2 (same file) |
+| 3: the daily-refresh conflict path threw away the new social report | `6430fe8` | New `scripts/keep_social_report.py`. On a rebase conflict the workflow saves this run's `data/social_reports.json` (only if it is a valid schema-v1 report), resets, re-runs refresh, then puts the report back only if it is strictly newer (by `generated`) than main's copy. It never fails the job. With `SOCIAL_REPORTS_ENABLED` off there is no file, so nothing changes. | 13 (`tests/test_keep_social_report.py` 11; `tests/test_daily_refresh_conflict_git.py` 2: runs the workflow's real "Commit if changed" bash in throwaway local git repos with a conflicting push, then checks that main ends up with the visitor change, the refresh and this run's report) |
+| Copy lint (new) | `2a403ae` | New `tests/test_site_copy_lint.py`. It fails if any served site file (HTML, JS, JSON, manifest, SVG, XML, TXT, GPX; the same scope as `build_site.sh`) mentions water temperature in any wording, or carries a layout-maker or tool credit ("by Claude", "AntiGravity", "by B4U.FISH", "made/built/designed with ..."). Comments are ignored; script strings are checked. The site passes it today. | 5 |
+
+## Test counts (network blocked)
+- **Python:** 244 tests OK (220 on 633f4a2 + 24 new).
+- **Worker:** 197/197 (vitest, using node_modules borrowed through a temporary symlink, which was removed afterwards).
+- **paid JS:** 161 pass, 0 fail, 3 skipped. I left out the two `*chrome*` files to keep headless Chrome runs few, and none of
+  my changes touch `paid/`. `gate.test.mjs` failed only while the borrowed node_modules symlink was in place (its
+  repo walk read the symlink as a file); with the symlink gone it passes 14/14.
+- **Headless Chrome:** 2 runs in all, both `/satellite/` only (before at 375 px, after at 320/375/430). They used the clone-safe launcher from
+  `web/chrome-clone-cleanup-1215` (fb0612a), copied read-only into my scratch, so no code_sign_clone was left behind and no Chrome process was left running.
+
+## Left for Tim (not changed here)
+1. **Photos R2 bucket (finding 1): still blocks merge.** `worker/wrangler.toml` binds `MEDIA` to `b4ufish-media`, which
+   does not exist yet. Before merging, either create the bucket or comment the binding out.
+2. **Social JSON is public by design (finding 2).** `data/social_reports.json` is published once `SOCIAL_REPORTS_ENABLED` is on.
+3. **First-visit counts may dip slightly (finding 4)**, because the Firebase beacon now waits for load plus idle.
+4. **The stand-alone `emit_lakes_json.py` judges staleness by the page's own time (finding 6).** Live output is unchanged.
+5. **The satellite tests ran on stand-in modules (finding 7).** The real numpy/rasterio path only runs in GitHub.
+6. Minor, seen while fixing finding 8: the satellite viewer's date-tick buttons (`.ticks button`, shown only after you
+   open a lake) are 32 px tall. They sit edge to edge under the slider, which is the main control (44 px), so I left them.
+7. Behaviour note on finding 5: if the page has no embedded `by_day` seed and the live forecast is slow, the space
+   stays reserved until every fallback has failed. It then collapses once, to the one-line NWS link. That is the only shift,
+   and it happens only on that failure path.
+
+---
+
+# Previous: y-web-agy-review RESULT (633f4a2)
+
 # y-web-agy-review: review of the AGY web branches and the social test branches (Dec 15 2026)
 
 Branch `web/agy-review-1215` (from `origin/main` c6f8c72). Nothing merged to main, nothing deployed, no
