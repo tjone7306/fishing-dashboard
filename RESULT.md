@@ -1,114 +1,89 @@
-# b4u-web-add-to-home-1215: /add-to-home/ and /widgets/ pages (Dec 15 2026)
+# x-web-social-alerts: "your lake turned on" alerts, tests and fixes (Dec 15 2026)
 
-Branch `web/add-to-home-1215` (from `origin/main` e6898eb). PREVIEW ONLY: nothing merged, nothing
-deployed, no force-push. `paid/`, `worker/`, `netlify/`, `manifest.webmanifest`, `sw.js` and the
-icons were not touched.
+Branch `web/social-alerts-tests-1215` (from `origin/web/social-alerts`, with `origin/main` merged in once, no
+rebase). Nothing merged to main, nothing deployed, no force-push. **Both flags are still OFF**:
+`SOCIAL_ALERTS = "off"` in `worker/wrangler.toml` and `SOCIAL_ALERTS: false` in `paid/js/paid-config.js`. With
+them off, every `/alerts/*` path is the same 404 as an unknown route, the cron skips alerts, and the pages load
+one small boot file that does nothing. Full design: `docs/SOCIAL-ALERTS.md`.
 
-## What landed
+## State of the feature
 
-1. **`/add-to-home/` "Use b4u.fish like an app"** (`add-to-home/index.html`)
-   - Four tabs: iPhone Safari, iPhone Chrome (iOS 16.4 or later), Android Chrome, Samsung Internet.
-     4 steps each, with simple inline SVG line icons (no screenshots).
-   - Detects the phone and browser and opens the matching tab first. A `#android-chrome` style
-     hash also opens a tab. On a computer it shows a "open b4u.fish on your phone" note.
-   - Android: a one-tap "Install b4u.fish" button appears only when the browser fires
-     `beforeinstallprompt`. It is never shown on iPhone.
-   - Already installed (`display-mode: standalone` or `navigator.standalone`): the guide is hidden
-     and a "You're all set" note shows instead.
-   - Without JavaScript all four guides show stacked, so nothing is lost.
-   - The page carries the same manifest and apple-mobile-web-app tags as the dashboard, so adding
-     from this page still installs the dashboard (manifest `start_url` is the site root).
-2. **Footer link "Add to Home Screen"** to `/add-to-home/`: homepage `#lake-links` footer (next
-   to Privacy), plus the footers of the lake index, the 7 lake guides and the privacy page. No
-   pop-up, no banner. The homepage has no header nav, so the footer was the fit.
-3. **`/widgets/` "B4UFish iPhone widgets"** (`widgets/index.html`): Lake Card (small, medium,
-   large, Lock Screen circle / rectangle / one line), Dusk (small, medium), Dock Brief (small,
-   medium, large), each described from the WidgetKit code only; iOS 26 add-widget steps; App Store
-   placeholder (see below). Size outlines are plain shapes, not screenshots.
-4. Both pages are in `sitemap.xml`. No sale bar or sale bubble on either page. No mention of
-   water temperature ("temperature" is called air temperature). Body type is 17px, step titles
-   larger.
+A signed-in paid member picks a lake and a bite-score line ("tell me when Saguaro reaches 70"). When the lake's
+score for today (from 3 PM Arizona: tomorrow) crosses the line, they get one heads-up by email and/or browser
+notification, with the date, the best hours and one-tap "stop this lake" / "stop all" links. Bell on the paid
+bite page's lake card, management card on the pass page. Hourly cron, no new paid resources.
 
-## Files changed
+## Commits on this branch
 
-- New: `add-to-home/index.html`, `widgets/index.html`
-- `index.html`: one footer link added
-- `lake/az/index.html`, `lake/az/*/index.html` (7), `privacy/index.html`: one footer link each
-- `sitemap.xml`: two URLs added
-- `scripts/refresh.py`: `SITEMAP_URLS` (+2) and `guide_footer_nav_html()` (+ link). Needed because
-  the daily refresh rewrites the sitemap and the lake guide footers; without this the next refresh
-  would drop the new pages and the link.
-- `tests/site_audit.py` (INDEXABLE +2), `tests/test_lake_pages.py`, `tests/test_refresh_offline.py`,
-  `tests/browser_audit.mjs` (default page list +2)
-
-## Checks run
-
-| Check | Result |
+| Commit | What |
 |---|---|
-| `python3 -m unittest discover -s tests` | 67 tests, OK |
-| `python3 tests/site_audit.py` | meta 0 issues, lakes 0 issues, links 1 issue: `paid/3d.html` links to `./pass.html#signin`, which has no such id. In `paid/`, not touched by this job. |
-| `python3 scripts/sync_copperstate_sale.py --check` | in sync (active=False) |
-| `node tests/browser_audit.mjs` on both new pages at 320, 390, 412 px | overflow 0, tap targets under 44px 0, small text 0, contrast 0 |
-| Headless Chrome, 23 screenshots at 390 and 412 px | no horizontal overflow, 0 console errors, 0 JS exceptions, 0 failed local requests on both pages |
+| `3453c85` | merge `origin/main` (one `wrangler.toml` conflict: kept the SIWA ids and the alerts block, alerts off) |
+| `5d0756a` | bug fixes, see below |
+| `76bf995` | 78 new Worker tests: trigger, time, delivery, off, season suites |
+| `8d536f7` | headless Chrome test of the real pages + real Worker code; client tests; phone layout fixes |
+| `a7a4eaf` | each run stays inside Cloudflare's D1 call limit; push bookkeeping can never cause a resend; real-D1 test |
+| `a9b04b6` | each run stays inside Cloudflare's outbound request limit; new fetch-budget suite |
 
-In the headless runs the only failed requests were the pageview beacon's outside calls
-(`pv.js` to geojs and Firestore), which the test blocks on purpose so no fake pageviews are
-recorded. `pv.js` is the same beacon every other page has.
+## Bugs found and fixed
 
-Not run: nothing was deployed, so the pages were not tested on a real iPhone or Android phone.
-The step wording for iPhone Chrome and Samsung Internet menus is from general knowledge of those
-browsers, not checked on a device.
+Worker:
+- The 3-a-day limit could be beaten (one lake counted once across two days).
+- An alert held by quiet hours went out with the old score, even if the lake had fallen below the line. Now the
+  score is re-checked at send time: below the line, it is dropped and the alert re-arms.
+- Queueing and disarming were separate writes: a crash between them could lose or double an alert. Now one
+  transaction.
+- Alerts that reached nobody (mail outage, paused, day over) were used up. Now they re-arm.
+- Over the daily limit, the highest scores now win.
+- The test email's "stop this lake" link stopped everything. Test sends now carry only "stop all", and count
+  toward the global email cap (never toward a member's 3 a day).
+- Turning alerts off could be refused by the hourly change limit or for lapsed members. Off always works now.
+- Messages now spell out the date and open the bite page on that lake and day.
+- **D1 call limit** (Workers Free: 50 per invocation). A busy hour could make hundreds of D1 calls; Cloudflare
+  would stop the run between "sent" and "recorded as sent", and that alert would be sent again next hour. Now the
+  crossing phase is 2 calls total, writes are batched, and a run stops at `ALERTS_D1_BUDGET` (40).
+- **Outbound request limit** (Workers Free: 50 subrequests). A push to 5 browsers is 5 requests, so 11 pushes
+  could hit the limit and fail. A run now stops at `ALERTS_FETCH_BUDGET` (40); what doesn't fit goes out next run,
+  without using a retry, and still gets the score re-check, quiet hours and end-of-day check.
 
-## PWA check findings (nothing was broken, nothing changed)
+Web (paid pages):
+- Editing an alert dropped notifications on your other browsers.
+- Signing out left the card up and this browser's notifications on.
+- Focus and the status line were lost on every re-render; refused changes weren't shown or undone.
+- Tap targets raised to 44 px; phone layout fixes at 320 px.
 
-- `manifest.webmanifest`: `display: standalone`, `start_url: ./?src=pwa`, `scope: ./`, icons
-  `icon-b4u-192.png` (192x192) and `icon-b4u-512.png` (512x512). Both files exist with the right
-  sizes. Good.
-- `apple-touch-icon-b4u.png`: 180x180, no transparency, is the B4U sunset icon. Good.
-- `index.html` has the manifest link, `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
-  status bar style and title `B4U.FISH`, and registers `sw.js`. Good.
-- Live site: manifest, `sw.js` and all three icons return 200 with correct content types
-  (`application/manifest+json` for the manifest).
-- Headless Chrome fired a real `beforeinstallprompt` on the local copy, which means Chrome
-  considers the site installable.
-- Two things worth knowing, left alone because they are not broken:
-  - The lake guide pages and the privacy page have the apple-touch-icon but no manifest link or
-    web-app tags. Someone who adds a lake guide page to their Home Screen (instead of the main
-    page) gets that page as a bookmark-style icon. The guide steps say "open the main page".
-  - The manifest icons have no `maskable` variant, so some Android launchers put the square icon
-    inside a white circle. Cosmetic only.
+## Tests (all local, all fakes)
 
-## App Store link finding
+No test can send a real email, push or SMS: the alert suites replace `fetch` with one that throws and fail if
+anything tries it, the email and push senders are recorders, and Chrome is started with every host but
+127.0.0.1 blocked.
 
-There is **no B4UFish App Store URL anywhere**: not in this repo, not in the app repo, and not
-on the live site. https://b4u.fish (checked Dec 15) has only the LimitLock and Live BMS store
-links and says "Coming soon to the App Store" for B4UFish; the refresh script enforces that text.
+| Suite | Result |
+|---|---|
+| Worker, `cd worker && npx vitest run` | **323 / 323 pass** (21 files; was 237 before this job) |
+| Paid alerts, `node --test paid/test/alerts.test.mjs paid/test/alerts-client.test.mjs` | **20 / 20 pass** |
+| Headless Chrome, `node --test paid/test/alerts-chrome.test.mjs` (320, 390, 1280 px) | **10 / 10 pass** |
+| Python site tests, `python3 -m unittest discover -s tests` | **83 OK** |
 
-So `/widgets/` shows a "Coming soon to the App Store" badge that is **not a link**, marked in the
-HTML with `<!-- TODO(APP-STORE-LINK) PLACEHOLDER ... -->` and
-`id="app-store-placeholder" data-app-store-link="PLACEHOLDER"`. No id was guessed. When the app is
-live, replace that span with the real link.
+New Worker test files: `alerts-trigger` (line, hysteresis, de-duplication, daily limit, D1 budget, who is held,
+overlapping runs), `alerts-time` (Arizona time checked against the time zone database for two years, quiet
+hours minute by minute, dates in messages), `alerts-delivery` (score re-check, failures, caps, push browsers,
+test sends), `alerts-off` (unsubscribe links, off sticks while an alert waits), `alerts-season` (90 days of
+hourly runs with jumpy scores and random failures, every promise checked on every send), `alerts-fetch-budget`,
+and `alerts-d1` (the same SQL on Cloudflare's own local D1 engine, in memory, its own throwaway config).
 
-## Decisions for Tim
+Screenshots at 320/390/1280 px of the bite-page bell, the pass card, the unsubscribe page and the warning state
+were checked by eye: no overflow, readable, large type kept. No water temperature anywhere; no layout credits.
 
-- `/widgets/` is linked only from `/add-to-home/` and the two new pages' footers (the task asked
-  for one new site link). Say if you want it in the homepage footer or the app toolkit card.
-- `/widgets/` says widgets need an active B4UFish subscription and otherwise show a "Subscribe in
-  B4UFish" card. That is what the widget code does; remove the line if you'd rather not say it.
-- The page describes the Lake Card large size with wind-blown banks, satellite view and best
-  times. The refresh script keeps those app-only items off the free dashboard pages; here they are
-  only described as app features, no data is shown.
+## What is left before it could ship (Tim's call; nothing created yet)
 
-## Screenshots
-
-In `/Users/tim/dev/b4u-web-add-to-home-1215-shots/` (each at `-390.png` iPhone width and
-`-412.png` Android width):
-
-- `add-to-home-detected-iphone-safari`, `-iphone-chrome`, `-android-chrome`, `-samsung`: the tab
-  each browser gets first
-- `add-to-home-android-install-button`: the one-tap Install button
-- `add-to-home-already-installed`, `add-to-home-already-installed-android`: the installed note
-- `add-to-home-tab-click-samsung`, `add-to-home-hash-android`: switching tabs by tap and by link
-- `widgets`: the full widgets page
-- `home-footer-link`: the new link in the homepage footer
-- `add-to-home-desktop-1280.png`: the page on a computer
+1. Apply `worker/migrations/0100_alerts.sql` to the `b4ufish-chat` D1.
+2. For browser push: make a VAPID key pair offline, set `VAPID_PUBLIC_KEY` (var) and `VAPID_PRIVATE_KEY`
+   (secret), then `SOCIAL_ALERTS_PUSH = "on"`. Email works without this.
+3. Decide the open questions in `docs/SOCIAL-ALERTS.md` (trials, default line 70, evening heads-up, 3 a day,
+   email cap 50/day on Resend's free tier).
+4. If the Worker is on Workers Paid, raise `ALERTS_D1_BUDGET` and `ALERTS_FETCH_BUDGET` to about 900.
+5. Turn on `SOCIAL_ALERTS` in `wrangler.toml` and `paid/js/paid-config.js`, deploy, then send yourself a test
+   email and notification from the pass page.
+6. Not yet tested: a real Resend send, real push services (Chrome/Firefox/Safari), and the real Cloudflare
+   cron. All of that has only been tested against fakes and the local D1 engine.
+7. iPhone push (APNs) is a stub and a written proposal only; it needs an app change and Tim's approval.
