@@ -34,4 +34,8 @@ export const PAID_CONFIG = {
   // CHAT RELEASE GATE (Tim, Dec 13 2026): keep false until BOTH the web client and the iOS chat client
   // (SocialFlags.chat) work against docs/chat-api.md; web and app chat launch on the same day.
   SOCIAL_CHAT: false,
+  // "What's working (from local anglers)" block on the lake pages (docs/SOCIAL-REPORTS.md): short tips from
+  // data/social_reports.json, rendered into the static pages by scripts/social_reports_hook.py at deploy.
+  // false = the published lake pages stay byte-identical (no block, no script, no request).
+  SHOW_SOCIAL_REPORTS: false,
 };

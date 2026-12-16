@@ -67,6 +67,29 @@ jobs:
         env:
           TZ: America/Phoenix
         run: python3 scripts/refresh.py
+      - name: Social reports (Dock Talk tips; off unless SOCIAL_REPORTS_ENABLED == 'true'; never fails)
+        # docs/SOCIAL-REPORTS.md. Runs only when the repo variable SOCIAL_REPORTS_ENABLED is exactly 'true'
+        # (default: unset = off) and secrets exist. GitHub Actions forbids referencing `secrets.*` inside `if:`,
+        # so secret presence is checked at the top of `run:` (and again inside scripts/social_reports.py).
+        # Refreshes data/social_reports.json at most once per ~20 h (SOCIAL_REPORTS_MIN_HOURS) however many
+        # refresh slots run. Never fails the workflow.
+        if: steps.guard.outputs.skip != 'true' && vars.SOCIAL_REPORTS_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          TZ: America/Phoenix
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_BASE: ${{ vars.OPENAI_API_BASE }}
+          SOCIAL_LLM_PROVIDER: ${{ vars.SOCIAL_LLM_PROVIDER }}
+          SOCIAL_LLM_MODEL: ${{ vars.SOCIAL_LLM_MODEL }}
+          SOCIAL_REPORTS_MIN_HOURS: ${{ vars.SOCIAL_REPORTS_MIN_HOURS }}
+        run: |
+          if [ -z "${YOUTUBE_API_KEY:-}" ] || [ -z "${OPENAI_API_KEY:-}" ]; then
+            echo "Social reports secrets not configured; skipping."
+            exit 0
+          fi
+          python3 scripts/social_reports.py || echo "::warning::social reports step failed; ignored"
       - name: Commit if changed
         if: steps.guard.outputs.skip != 'true'
         env:
@@ -84,6 +107,8 @@ jobs:
             git add -A -- index.html lakes.json guides.json lake/az tournaments.json sitemap.xml
             # watershed.json only exists after the first run with SRP data; a missing pathspec would fail.
             if [ -e watershed.json ]; then git add -A -- watershed.json; fi
+            # data/social_reports.json only exists once the social reports step (above) has run.
+            if [ -e data/social_reports.json ]; then git add -A -- data/social_reports.json; fi
             if git diff --cached --quiet; then
               echo "No changes; nothing to commit."
               return 1

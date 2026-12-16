@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "generated": "2026-12-15T20:00:00Z",
+  "lakes": {
+    "pleasant": {"tips": []},
+    "roosevelt": {"tips": [
+      {"text": "Slow-roll a spinnerbait near the Salt River inflow early; crappie are stacked on brush in 12-18 ft.", "species": "crappie",
+       "source": {"platform": "youtube", "creator": "Tonto Basin Angler", "url": "https://www.youtube.com/watch?v=rsv2GGGGGG2", "published": "2026-12-13T16:00:00Z"}}
+    ]},
+    "apache": {"tips": []},
+    "canyon": {"tips": []},
+    "saguaro": {"tips": [
+      {"text": "Green-pumpkin Ned rigs worked over rocky points by the marina in 15-20 ft have been producing largemouth.", "species": "largemouth bass",
+       "source": {"platform": "youtube", "creator": "Desert Bass <Diaries> & Co", "url": "https://www.youtube.com/watch?v=sag1AAAAAA1", "published": "2026-12-12T15:04:00Z"}},
+      {"text": "Drop shots along bluff walls at first light before the bite fades.", "species": "largemouth bass",
+       "source": {"platform": "youtube", "creator": "Old Footage", "url": "https://www.youtube.com/watch?v=sag2BBBBBB2", "published": "2026-11-20T15:04:00Z"}}
+    ]},
+    "bartlett": {"tips": []},
+    "alamo": {"tips": [
+      {"text": "Crappie are hitting small jigs under lights at night near the main-lake points.", "species": "crappie",
+       "source": {"platform": "youtube", "creator": "Alamo Nights", "url": "https://youtu.be/alm1HHHHHH1", "published": "2026-12-14T03:00:00Z"}}
+    ]}
+  }
+}
