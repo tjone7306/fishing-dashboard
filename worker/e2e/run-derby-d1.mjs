@@ -66,5 +66,33 @@ try {
   await purgeDerby(env, 'acct0060', start + 11 * DAY);
   assert.equal((await boardPage(env, 'all', null, 5, 0, start + 11 * DAY)).total, N - 1);
   assert.equal(await spend(env, 'join', 'acct0002', monday), 0);
-  console.log(`derby on the D1 runtime: OK (${N} entries, ${(written / N).toFixed(1)} rows written per entry and ${queries} queries in all in the first weekly scoring)`);
+  // Ranks land with the INSERT; the re-rank safety net must find nothing to fix (it would hide a wrong rank).
+  assert.ok(written / N < 16, `first scoring wrote ${(written / N).toFixed(1)} rows per entry`);
+  const first = written / N;
+  // A second week: the season and all-time boards now have rows to replace (the steady-state cost).
+  const start2 = start + 7 * DAY;
+  const wk2 = await openWeek(env, start2);
+  for (let i = 0; i < N; i += 100) {
+    await db.batch(Array.from({ length: Math.min(100, N - i) }, (_, j) => {
+      const id = 'acct' + String(i + j).padStart(4, '0');
+      return db.prepare('INSERT OR IGNORE INTO derby_entries (week, account_id, picks, tiebreak, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(wk2.week, id, JSON.stringify({ [wk2.lakes[1]]: ['tough', 'hot', 'slow'][(i + j) % 3] }), (i + j) % 101, start2 + i + j, start2 + i + j);
+    }));
+  }
+  for (const [i, date] of weekFromMonday(wk2.week, cfg(env)).weekend.entries()) {
+    const now = start2 + (5 + i) * DAY;
+    doc = { today: date, generated_at: new Date(now).toISOString(), lakes: wk2.lakes.map((key) => ({ key, ok: true, days: [{ date, score: 40 }] })) };
+    await derbyTick(env, now);
+  }
+  doc = null;
+  written = 0; queries = 0;
+  env.CHAT_DB = { prepare: (q) => { queries++; return db.prepare(q); }, batch: async (st) => { const r = await batch(st); for (const x of r) written += x.meta.rows_written || 0; return r; } };
+  assert.deepEqual((await derbyTick(env, wk2.ends_at + 7 * 36e5)).scored, [wk2.week]);
+  env.CHAT_DB = db;
+  const n2 = (await db.prepare('SELECT COUNT(*) AS n FROM derby_entries WHERE week = ?').bind(wk2.week).first()).n;
+  const second = written / n2;
+  assert.ok(second < 24, `second scoring wrote ${second.toFixed(1)} rows per entry`);
+  const top = (await db.prepare("SELECT points FROM derby_board WHERE board = 'all' AND rank = 1").first());
+  assert.ok(top && top.points >= 3, 'all-time totals carry both weeks');
+  console.log(`derby on the D1 runtime: OK (${N} entries; rows written per entry when scoring: ${first.toFixed(1)} in the first week, ${second.toFixed(1)} in a later one; ${queries} queries)`);
 } finally { await proxy.dispose(); rmSync(dir, { recursive: true, force: true }); }

@@ -220,20 +220,35 @@ async function reconcileRanks(env, now) {
   return boards.length;
 }
 /** Statements (one batch) that rebuild the week's, season's and all-time boards from the scored entries. */
+/**
+ * INSERT for one board from `src` (a SELECT of account_id, points, exact, tie, at), ranked as it lands: the
+ * same order and visibility as rerankStatement, so the re-rank after it normally writes nothing. Ranking in a
+ * second pass rewrote every row and its index entries once more (D1 bills index rows as rows written).
+ */
+function rankedInsert(env, board, src, binds, now) {
+  return db(env).prepare(`INSERT INTO derby_board (board, account_id, points, exact, tie, at, rank, tied)
+    SELECT ?, v.account_id, v.points, v.exact, v.tie, v.at,
+      CASE WHEN v.vis THEN RANK() OVER (PARTITION BY v.vis ORDER BY v.points DESC, v.exact DESC, v.tie ASC) END,
+      CASE WHEN v.vis THEN COUNT(*) OVER (PARTITION BY v.vis, v.points, v.exact, v.tie) > 1 ELSE 0 END
+    FROM (SELECT b.*, (h.account_id IS NOT NULL AND COALESCE(p.hidden, 0) = 0 AND NOT EXISTS ${BAN_ACTIVE}) AS vis
+      FROM (${src}) b
+      LEFT JOIN chat_handles h ON h.account_id = b.account_id
+      LEFT JOIN derby_players p ON p.account_id = b.account_id) v`).bind(board, now, ...binds); // `?` order is text order: the ban check's comes first
+}
 function boardStatements(env, week, now) {
   const d = db(env);
   const s = seasonOf(week);
-  const SUM = `SELECT e.account_id, SUM(e.points), SUM(e.exact), COUNT(*), MIN(e.created_at)
+  const SUM = `SELECT e.account_id AS account_id, SUM(e.points) AS points, SUM(e.exact) AS exact, COUNT(*) AS tie, MIN(e.created_at) AS at
     FROM derby_entries e JOIN derby_weeks w ON w.week = e.week AND w.status = 'scored' WHERE e.scored = 1`;
   return [
     d.prepare('DELETE FROM derby_board WHERE board = ?').bind('w:' + week),
-    d.prepare(`INSERT INTO derby_board (board, account_id, points, exact, tie, at)
-      SELECT ?, account_id, points, exact, tb_diff, updated_at FROM derby_entries WHERE week = ? AND scored = 1`).bind('w:' + week, week),
+    rankedInsert(env, 'w:' + week, `SELECT account_id, points, exact, tb_diff AS tie, updated_at AS at FROM derby_entries
+      WHERE week = ? AND scored = 1`, [week], now),
     d.prepare('DELETE FROM derby_board WHERE board = ?').bind('s:' + s.id),
-    d.prepare(`INSERT INTO derby_board (board, account_id, points, exact, tie, at) SELECT ?, * FROM (${SUM} AND e.week >= ? AND e.week < ? GROUP BY e.account_id)`)
-      .bind('s:' + s.id, s.from, s.to),
+    rankedInsert(env, 's:' + s.id, `${SUM} AND e.week >= ? AND e.week < ? GROUP BY e.account_id`, [s.from, s.to], now),
     d.prepare("DELETE FROM derby_board WHERE board = 'all'"),
-    d.prepare(`INSERT INTO derby_board (board, account_id, points, exact, tie, at) SELECT 'all', * FROM (${SUM} GROUP BY e.account_id)`),
+    rankedInsert(env, 'all', `${SUM} GROUP BY e.account_id`, [], now),
+    // Safety net with the canonical ranking; writes only rows whose rank differs (normally none).
     ...['w:' + week, 's:' + s.id, 'all'].map((b) => rerankStatement(env, b, now)),
   ];
 }

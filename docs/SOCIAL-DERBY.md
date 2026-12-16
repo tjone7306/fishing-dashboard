@@ -131,7 +131,7 @@ same handle chat shows).
   rank ("you'd be #12; you're hidden"), but never appear on any board.
 - **Friendly toggle** (the existing "Friendly messages" switch on the profile): on = the card greets by
   name ("Tim, your picks are in"); off = neutral copy ("Your picks are in"). No other effect.
-- **Report a name**: every board row has "Report name". It reuses the chat report path: a row in
+- **Report a name**: every board row has a "Report" button (screen-reader name "Report the name X"). It reuses the chat report path: a row in
   `chat_reports` with `thread_id = 'derby'` and reason `name` (shown in the existing
   `/chat/admin/reports` list). Tim's existing `/chat/admin/ban` then removes the member from every board.
   Hidden members can't be reported (they're not shown).
@@ -215,8 +215,10 @@ it does need the `CHAT_DB` database and migrations 0001 + 0200 applied.
   lake, points, rank, Copy share line. Join step inline (screen name link, 13+ checkbox, hide-me switch).
 - **Bite page (the per-lake page)**: a one-line hook under the featured lake's score: "This lake is in
   this week's derby — Make your pick" linking to the card. Only for featured lakes, only before the lock.
-- **Leaderboard**: a section on the pass page with tabs Week / Season / All-time, my row highlighted and
-  pinned, "Report name" per row, paging.
+- **Leaderboard**: a section on the pass page with tabs Last week / Season / All-time (the weekly board is
+  the last scored week, never the running one, hence "Last week"), my row highlighted and pinned,
+  "Report" per row, paging. Tabs only show to members who can play; everyone else sees the reason.
+  Bite scores in the results are key facts and use large type; every control is at least 44 px high.
 
 ### Web files (all new; the only shared-file edits are one script tag per page and one config line)
 - `paid/js/derby-boot.js`: loaded by `pass.html` and `bite.html`; with `SOCIAL_DERBY: false` it imports
@@ -245,6 +247,22 @@ it does need the `CHAT_DB` database and migrations 0001 + 0200 applied.
   join flow, blocked members, hide-me revert, results + share/copy (no HTML injection), leaderboard tabs
   (keyboard), ties, report a name, paging, hidden rank, empty first week, bite-page hook, CSS scope.
 - Totals at the end of C2: worker 249 passed, paid 167 passed / 0 failed, python 40 OK.
+- Dec 15 2026 test round (branch web/social-derby-tests-1215), all new files:
+  - `worker/test/derby-weeks.test.js`: weeks in Arizona time (Monday 00:00 rollover, DST elsewhere,
+    month/year/leap ends, every hour of three years, machine time zone), lake draw, pick cleaning, the
+    Thursday 11:59:59.999 PM lock and Sunday/Monday rollover through the routes, forecast at lock.
+  - `worker/test/derby-scoring.test.js`: scoring rules, ranking order and ties (incl. 60 random entries
+    against the rules), seasons, duplicate entries/joins/week opens under races, empty/void/late weeks,
+    a 3-week cron catch-up, crash and race recovery.
+  - `worker/test/derby-safety.test.js`: moderation while chat is off, bans and ranks, hide-me, leaks.
+  - `paid/test/derby-ui.test.mjs`: new web helpers and card behaviour (board races, gate, lock under an
+    open page, double taps, focus).
+  - `paid/test/derby-chrome.test.mjs`: the real Worker code (on node:sqlite fakes) behind a local server
+    and the real pages in headless Chrome at 320/390/1280 px: join, picks, lock, results, boards, report,
+    bite hook, with a layout/contrast/target-size/keyboard audit at each width. `DERBY_SHOTS=dir` saves
+    screenshots. Skips if Chrome is missing.
+  - `worker/e2e/run-derby-d1.mjs` (`npm run e2e:derby-d1`): the engine SQL on the local D1 runtime
+    (wrangler's in-memory proxy, no account, no network) with 1200 entries.
 
 ## 7. Defaults chosen (Tim can change any)
 1. Free members can play (`SOCIAL_DERBY_WHO=members`).
@@ -262,10 +280,18 @@ it does need the `CHAT_DB` database and migrations 0001 + 0200 applied.
   `0200_derby.sql` (`npx wrangler d1 migrations apply CHAT_DB --remote`, Tim's go-ahead only).
 - No new binding, no Durable Object, no R2, no queue. Cron: the existing hourly trigger.
 - Set `SOCIAL_DERBY="on"` in wrangler.toml and `SOCIAL_DERBY: true` in paid-config.js, deploy.
-- Cost: D1 free tier is 5 M rows read/day, 100 k rows written/day, 5 GB. At 10 k players: ~10 k entry
-  writes/week (+ edits), one weekly rebuild of ~3 boards (~30 k row writes, once a week), board reads
-  are indexed pages of 25. Hourly capture = 1 fetch of a static file + ~8 row writes. **$0/month** on
-  the free plans; Workers Paid ($5) is not needed for the derby itself.
+- Cost: D1 free tier is 5 M rows read/day, 100 k rows written/day (index rows count as rows written),
+  5 GB. **Measured** on the local D1 runtime (`npm run e2e:derby-d1`, 1200 players): the Monday scoring
+  run writes about 14 rows per entry in the first week and about 16 in later weeks (entry + player row,
+  then the week, season and all-time board rows with their indexes; the all-time board covers everyone
+  who ever played, so that part grows with lifetime players). Until Dec 15 it was 23 / ~31, because ranks
+  were written in a second pass; the boards are now ranked as they are inserted.
+  So on Workers Free the derby fits about **5,000-6,000 weekly players** on scoring day, minus whatever
+  chat writes that day (same database). Above that, the scoring run hits the daily write cap: the week
+  simply stays "open" (nothing half-shown; the boards land in one transaction) and the hourly tick
+  finishes it after the cap resets at 00:00 UTC (5 PM Arizona). Workers Paid ($5/month, 50 M writes/month
+  included) removes the limit. Entry saves during the week are 1-3 writes each; the hourly capture is one
+  fetch of a static file + ~8 row writes. Reads: board pages are indexed pages of 25.
 
 ## 9. Open decisions for Tim
 1. Free members playing (default yes) — or paid only?
