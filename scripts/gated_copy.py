@@ -16,6 +16,7 @@ Off = prints one line, reads nothing, sends nothing, exits 0.
   python3 scripts/gated_copy.py --out /tmp/x.json --weather w.json  # build only, never sends
 """
 import argparse
+import http.client
 import json
 import os
 import re
@@ -120,7 +121,7 @@ def check_url(url):
 
 def send(url, secret, doc, timeout=30):
     r = urllib.request.Request(
-        check_url(url), data=json.dumps(doc, separators=(",", ":")).encode("utf-8"), method="POST",
+        check_url(url), data=json.dumps(doc, separators=(",", ":"), allow_nan=False).encode("utf-8"), method="POST",
         headers={"Content-Type": "application/json", "User-Agent": CLIENT, HEADER: secret})
     with urllib.request.build_opener(_NoRedirect).open(r, timeout=timeout) as res:
         return json.loads(res.read().decode("utf-8"))
@@ -160,19 +161,31 @@ def main(argv=None, env=os.environ, root=ROOT):
     if env.get("GATED_LAKE_DATA_WRITE") != "1":
         print("gated copy: off")
         return 0
-    url, secret = env.get("GATED_LAKE_DATA_URL") or "", env.get("LAKE_DATA_INGEST_SECRET") or ""
+    # strip: a secret pasted with a line break is not a legal header, and http.client quotes it in its error
+    url, secret = (env.get("GATED_LAKE_DATA_URL") or "").strip(), (env.get("LAKE_DATA_INGEST_SECRET") or "").strip()
     if not url or len(secret) < MIN_SECRET:
         print("::warning::gated copy: switched on, but GATED_LAKE_DATA_URL or LAKE_DATA_INGEST_SECRET "
               "(32+ characters) is missing; nothing sent")
         return 0
+    if not re.fullmatch(r"[!-~]+", secret):
+        print("::warning::gated copy: LAKE_DATA_INGEST_SECRET has a space, line break or special character; nothing sent")
+        return 0
     try:
-        res = send(url, secret, load(root, a.weather))
+        doc = load(root, a.weather)
+        check_url(url)
+    except Exception as e:  # noqa: BLE001  odd source data must end in a warning, never a traceback
+        print(f"::warning::gated copy not built: {type(e).__name__}: {e}", file=sys.stderr)
+        return 1
+    try:
+        res = send(url, secret, doc)
     except urllib.error.HTTPError as e:
         print(f"::warning::gated copy: the Worker answered {e.code}", file=sys.stderr)
         return 1
-    except (OSError, ValueError, KeyError) as e:
-        print(f"::warning::gated copy failed: {type(e).__name__}: {e}", file=sys.stderr)
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        # Type only: the text of a send error can quote the request headers, and one of them is the secret.
+        print(f"::warning::gated copy not sent: {type(e).__name__}", file=sys.stderr)
         return 1
+    res = res if isinstance(res, dict) else {}
     print(f"gated copy: stored {res.get('lakes')} lakes, generated {res.get('generated_at')}")
     return 0
 

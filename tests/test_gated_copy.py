@@ -1,5 +1,6 @@
 """scripts/gated_copy.py: off by default, document shape, and how it sends (local server only)."""
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -174,11 +175,40 @@ class GatedCopy(unittest.TestCase):
             with self.assertRaises(ValueError):
                 g.check_url(url)
 
+    def test_secret_is_never_printed_even_when_it_is_not_a_legal_header(self):
+        # http.client quotes an illegal header value in its error, and the step prints errors to the public log.
+        with Server() as s:
+            code, out = run(["--weather", self.wx], self.env(s.url, LAKE_DATA_INGEST_SECRET=SECRET + "\n"))
+            self.assertEqual((code, s.seen[0][1]["x-b4u-ingest-secret"]), (0, SECRET))  # pasted line break: trimmed
+            self.assertNotIn(SECRET, out)
+            for bad in (SECRET + "\nX-Other: 1", SECRET + " x", SECRET + "\u2019"):
+                code, out = run(["--weather", self.wx], self.env(s.url, LAKE_DATA_INGEST_SECRET=bad))
+                self.assertEqual(code, 0)
+                self.assertIn("nothing sent", out)
+                self.assertNotIn(SECRET, out)
+            self.assertEqual(len(s.seen), 1)
+        with mock.patch.object(g, "send", side_effect=ValueError("Invalid header value " + repr(SECRET))):
+            code, out = run(["--weather", self.wx], self.env("https://x.invalid/data/ingest"))
+        self.assertEqual(code, 1)
+        self.assertNotIn(SECRET, out)
+
+    def test_any_failure_is_a_warning_not_a_traceback(self):
+        env = self.env("https://x.invalid/data/ingest")
+        for exc in (KeyError("generated_at"), TypeError("x"), AttributeError("x"), OSError("x")):
+            with mock.patch.object(g, "load", side_effect=exc):
+                code, out = run(env=env)
+            self.assertEqual((code, "::warning::" in out), (1, True), exc)
+        for exc in (http.client.IncompleteRead(b""), http.client.BadStatusLine("x"), TimeoutError()):
+            with mock.patch.object(g, "send", side_effect=exc):
+                code, out = run(["--weather", self.wx], env)
+            self.assertEqual((code, "::warning::" in out), (1, True), exc)
+
     def test_workflow_step_is_wired_and_cannot_fail_the_refresh(self):
         y = (ROOT / ".github/workflows/daily-refresh.yml").read_text()
         name = "- name: Write the gated lake data copy"
         step = y[y.index(name):].split("- name: Dispatch satellite")[0]
         self.assertIn("continue-on-error: true", step)
+        self.assertRegex(step, r"timeout-minutes: [1-5]\n")  # a hang can't use up the job's own limit
         self.assertIn("vars.GATED_LAKE_DATA_WRITE == '1'", step)
         self.assertIn("run: python3 scripts/gated_copy.py", step)
         self.assertGreater(y.index(name), y.index("- name: Commit if changed"))

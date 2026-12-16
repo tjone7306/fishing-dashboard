@@ -132,6 +132,8 @@ jobs:
         # data just committed to the Worker's private storage; never changes the public files or fails the job.
         if: steps.guard.outputs.skip != 'true' && vars.GATED_LAKE_DATA_WRITE == '1'
         continue-on-error: true
+        # continue-on-error does not cover the job's own time limit: a hang here must not use it up.
+        timeout-minutes: 3
         env:
           TZ: America/Phoenix
           GATED_LAKE_DATA_WRITE: ${{ vars.GATED_LAKE_DATA_WRITE }}
