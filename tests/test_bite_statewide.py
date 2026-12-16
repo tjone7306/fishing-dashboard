@@ -280,7 +280,11 @@ class SameBestWindowFinding(unittest.TestCase):
         today = [l["days"][0]["astro"] for l in self.doc["lakes"]]
         rise = [bsw.tmin(a["sunrise"]) for a in today]
         self.assertGreaterEqual(max(rise) - min(rise), 20)  # Lyman ~07:15 to Lake Mead ~07:40
-        tops = {l["days"][0]["best_hours"][0]["text"] for l in self.doc["lakes"]}
+        # The live file is regenerated every day and some days every lake really does share one best
+        # window, so the "top window can differ" finding is checked on the saved Dec 13 sample.
+        with open(os.path.join(ROOT, "paid", "test", "fixtures", "bite-statewide-2026-12-13.json")) as f:
+            sample = json.load(f)
+        tops = {l["days"][0]["best_hours"][0]["text"] for l in sample["lakes"]}
         self.assertGreater(len(tops), 1, "Dec 13 sample: Lake Mohave's best window differs from the rest")
 
     def test_best_hours_does_follow_the_inputs(self):
