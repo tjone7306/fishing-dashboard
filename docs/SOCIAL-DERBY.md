@@ -129,6 +129,11 @@ same handle chat shows).
   the lock, "62% picked Tough").
 - **Hide me from the boards**: a switch on the derby card. Hidden members still play and see their own
   rank ("you'd be #12; you're hidden"), but never appear on any board.
+  Hiding writes one row (the player's flag), never the boards: stored ranks ignore hiding, and each board
+  page leaves hidden members out and subtracts the hidden members ranked above every row (a small read via
+  the `derby_players_hidden` partial index). Until Dec 15 a hide re-ranked every row below the member on
+  three boards, about 45,000 billed D1 writes per tap at 5,000 players. Bans still re-rank (admin-only,
+  rare) at the next hourly tick.
 - **Friendly toggle** (the existing "Friendly messages" switch on the profile): on = the card greets by
   name ("Tim, your picks are in"); off = neutral copy ("Your picks are in"). No other effect.
 - **Report a name**: every board row has a "Report" button (screen-reader name "Report the name X"). It reuses the chat report path: a row in

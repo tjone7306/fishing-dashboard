@@ -1,114 +1,69 @@
-# b4u-web-add-to-home-1215: /add-to-home/ and /widgets/ pages (Dec 15 2026)
+# x-web-social-derby: weekly Conditions Derby, tests and fixes (Dec 15 2026)
 
-Branch `web/add-to-home-1215` (from `origin/main` e6898eb). PREVIEW ONLY: nothing merged, nothing
-deployed, no force-push. `paid/`, `worker/`, `netlify/`, `manifest.webmanifest`, `sw.js` and the
-icons were not touched.
+Branch `web/social-derby-tests-1215` (from `origin/web/social-derby`, origin/main merged in once at 98380b9).
+Not merged, not deployed. **Both flags stay OFF**: `SOCIAL_DERBY = "off"` in `worker/wrangler.toml`,
+`SOCIAL_DERBY: false` in `paid/js/paid-config.js`. With the flag off the pages are byte-for-byte
+unchanged and every `/derby/*` route answers 404 (existing tests).
+A trial merge with today's origin/main is clean (main is one data-refresh commit ahead).
 
-## What landed
+## State: merge quality, pending Tim's decisions and the launch steps below
 
-1. **`/add-to-home/` "Use b4u.fish like an app"** (`add-to-home/index.html`)
-   - Four tabs: iPhone Safari, iPhone Chrome (iOS 16.4 or later), Android Chrome, Samsung Internet.
-     4 steps each, with simple inline SVG line icons (no screenshots).
-   - Detects the phone and browser and opens the matching tab first. A `#android-chrome` style
-     hash also opens a tab. On a computer it shows a "open b4u.fish on your phone" note.
-   - Android: a one-tap "Install b4u.fish" button appears only when the browser fires
-     `beforeinstallprompt`. It is never shown on iPhone.
-   - Already installed (`display-mode: standalone` or `navigator.standalone`): the guide is hidden
-     and a "You're all set" note shows instead.
-   - Without JavaScript all four guides show stacked, so nothing is lost.
-   - The page carries the same manifest and apple-mobile-web-app tags as the dashboard, so adding
-     from this page still installs the dashboard (manifest `start_url` is the site root).
-2. **Footer link "Add to Home Screen"** to `/add-to-home/`: homepage `#lake-links` footer (next
-   to Privacy), plus the footers of the lake index, the 7 lake guides and the privacy page. No
-   pop-up, no banner. The homepage has no header nav, so the footer was the fit.
-3. **`/widgets/` "B4UFish iPhone widgets"** (`widgets/index.html`): Lake Card (small, medium,
-   large, Lock Screen circle / rectangle / one line), Dusk (small, medium), Dock Brief (small,
-   medium, large), each described from the WidgetKit code only; iOS 26 add-widget steps; App Store
-   placeholder (see below). Size outlines are plain shapes, not screenshots.
-4. Both pages are in `sitemap.xml`. No sale bar or sale bubble on either page. No mention of
-   water temperature ("temperature" is called air temperature). Body type is 17px, step titles
-   larger.
-
-## Files changed
-
-- New: `add-to-home/index.html`, `widgets/index.html`
-- `index.html`: one footer link added
-- `lake/az/index.html`, `lake/az/*/index.html` (7), `privacy/index.html`: one footer link each
-- `sitemap.xml`: two URLs added
-- `scripts/refresh.py`: `SITEMAP_URLS` (+2) and `guide_footer_nav_html()` (+ link). Needed because
-  the daily refresh rewrites the sitemap and the lake guide footers; without this the next refresh
-  would drop the new pages and the link.
-- `tests/site_audit.py` (INDEXABLE +2), `tests/test_lake_pages.py`, `tests/test_refresh_offline.py`,
-  `tests/browser_audit.mjs` (default page list +2)
-
-## Checks run
-
-| Check | Result |
+### Commits on this branch
+| Commit | What |
 |---|---|
-| `python3 -m unittest discover -s tests` | 67 tests, OK |
-| `python3 tests/site_audit.py` | meta 0 issues, lakes 0 issues, links 1 issue: `paid/3d.html` links to `./pass.html#signin`, which has no such id. In `paid/`, not touched by this job. |
-| `python3 scripts/sync_copperstate_sale.py --check` | in sync (active=False) |
-| `node tests/browser_audit.mjs` on both new pages at 320, 390, 412 px | overflow 0, tap targets under 44px 0, small text 0, contrast 0 |
-| Headless Chrome, 23 screenshots at 390 and 412 px | no horizontal overflow, 0 console errors, 0 JS exceptions, 0 failed local requests on both pages |
+| 44744d0 | Worker fixes + 52 tests in new files (weeks, scoring, safety) |
+| 3563b65 | Web fixes, readable result lines, chunked scoring writes, headless Chrome test, D1-runtime check |
+| 9ff9b92 | Scoring writes fewer D1 rows (boards ranked as inserted); docs with measured cost |
+| ba1cb76 | "Hide me" no longer re-ranks the boards (cost bug), 4 new tests |
+| (this) | RESULT.md, docs |
 
-In the headless runs the only failed requests were the pageview beacon's outside calls
-(`pv.js` to geojs and Firestore), which the test blocks on purpose so no fake pageviews are
-recorded. `pv.js` is the same beacon every other page has.
+### Bugs found and fixed
+Worker:
+- A crash while building the boards could mark a week "scored" with half-built boards. The scored flag and the boards now land in one transaction; a failure leaves the week open and the next hourly tick does it again.
+- The "forecast at lock" could take the Friday-morning refresh (after the lock) instead of the last number from before the lock.
+- No way to review derby name reports, ban or unban while chat is off. There are derby admin routes now, and derby reports still expire after 90 days.
+- A member whose pass ended could not hide themselves from the old boards.
+- Tie order, and bans that ran over a scoring run, handled wrongly in edge cases.
+- Scoring made 2 queries per entry, so it would hit D1's per-run query limit with enough players. It now makes 2 per 1,000 entries (27 queries in total for 1,200 players).
+- **D1 write cost**: scoring wrote about 23 billed rows per entry in the first week and ~31 in later weeks, because ranks were written in a second pass. Boards are now ranked as they are inserted: **14 and 16 rows per entry**, measured on the local D1 runtime.
+- **"Hide me" cost bug**: each hide or unhide re-ranked every row below the member on three boards, about 45,000 billed writes per tap at 5,000 players, and members get 10 an hour. A few taps by one member could use up the whole free daily D1 write quota (100k), which chat shares. Hiding now writes one row. Board pages leave hidden members out and close the ranks up when they are read, using a small partial index (`derby_players_hidden`, added to the unapplied migration 0200). A tie whose partner hides is now shown untied.
 
-Not run: nothing was deployed, so the pages were not tested on a real iPhone or Android phone.
-The step wording for iPhone Chrome and Samsung Internet menus is from general knowledge of those
-browsers, not checked on a device.
+Web (`paid/js/derby.js`, `derby-core.js`, `derby.css`):
+- Bite scores in the results are now large type (key-fact rule). Every control is at least 44 px high.
+- The weekly tab said "This week" but showed last week's scored board. It now says "Last week" and names the week ("Week of Dec 7").
+- Tapping tabs quickly could show one tab's rows under another; old answers are now dropped. A failed load clears the rows instead of leaving the wrong tab's.
+- Board tabs showed for members who can't play, and the Worker refused them. They now see the reason instead.
+- The bite-page "Make your pick" line and the card's picks stayed open after the lock passed under an open page. The card now refreshes at the lock and at the new week, and the line hides.
+- Double-tapping Join or Save sent two requests.
+- `pass.html#derby-card` (the bite page link) never scrolled to the card, because the card is built after load. It now scrolls to the card and focuses it.
+- Focus: after Join the focus moves to the first pick; after "Show more" it moves to the first new row; the tiebreak gets `aria-invalid`. Leaderboard tab panel, list roles for Safari, and a status role for the board message.
+- Result lines read "Forecast at lock: 51. 0", which looks like 51.0. They now say "... 51. 0 points." / "+3 points." / "+1 point."
+- Notes for "last week not scored yet" and "last week didn't count (no bite data)".
+- Screen names wrap without splitting the `#1234`.
 
-## PWA check findings (nothing was broken, nothing changed)
+## Tests (all fakes, no live or paid calls, no network)
+| Suite | Result |
+|---|---|
+| Worker `cd worker && npx vitest run` | **294 / 294** (was 237 at the start of the job) |
+| New Worker files | `derby-weeks.test.js`, `derby-scoring.test.js`, `derby-safety.test.js`, `derby-hide-ranks.test.js` |
+| D1 runtime `npm run e2e:derby-d1` (wrangler's local in-memory D1, no account) | OK: 1,200 players over two weeks, ranks checked against the rules, 14.0 / 16.0 rows written per entry, 27 queries |
+| Paid pages `node --test paid/test/*.test.mjs` | **199 pass, 0 fail, 3 skipped** at `--test-concurrency=2` (was 180) |
+| New paid files | `derby-ui.test.mjs`, `derby-chrome.test.mjs` |
+| Headless Chrome (`derby-chrome.test.mjs`) | the real Worker code on node:sqlite fakes and the real pages at **320 / 390 / 1280 px**: join, picks, lock, results, boards, report, bite hook. An audit at each width checks no sideways overflow, text contrast, 44 px targets and keyboard order. `DERBY_SHOTS=dir` saves the screenshots (I reviewed them). |
+| Python `python3 -m unittest discover -s tests` | 83 OK |
+| `scripts/sync_copperstate_sale.py --check` | in sync (no sale bar touched) |
 
-- `manifest.webmanifest`: `display: standalone`, `start_url: ./?src=pwa`, `scope: ./`, icons
-  `icon-b4u-192.png` (192x192) and `icon-b4u-512.png` (512x512). Both files exist with the right
-  sizes. Good.
-- `apple-touch-icon-b4u.png`: 180x180, no transparency, is the B4U sunset icon. Good.
-- `index.html` has the manifest link, `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
-  status bar style and title `B4U.FISH`, and registers `sw.js`. Good.
-- Live site: manifest, `sw.js` and all three icons return 200 with correct content types
-  (`application/manifest+json` for the manifest).
-- Headless Chrome fired a real `beforeinstallprompt` on the local copy, which means Chrome
-  considers the site installable.
-- Two things worth knowing, left alone because they are not broken:
-  - The lake guide pages and the privacy page have the apple-touch-icon but no manifest link or
-    web-app tags. Someone who adds a lake guide page to their Home Screen (instead of the main
-    page) gets that page as a bookmark-style icon. The guide steps say "open the main page".
-  - The manifest icons have no `maskable` variant, so some Android launchers put the square icon
-    inside a white circle. Cosmetic only.
+Coverage the brief asked for: weekly windows in Arizona time (Monday 00:00 rollover; DST elsewhere; month, year and leap-day ends; every hour of three years; any machine time zone; lock at Thursday 11:59:59.999 PM vs Friday 12:00 AM; Sunday 11:59 PM vs Monday). Scoring and ranking (the rules; 60 random entries; 25 random boards with hidden and banned members). Ties (shared rank, tiebreak, earlier entry, re-saving the same picks keeps your place). Duplicate entries (many saves at once, double join, many week opens at once). Empty weeks (nobody played, no data at all, void week, one void lake, a cron that slept for three weeks). Crash and race recovery.
 
-## App Store link finding
+Flaky, and not mine: at `--test-concurrency=4` the older index-hook Chrome tests (`page renders the same with no hook…`, `flag served off…`) sometimes time out. They pass at concurrency 2 and when run alone. I made the derby Chrome test tolerate a busy machine (30 s waits, waits for layout after a resize).
 
-There is **no B4UFish App Store URL anywhere**: not in this repo, not in the app repo, and not
-on the live site. https://b4u.fish (checked Dec 15) has only the LimitLock and Live BMS store
-links and says "Coming soon to the App Store" for B4UFish; the refresh script enforces that text.
+## What remains before shipping (Tim)
+1. Decisions in `docs/SOCIAL-DERBY.md` §9: free members or paid only (default free), public board or members only, a "picks lock tonight" push, iPhone app entry.
+2. Apply migrations 0001 + 0200 to `b4ufish-chat` (`wrangler d1 migrations apply CHAT_DB --remote`; Tim only). 0200 now also creates `derby_players_hidden`.
+3. Turn on both flags and deploy (Tim only).
+4. **Cost ceiling on Workers Free**: scoring day fits about 5,000-6,000 weekly players, minus chat's writes that day (the all-time part grows with lifetime players). Above that, scoring waits for the daily cap to reset at 5 PM Arizona and then finishes. Nothing is half-shown. Workers Paid ($5) removes the limit.
+5. Read cost, estimated and not measured: each board page counts the whole board for its "N on this board" total, about 1-3 rows read per player per page view. At 5,000 players that is roughly 1,000+ page views a day within the 5 M free reads. If the derby grows past that, store the totals when the boards are built.
+6. After deploy: one real weekend with real bite scores, checking Monday 6 AM scoring and the hourly ticks (the tests cover these with fakes only).
+7. Bans still re-rank at the next hourly tick. That is admin-only and rare, so it's fine, but it costs about 9 rows per member below on each board.
 
-So `/widgets/` shows a "Coming soon to the App Store" badge that is **not a link**, marked in the
-HTML with `<!-- TODO(APP-STORE-LINK) PLACEHOLDER ... -->` and
-`id="app-store-placeholder" data-app-store-link="PLACEHOLDER"`. No id was guessed. When the app is
-live, replace that span with the real link.
-
-## Decisions for Tim
-
-- `/widgets/` is linked only from `/add-to-home/` and the two new pages' footers (the task asked
-  for one new site link). Say if you want it in the homepage footer or the app toolkit card.
-- `/widgets/` says widgets need an active B4UFish subscription and otherwise show a "Subscribe in
-  B4UFish" card. That is what the widget code does; remove the line if you'd rather not say it.
-- The page describes the Lake Card large size with wind-blown banks, satellite view and best
-  times. The refresh script keeps those app-only items off the free dashboard pages; here they are
-  only described as app features, no data is shown.
-
-## Screenshots
-
-In `/Users/tim/dev/b4u-web-add-to-home-1215-shots/` (each at `-390.png` iPhone width and
-`-412.png` Android width):
-
-- `add-to-home-detected-iphone-safari`, `-iphone-chrome`, `-android-chrome`, `-samsung`: the tab
-  each browser gets first
-- `add-to-home-android-install-button`: the one-tap Install button
-- `add-to-home-already-installed`, `add-to-home-already-installed-android`: the installed note
-- `add-to-home-tab-click-samsung`, `add-to-home-hash-android`: switching tabs by tap and by link
-- `widgets`: the full widgets page
-- `home-footer-link`: the new link in the homepage footer
-- `add-to-home-desktop-1280.png`: the page on a computer
+No deploy, no secrets, no live calls, no Xcode. Scratch deleted.
