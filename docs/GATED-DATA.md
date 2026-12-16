@@ -84,9 +84,9 @@ and it uses none of the account store's daily KV writes.
 
 The script runs after the refresh has committed, reads the files it wrote plus `weather.json`, and
 sends one document (about 190 KB) with the header `X-B4U-Ingest-Secret`. It never changes the public
-files, can't fail the refresh job, doesn't follow redirects, and refuses any field that looks like a
-water temperature. The Worker rejects a wrong secret (401), a bad document (400), one over 3 MB (413)
-and one older than what it has (409). To see the document without sending it:
+files, can't fail the refresh job (3-minute limit, errors are warnings), never prints the secret, doesn't follow redirects, and refuses any field that looks like a
+water temperature. The Worker rejects a wrong secret (401), a bad document (400), one over 3 MB (413),
+one older than what it has (409) and one dated more than a day ahead (400). To see the document without sending it:
 
     python3 scripts/gated_copy.py --weather <weather.json> --out /tmp/gated.json
 
@@ -99,14 +99,16 @@ card in its place, and `paid/js/gated-data.js`.
 - **Always free:** lake names and outlines, the bite headline, weather alerts, closure notes,
   tournaments, directions, the moon calendar, the lake guides.
 - **Hidden without access:** dial, highs and lows, hourly graph, 7-day outlook, levels, storage,
-  watershed card, the lake structure map (it prints today's level).
+  watershed card, the lake structure map and the fish-structure panel (both print today's level).
 - **No JavaScript, or the script fails:** the card stays, so the page is never blank.
 - **Worker down:** someone with a live trial or pass sees the copy still in the page. Once that copy is
   stripped they see "try again".
 
+The card in the page is what tells `gated-data.js` that the gate is on, so an older cached `paid-config.js`
+(service worker or CDN) can't leave a member looking at the locked card.
+
 Preview the "on" look locally: `bash scripts/build_site.sh`, then
-`python3 scripts/gated_hook.py --site-dir _site --force-on`. The script itself also needs
-`GATE_CORE_LAKE_DATA: true` in the `_site` copy of `paid-config.js`.
+`python3 scripts/gated_hook.py --site-dir _site --force-on`.
 
 ## Cutover, in this order
 
@@ -130,8 +132,16 @@ Preview the "on" look locally: `bash scripts/build_site.sh`, then
    - `map.svg` drawn without today's level;
    - `/satellite/`, `paid/3d.html`, `paid/bite.html` and the embedded lakes fallback in `index.html`
      changed to read from the Worker or do without (they read the public files today);
+   - the service worker's `CACHE` name in `sw.js` raised, so old pages with the numbers are dropped from
+     visitors' browsers;
    - the 7-day outlook and "Air now", which read the public `weather.json` in the `b4ufish-data`
      repository, changed to use the Worker. That file stays public for as long as the app needs it.
+
+   **How to check it:** `python3 scripts/gated_leak_audit.py --site-dir _site` lists every published file that
+   still has gated numbers. Today: `lakes.json`, `watershed.json`, `lake/az/bite-statewide.json`, the home page,
+   and the 7 lake pages with their `map.svg`. Share tags, sitemap and structured data have none. It fails
+   on a file that is not on that list. Step 7 is done when it passes with `--strict` (the public
+   `weather.json` is in another repository and is not covered).
 
 ## Search traffic
 
@@ -155,6 +165,8 @@ Preview the "on" look locally: `bash scripts/build_site.sh`, then
 
 - The copy is only as fresh as the refresh (about 5 times a day). A station's air temperature counts as
   "now" for 90 minutes; after that the page shows the forecast for the hour and says so.
+- A refund from Apple is not seen by the Worker (it gets no App Store notices): that membership reads until
+  its paid period ends.
 - A web sign-in lasts at most 7 days. The gated pages renew it once a day, but a paying member who stays
   away for more than 7 days has to ask for a new email link, as for the 3D files today.
 - Accounts from before the two-device limit are not limited until their next sign-in (existing rule).
@@ -163,5 +175,7 @@ Preview the "on" look locally: `bash scripts/build_site.sh`, then
 ## Tests
 
 - `worker/test/lakedata.test.js`: flag off, every access case, device limit, app session, ingest.
+- `worker/test/lakedata-bypass.test.js`: crafted tokens, paths and headers, CORS, caching, renewal.
+- `tests/test_gated_leaks.py`: the list of public files with gated numbers, and that every gate ships off.
 - `tests/test_gated_copy.py`, `tests/test_gated_hook.py`: off by default, sending, pages unchanged or gated.
 - `paid/test/gated-data.test.mjs`: prompts, rendering, outage (page tests need jsdom, else they skip).
