@@ -56,6 +56,16 @@ test('ships off: no request, no page change', async () => {
   assert.equal(await G.runGate({ doc: touched, path: '/', cfg: PAID_CONFIG, nav, load: never }), 'off');
 });
 
+test('an older cached paid-config.js cannot leave a member on the locked card', dom, async () => {
+  const off = { ...PAID_CONFIG, GATE_CORE_LAKE_DATA: false };
+  const gated = page(BART), plain = new JSDOM(readFileSync(path.join(ROOT, BART), 'utf8')).window.document;
+  assert.equal(G.gateOn(G.liveConfig(gated, off)), true);
+  assert.equal(G.gateOn(G.liveConfig(plain, off)), false); // no card = the flag was off for this deploy
+  setToken(tok('paid', 5));
+  assert.equal(await G.runGate({ doc: gated, path: '/lake/az/bartlett/', cfg: G.liveConfig(gated, off), nav, nowMs: NOW, load: async () => ({ status: 200, body: { lake: LAKE } }) }), 'data');
+  assert.ok(ready(gated));
+});
+
 test('page paths', () => {
   assert.deepEqual(G.pageFrom('/'), { kind: 'home' });
   assert.deepEqual(G.pageFrom('/lake/az/lake-pleasant/'), { kind: 'lake', slug: 'lake-pleasant' });
@@ -114,7 +124,7 @@ test('the hiding CSS covers the data and leaves the free preview visible', dom, 
     return !rules.some((r) => e.closest(r));
   };
   const home = page('index.html'), lake = page(BART);
-  for (const s of ['#hero-num', '#hero-hi', '#hero-hourly', '#fcst-7day', '#ws-card', '.lk-pct', '.lk-elev']) assert.equal(shown(home, s), false, s);
+  for (const s of ['#hero-num', '#hero-hi', '#hero-hourly', '#fcst-7day', '#ws-card', '.lk-pct', '.lk-elev', '[data-habitat-btn]', '[data-wx-local]']) assert.equal(shown(home, s), false, s);
   for (const s of ['#hero-hl1', '.lk-name', '.card-sub', '[data-level-note]', '.lk-body a[href*="maps"]', '#b4u-gated-card']) assert.equal(shown(home, s), true, s);
   for (const s of ['[data-live=elev]', '[data-live=pct]', '[data-live=wx]', '#map-card']) assert.equal(shown(lake, s), false, s);
   for (const s of ['[data-live=bite]', 'h1', '#b4u-gated-card']) assert.equal(shown(lake, s), true, s);
@@ -171,6 +181,7 @@ test('home page with a token: cards, page data and redraw; hourly rows load when
   assert.equal(JSON.parse(doc.getElementById('bs-data').textContent).by_day[0].score, 77);
   const c = doc.querySelector('details[data-lake=bartlett]');
   assert.equal(c.querySelector('.lk-pct').textContent, '91%');
+  assert.equal(c.querySelector('[data-habitat]').dataset.surface, '1,790.50');
   assert.equal(c.querySelector('.b4u-gd'), null);
   c.open = true; c.dispatchEvent(new doc.defaultView.Event('toggle'));
   await new Promise((r) => setTimeout(r, 20));

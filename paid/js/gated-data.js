@@ -24,6 +24,11 @@ const PASS = '/paid/pass.html';
 
 export const gateOn = (cfg = PAID_CONFIG) => !!(cfg && cfg.GATE_CORE_LAKE_DATA === true);
 
+/** The hook adds the card only when the flag was on for this deploy, so a page with the card is gated even if
+ *  paid-config.js came from an older copy (service worker or CDN cache): otherwise a member would look at the
+ *  locked card on the first visit after the switch. Only the page's own start uses this. */
+export const liveConfig = (doc, cfg = PAID_CONFIG) => (card(doc) ? { ...cfg, GATE_CORE_LAKE_DATA: true } : cfg);
+
 /** {kind: 'home'} | {kind: 'lake', slug} | null (not a gated page). */
 export function pageFrom(pathname) {
   if (pathname === '/' || pathname === '/index.html') return { kind: 'home' };
@@ -206,6 +211,8 @@ export function renderHome(doc, data, loadLake, nowMs = Date.now()) {
     const pct = c.querySelector('.lk-pct'), elev = c.querySelector('.lk-elev'), lv = levelText(l);
     if (pct && num(l.percent_full) !== null) pct.textContent = `${Math.round(l.percent_full)}%`;
     if (elev && lv) { const b = doc.createElement('b'); b.textContent = lv.text; elev.replaceChildren(b, lv.label ? ` · ${lv.label}` : ''); }
+    const hab = c.querySelector('[data-habitat]'); // the fish-structure map works its depths out from this level
+    if (hab && num(l.elevation_ft) !== null) hab.dataset.surface = fmt(l.elevation_ft, 2);
     let busy = false;
     const open = async () => { // one lake's hourly rows are fetched when its card is opened
       if (!c.open || busy || c.querySelector('.b4u-gd')) return;
@@ -286,7 +293,7 @@ export async function runGate({ doc = document, path = location.pathname, cfg = 
 }
 
 if (typeof document !== 'undefined' && !globalThis.__B4U_GATE_NO_AUTORUN) {
-  const run = () => { runGate().catch(() => {}); }; // the static card stays if anything goes wrong
+  const run = () => { runGate({ cfg: liveConfig(document) }).catch(() => {}); }; // the static card stays if anything goes wrong
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
   else run();
 }
