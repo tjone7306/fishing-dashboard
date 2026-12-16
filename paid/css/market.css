@@ -90,3 +90,6 @@ button.danger { border-color: rgba(233, 100, 100, .5); color: #f3a3a3; }
 /* pass-page button (paid/js/market-boot.js) */
 .mk-pass-link { display: inline-flex; }
 @media (prefers-reduced-motion: no-preference) { .mk-card a { transition: border-color .15s, transform .15s; } .mk-card a:hover { transform: translateY(-2px); } }
+
+/* "Back to all listings": a full-height tap target on phones (was 18px tall). */
+.mk-view a[href="#browse"] { display: inline-block; min-height: 44px; line-height: 44px; }
