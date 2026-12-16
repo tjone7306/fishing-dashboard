@@ -12,18 +12,18 @@
 // each page cold on a throttled phone (390x844, 1.6 Mbps, 150 ms RTT, 4x CPU throttle).
 // Nothing leaves this machine: DNS is sinkholed and third-party URLs get deterministic local stand-ins
 // after one simulated round trip (RTT * 2) or fail with ConnectionRefused.
-import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { launchChrome, CHROME_PATH } from './lib/headless-chrome.mjs';
 
 const arg = (name, dflt) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : dflt; };
 const has = name => process.argv.includes('--' + name);
 const ROOT = resolve(arg('root', resolve(dirname(fileURLToPath(import.meta.url)), '..')));
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = CHROME_PATH; // CHROME / CHROME_BIN env override; see tests/lib/headless-chrome.mjs
 const DEFAULT_PAGES = '/,/lake/az/,/lake/az/roosevelt/,/lake/az/lake-pleasant/,/lake/az/alamo/,/paid/pass.html,/paid/bite.html,/paid/3d.html';
 const PAGES = arg('pages', DEFAULT_PAGES).split(',');
 const RUNS = Number(arg('runs', 5)), WIDTH = Number(arg('width', 390)), HEIGHT = Number(arg('height', 844));
@@ -176,7 +176,7 @@ class CDP {
 const profile = resolve(tmpdir(), 'b4u-perf-audit-' + process.pid);
 let chrome;
 const cleanup = () => {
-  try { chrome && chrome.kill(); } catch {}
+  // Chrome itself is stopped by chrome.close() below, or by the helper's exit/signal handlers.
   try { server.close(); } catch {}
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
 };
@@ -340,11 +340,11 @@ async function runSwCheck() {
 
 async function main() {
   await new Promise((res, rej) => { server.on('error', rej); server.listen(PORT, '127.0.0.1', res); });
-  chrome = spawn(CHROME, [
+  chrome = launchChrome([
     '--headless=new', `--remote-debugging-port=${DBG}`, `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank',
-  ], { stdio: 'ignore' });
+  ], { chrome: CHROME });
   for (let i = 0; i < 75; i++) {
     try { await fetch(`http://127.0.0.1:${DBG}/json/version`); break; } catch { await sleep(200); }
   }
@@ -380,4 +380,4 @@ async function main() {
   const sw = has('sw-check') || has('sw-only') ? await runSwCheck() : null;
   if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ width: WIDTH, rtt: RTT, cpu: CPU, pages: report, sw }, null, 1));
 }
-main().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { cleanup(); process.exit(); });
+main().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { if (chrome) await chrome.close(); cleanup(); process.exit(); });

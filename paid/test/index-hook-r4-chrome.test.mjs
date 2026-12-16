@@ -9,13 +9,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { execFile } from 'node:child_process';
+import { runChrome, CHROME_PATH } from '../../tests/lib/headless-chrome.mjs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = CHROME_PATH; // CHROME_BIN env override; tests/lib/headless-chrome.mjs leaves no code_sign_clone behind
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.css': 'text/css', '.webmanifest': 'application/manifest+json' };
 
@@ -40,16 +40,14 @@ function serve(uiOn) {
   return new Promise((r) => srv.listen(0, '127.0.0.1', () => r({ srv, log })));
 }
 
-function dumpDom(url) {
+async function dumpDom(url) {
   const prof = mkdtempSync(path.join(tmpdir(), 'b4u-hook-r4-'));
-  return new Promise((resolve, reject) => {
-    execFile(CHROME, ['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, '--no-first-run',
+  try {
+    const { stdout } = await runChrome(['--headless=new', '--disable-gpu', `--user-data-dir=${prof}`, '--no-first-run',
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--virtual-time-budget=6000',
-      '--window-size=390,844', '--dump-dom', url], { maxBuffer: 1 << 26 }, (err, out) => {
-      rmSync(prof, { recursive: true, force: true });
-      err ? reject(err) : resolve(out);
-    });
-  });
+      '--window-size=390,844', '--dump-dom', url], { chrome: CHROME, timeout: 90000, maxBuffer: 1 << 26 });
+    return stdout;
+  } finally { rmSync(prof, { recursive: true, force: true }); }
 }
 
 async function load(uiOn) {

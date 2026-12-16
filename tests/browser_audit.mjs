@@ -21,9 +21,10 @@ import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { launchChrome, CHROME_PATH } from './lib/headless-chrome.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = CHROME_PATH; // CHROME / CHROME_BIN env override; see tests/lib/headless-chrome.mjs
 const ALLOW = ['127.0.0.1', 'tjone7306.github.io', 'unpkg.com'];
 const arg = (name, dflt) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : dflt; };
 const PAGES = arg('pages', '/,/lake/az/,/lake/az/roosevelt/,/lake/az/alamo/,/lake/az/canyon/,/lake/az/lake-pleasant/,/privacy/,/add-to-home/,/widgets/').split(',');
@@ -101,10 +102,12 @@ class CDP {
 
 const profile = resolve(tmpdir(), 'b4u-browser-audit-' + process.pid);
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', ROOT], { stdio: 'ignore' });
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG}`, `--user-data-dir=${profile}`, '--no-first-run',
+// launchChrome: own process group, no code_sign_clone, graceful close + per-run clone sweep,
+// and exit/signal handlers so an aborted run leaves nothing behind.
+const chrome = launchChrome(['--headless=new', `--remote-debugging-port=${DBG}`, `--user-data-dir=${profile}`, '--no-first-run',
   '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--disable-background-networking',
-  `--host-resolver-rules=MAP * ~NOTFOUND, ${ALLOW.map(h => 'EXCLUDE ' + h).join(', ')}`, 'about:blank'], { stdio: 'ignore' });
-const cleanup = () => { try { chrome.kill(); } catch {} try { server.kill(); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+  `--host-resolver-rules=MAP * ~NOTFOUND, ${ALLOW.map(h => 'EXCLUDE ' + h).join(', ')}`, 'about:blank'], { chrome: CHROME });
+const cleanup = () => { try { server.kill(); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
 process.on('exit', cleanup);
 
 async function main() {
@@ -140,4 +143,4 @@ async function main() {
   console.log('\nTOTAL ' + JSON.stringify(tot));
   if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ totals: tot, report }, null, 1));
 }
-main().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { cleanup(); process.exit(); });
+main().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await chrome.close(); cleanup(); process.exit(); });
