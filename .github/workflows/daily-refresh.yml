@@ -142,8 +142,13 @@ jobs:
             else
               echo "rebase conflict (attempt $i); abort and re-run refresh on latest main"
               git rebase --abort || true
+              # Keep this run's new social report (if any) across the reset; it is restored only when it
+              # is newer than main's copy. Never fails; a no-op while SOCIAL_REPORTS_ENABLED is off.
+              keep="${RUNNER_TEMP:-/tmp}/social_reports.keep.json"
+              python3 scripts/keep_social_report.py save "$keep" || true
               git reset --hard origin/main
               python3 scripts/refresh.py
+              python3 scripts/keep_social_report.py restore "$keep" || true
               if ! commit_refresh; then
                 exit 0
               fi
