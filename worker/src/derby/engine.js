@@ -184,8 +184,10 @@ export async function scoreWeek(env, wk, now) {
 // ---------- boards ----------
 const BAN_ACTIVE = '(SELECT 1 FROM chat_bans x WHERE x.account_id = b.account_id AND (x.until IS NULL OR x.until > ?))';
 /**
- * One statement that recomputes rank/tied for a board over its visible rows (not hidden, not banned, has a
- * handle); the others get rank NULL. It only writes rows that change (D1 bills per row written).
+ * One statement that recomputes rank/tied for a board over its rankable rows (not banned, has a handle); the
+ * others get rank NULL. Hidden members keep a stored rank: hiding and unhiding write no ranks (a re-rank
+ * rewrites every row below, about 9 billed rows per row over three boards), and board pages subtract the
+ * hidden members ranked above (HIDDEN_ABOVE). It only writes rows that change (D1 bills per row written).
  */
 function rerankStatement(env, board, now) {
   return db(env).prepare(`UPDATE derby_board SET rank = r.rk, tied = r.td FROM (
@@ -194,8 +196,7 @@ function rerankStatement(env, board, now) {
                COUNT(*) OVER (PARTITION BY b.points, b.exact, b.tie) > 1 AS td
         FROM derby_board b
         JOIN chat_handles h ON h.account_id = b.account_id
-        LEFT JOIN derby_players p ON p.account_id = b.account_id
-        WHERE b.board = ? AND COALESCE(p.hidden, 0) = 0 AND NOT EXISTS ${BAN_ACTIVE}
+        WHERE b.board = ? AND NOT EXISTS ${BAN_ACTIVE}
       ) v ON v.id = a.account_id WHERE a.board = ?
     ) r WHERE derby_board.board = ? AND derby_board.account_id = r.id AND (rank IS NOT r.rk OR tied IS NOT r.td)`)
     .bind(board, now, board, board);
@@ -210,8 +211,7 @@ export async function rerank(env, board, now = Date.now()) {
 async function reconcileRanks(env, now) {
   const [back, gone] = await Promise.all([
     db(env).prepare(`SELECT DISTINCT b.board FROM derby_board b JOIN chat_handles h ON h.account_id = b.account_id
-      LEFT JOIN derby_players p ON p.account_id = b.account_id
-      WHERE b.rank IS NULL AND COALESCE(p.hidden, 0) = 0 AND NOT EXISTS ${BAN_ACTIVE}`).bind(now).all(),
+      WHERE b.rank IS NULL AND NOT EXISTS ${BAN_ACTIVE}`).bind(now).all(),
     db(env).prepare(`SELECT DISTINCT b.board FROM chat_bans x JOIN derby_board b ON b.account_id = x.account_id
       WHERE b.rank IS NOT NULL AND (x.until IS NULL OR x.until > ?)`).bind(now).all(),
   ]);
@@ -230,10 +230,9 @@ function rankedInsert(env, board, src, binds, now) {
     SELECT ?, v.account_id, v.points, v.exact, v.tie, v.at,
       CASE WHEN v.vis THEN RANK() OVER (PARTITION BY v.vis ORDER BY v.points DESC, v.exact DESC, v.tie ASC) END,
       CASE WHEN v.vis THEN COUNT(*) OVER (PARTITION BY v.vis, v.points, v.exact, v.tie) > 1 ELSE 0 END
-    FROM (SELECT b.*, (h.account_id IS NOT NULL AND COALESCE(p.hidden, 0) = 0 AND NOT EXISTS ${BAN_ACTIVE}) AS vis
+    FROM (SELECT b.*, (h.account_id IS NOT NULL AND NOT EXISTS ${BAN_ACTIVE}) AS vis
       FROM (${src}) b
-      LEFT JOIN chat_handles h ON h.account_id = b.account_id
-      LEFT JOIN derby_players p ON p.account_id = b.account_id) v`).bind(board, now, ...binds); // `?` order is text order: the ban check's comes first
+      LEFT JOIN chat_handles h ON h.account_id = b.account_id) v`).bind(board, now, ...binds); // `?` order is text order: the ban check's comes first
 }
 function boardStatements(env, week, now) {
   const d = db(env);
@@ -259,23 +258,32 @@ export async function rerankFor(env, id, now) {
   return boards;
 }
 
+// Visibility at read time: hidden members keep their stored rank (see rerankStatement), so a page drops them and
+// subtracts those ranked above each row. Few members hide, and derby_players_hidden makes these small reads.
+const IS_HIDDEN = '(SELECT 1 FROM derby_players hp WHERE hp.account_id = b.account_id AND hp.hidden = 1)';
+const HIDDEN_ABOVE = `(SELECT COUNT(*) FROM derby_players hp JOIN derby_board o ON o.board = b.board AND o.account_id = hp.account_id
+  WHERE hp.hidden = 1 AND o.rank < b.rank)`;
+// Still tied once hidden members are left out: shown rows sharing the stored rank (a tie group is a short index run).
+const SHOWN_AT_RANK = `(SELECT COUNT(*) FROM derby_board t WHERE t.board = b.board AND t.rank = b.rank
+  AND NOT EXISTS (SELECT 1 FROM derby_players tp WHERE tp.account_id = t.account_id AND tp.hidden = 1))`;
 /**
  * A board page: {total, rows:[{rank, tied, handle, points, exact, tie}], me}. Hidden/banned members never
  * appear; `me` for a hidden member carries the rank they would have.
  */
 export async function boardPage(env, board, me, limit, offset, now) {
   const d = db(env);
-  const live = `b.board = ? AND b.rank IS NOT NULL AND NOT EXISTS ${BAN_ACTIVE}`;
+  const live = `b.board = ? AND b.rank IS NOT NULL AND NOT EXISTS ${BAN_ACTIVE} AND NOT EXISTS ${IS_HIDDEN}`;
   const [rows, tot, mine] = await Promise.all([
-    d.prepare(`SELECT b.rank, b.tied, b.points, b.exact, b.tie, h.name, h.disc FROM derby_board b
+    d.prepare(`SELECT b.rank - ${HIDDEN_ABOVE} AS rank, b.tied AND ${SHOWN_AT_RANK} > 1 AS tied, b.points, b.exact, b.tie, h.name, h.disc FROM derby_board b
       JOIN chat_handles h ON h.account_id = b.account_id WHERE ${live}
       ORDER BY b.rank ASC, b.at ASC, b.account_id ASC LIMIT ? OFFSET ?`).bind(board, now, limit, offset).all(),
     d.prepare(`SELECT COUNT(*) AS n FROM derby_board b WHERE ${live}`).bind(board, now).first(),
-    me ? d.prepare('SELECT b.*, COALESCE(p.hidden, 0) AS hidden FROM derby_board b LEFT JOIN derby_players p ON p.account_id = b.account_id WHERE b.board = ? AND b.account_id = ?').bind(board, me).first() : null,
+    me ? d.prepare(`SELECT b.*, b.rank - ${HIDDEN_ABOVE} AS shown_rank, COALESCE(p.hidden, 0) AS hidden FROM derby_board b
+      LEFT JOIN derby_players p ON p.account_id = b.account_id WHERE b.board = ? AND b.account_id = ?`).bind(board, me).first() : null,
   ]);
   let my = null;
   if (mine) {
-    let rank = mine.rank;
+    let rank = mine.shown_rank; // a hidden member: the rank they would have (themselves not counted above)
     if (!rank) {
       const better = await d.prepare(`SELECT COUNT(*) AS n FROM derby_board b WHERE ${live}
         AND (b.points > ? OR (b.points = ? AND (b.exact > ? OR (b.exact = ? AND b.tie < ?))))`)

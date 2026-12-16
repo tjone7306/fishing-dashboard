@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS derby_players (
   last_week   TEXT,                          -- last scored week with an entry
   updated_at  INTEGER NOT NULL
 );
+-- Hidden members only: board pages subtract the hidden members ranked above a row (hiding writes no ranks).
+CREATE INDEX IF NOT EXISTS derby_players_hidden ON derby_players (account_id) WHERE hidden = 1;
 
 -- One entry per account per week.
 CREATE TABLE IF NOT EXISTS derby_entries (
@@ -67,7 +69,8 @@ CREATE TABLE IF NOT EXISTS derby_board (
   exact       INTEGER NOT NULL,
   tie         INTEGER NOT NULL,
   at          INTEGER NOT NULL,
-  rank        INTEGER,                       -- competition rank among visible rows; NULL = hidden/banned
+  rank        INTEGER,                       -- competition rank among rows not banned and with a handle (hidden
+                                             -- ones included; pages subtract them); NULL = banned/no handle
   tied        INTEGER NOT NULL DEFAULT 0,    -- 1 = shares its rank
   PRIMARY KEY (board, account_id)
 );

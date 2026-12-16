@@ -12,7 +12,7 @@ import {
   derbyEnabled, cfg, BANDS, BAND_INFO, lakeView, cleanPicks, isMonday, prevWeekId, seasonOf, seasonRange, shareLine,
 } from './rules.js';
 import {
-  openWeek, getWeek, derbyTick, boardPage, rerankFor, purgeDerby, spend, currentStreak,
+  openWeek, getWeek, derbyTick, boardPage, purgeDerby, spend, currentStreak,
 } from './engine.js';
 
 export { derbyEnabled };
@@ -176,8 +176,8 @@ export async function derbyRoute(env, req, p, url, h) {
     if (!!player.hidden === b.hidden) return json(env, req, 200, { ok: true, hidden: b.hidden });
     const wait = await spend(env, 'join', me, now);
     if (wait) return err('rate_limited', { retry_after: wait });
+    // No re-rank: stored ranks ignore hiding and board pages leave hidden members out (engine.js HIDDEN_ABOVE).
     await env.CHAT_DB.prepare('UPDATE derby_players SET hidden = ?, updated_at = ? WHERE account_id = ?').bind(b.hidden ? 1 : 0, now, me).run();
-    await rerankFor(env, me, now);
     return json(env, req, 200, { ok: true, hidden: b.hidden });
   }
 
