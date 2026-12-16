@@ -144,12 +144,20 @@ export function route(hash) {
 }
 
 // ---------- words ----------
+/**
+ * PHOTOS ONLY, second line of defence (the Worker already filters): an https or same-site image link, never a
+ * video, page, script or SVG, never javascript:/data:. Anything else -> '' (the card shows its icon instead).
+ */
+export function photoSrc(u) {
+  if (typeof u !== 'string' || !/^(?:https:\/\/|\/(?!\/))[^\s"'<>\\]+$/i.test(u)) return '';
+  return /\.(?:mp4|m4v|mov|webm|avi|mkv|m3u8|gifv|html?|svg|js)(?:[?#]|$)/i.test(u) ? '' : u;
+}
 /** "Free" or "$1,250"; "" for anything that isn't a price (never "$NaN", and a missing price never reads as Free). */
 export function priceText(p) {
   if (p === null || p === undefined || p === '' || typeof p === 'boolean') return '';
-  const n = Number(p);
+  const n = Math.round(Number(p)); // round first: 0.4 is Free, never "$0"
   if (!Number.isFinite(n) || n < 0) return '';
-  return n === 0 ? 'Free' : '$' + Math.round(n).toLocaleString('en-US');
+  return n === 0 ? 'Free' : '$' + n.toLocaleString('en-US');
 }
 /** What a seller typed -> whole dollars, or null. "$1,250", "1250" and "1250.00" are 1250; "12,50" or "1.250" are not guessed at. */
 export function parsePrice(raw) {

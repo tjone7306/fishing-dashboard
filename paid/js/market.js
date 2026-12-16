@@ -153,8 +153,9 @@ export class MarketUI {
   }
   card(l) {
     const d = this.doc;
-    const pic = l.photo
-      ? el(d, 'img', { src: l.photo, alt: '', loading: 'lazy', width: '320', height: '240' })
+    const src = C.photoSrc(l.photo);
+    const pic = src
+      ? el(d, 'img', { src, alt: '', loading: 'lazy', width: '320', height: '240' })
       : el(d, 'span', { class: 'mk-icon', 'aria-hidden': 'true', text: CAT_ICON[l.category] || CAT_ICON.other });
     return el(d, 'li', { class: 'mk-card' + (l.status && l.status !== 'active' ? ' mk-ended' : '') },
       el(d, 'a', { href: '#l=' + l.id, 'aria-label': C.cardLabel(l) },
@@ -182,8 +183,9 @@ export class MarketUI {
       el(d, 'dt', { text: 'Category' }), el(d, 'dd', { text: C.categoryLabel(l.category) }),
       el(d, 'dt', { text: 'Pickup' }), el(d, 'dd', { text: C.whereText(l) }),
       el(d, 'dt', { text: 'Listed' }), el(d, 'dd', { text: C.agoText(l.listed_at, now) }));
-    const photos = (l.photos || []).length
-      ? el(d, 'div', { class: 'mk-photos' }, ...l.photos.map((p, i) => el(d, 'img', { src: p.full || p.thumb, alt: `Photo ${i + 1} of ${l.photos.length}`, loading: 'lazy' })))
+    const pics = (Array.isArray(l.photos) ? l.photos : []).map((p) => C.photoSrc(p && p.full) || C.photoSrc(p && p.thumb)).filter(Boolean);
+    const photos = pics.length
+      ? el(d, 'div', { class: 'mk-photos' }, ...pics.map((src, i) => el(d, 'img', { src, alt: `Photo ${i + 1} of ${pics.length}`, loading: 'lazy' })))
       : null;
     const desc = el(d, 'p', { class: 'mk-desc', text: l.description || 'No description.' });
     const badge = l.status !== 'active' ? el(d, 'p', { class: 'mk-badge', 'data-status': l.status, text: C.STATUS_WORDS[l.status] || l.status }) : null;
