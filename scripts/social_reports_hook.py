@@ -77,6 +77,8 @@ def _date(published):
 
 
 def render_block(tips):
+    # Text tips in our own words plus a plain text link out. Product rule: catch media on b4u.fish is photos
+    # only, so never add a YouTube player, embed, thumbnail or video preview to this card.
     if not tips:
         return ""
     e = lambda s: html.escape(str(s), quote=True)  # noqa: E731

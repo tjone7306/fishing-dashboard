@@ -89,9 +89,14 @@ PAGE_TO_KEY = {v["page"]: k for k, v in LAKES.items()}
 
 AZ_WORDS = {"arizona", "az", "phoenix", "mesa", "scottsdale", "peoria", "tempe", "chandler", "gilbert",
             "maricopa", "tonto", "wickenburg", "globe", "payson"}
+# Some AZ_WORDS double as brands, names or towns elsewhere ("Phoenix" boats, Mesa tackle, Peoria IL). When a post
+# also names the other same-named lake's area (a "conflicts" word), only these strong markers in its TITLE count.
+AZ_TITLE_WORDS = {"arizona", "az"}
 AZ_PHRASES = ["salt river", "apache junction", "tortilla flat", "verde river", "bill williams", "carefree",
               "cave creek", "azfish", "azbass", "arizonafish", "arizonabass", "gila county", "tonto basin",
               "scorpion bay", "waddell", "mormon flat", "stewart mountain", "butcher jones", "superstition"]
+# Bait-rig names that contain a state name, removed before the other-state check ("Texas rig at Saguaro").
+RIG_RE = re.compile(r"(?i)\b(?:texas|carolina|alabama|florida)\W*rig(?:s|ged|ging)?\b")
 OTHER_STATE_WORDS = {"texas", "tx", "washington", "york", "ny", "minnesota", "california", "oklahoma",
                      "hampshire", "nh", "michigan", "florida", "georgia", "missouri", "tennessee"}
 
@@ -103,6 +108,14 @@ PLATFORM_LABEL = {"youtube": "YouTube", "x": "X"}
 # dropped outright (on the site "temperature" means air temperature, which tips have no business stating).
 BANNED_RE = re.compile(
     r"(?i)\btemps?\b|\btemperatures?\b|[°º]|\bdegrees?\b|\bdeg\b|\b\d{2}\s*f\b|thermocline|\bthermometer"
+    # Water-temperature wordings without the word "temperature" (review Dec 15): "low 60s", "mid-50s water",
+    # "the water is 61", "water is warming up", "cold water", "water cooling".
+    r"|\b\d0'?s\b"
+    r"|\bwater\W+(?:is|was|'s|s|at|around|near|hit|hits|reached|still)\W+(?:about\W+|around\W+|near\W+)?\d"
+    r"|\b(?:warm|warms|warming|warmed|warmer|cool|cools|cooling|cooled|cooler|cold|colder|chilly|frigid|"
+    r"heat|heating|hot|hotter)\W+(?:\w+\W+){0,2}?water\b"
+    r"|\bwater\W+(?:\w+\W+){0,2}?(?:warm|warms|warming|warmed|warmer|cool|cools|cooling|cooled|cooler|cold|"
+    r"colder|chilly|frigid|heating|hot|hotter)\b"
 )
 # A tip must name a technique: bait/lure, depth, structure, time of day, retrieve or presentation.
 TECHNIQUE_RE = re.compile(
@@ -351,9 +364,12 @@ def lake_match(lake_key, item):
     joined = blob.replace(" ", "")
     az = bool(toks & AZ_WORDS) or any(f" {p} " in padded for p in AZ_PHRASES) or \
         any(p.replace(" ", "") in joined for p in ("azfish", "azbass", "arizonafish", "arizonabass"))
-    if any(f" {c} " in padded for c in lake["conflicts"]) and not az:
+    head_toks = set(head.split())
+    az_title = bool(head_toks & AZ_TITLE_WORDS) or any(f" {p} " in head_padded for p in AZ_PHRASES)
+    # A post that names the other same-named lake's area must say Arizona in its own title to count.
+    if any(f" {c} " in padded for c in lake["conflicts"]) and not az_title:
         return False
-    if (set(head.split()) & OTHER_STATE_WORDS) and not az:
+    if (set(norm(RIG_RE.sub(" ", item.title)).split()) & OTHER_STATE_WORDS) and not az:
         return False
     if lake["needs_az"] and not az:
         return False
@@ -577,7 +593,7 @@ def load_previous(path):
     return doc if not validate(doc) else None
 
 
-def build_report(adapters, summarizer, now, previous=None):
+def build_report(adapters, summarizer, now, previous=None, secrets=()):
     """Returns (doc, ok_lakes). doc is None when every lake failed (write nothing)."""
     since = now - timedelta(days=WINDOW_DAYS)
     prev_lakes = (previous or {}).get("lakes") or {}
@@ -594,7 +610,7 @@ def build_report(adapters, summarizer, now, previous=None):
         except Exception as e:  # noqa: BLE001 - one lake's failure never sinks the others
             carried = fresh_tips((prev_lakes.get(key) or {}).get("tips"), now)
             lakes[key] = {"tips": carried}
-            log(f"{key}: source/summary failed ({e}); kept {len(carried)} previous tip(s)")
+            log(f"{key}: source/summary failed ({e}); kept {len(carried)} previous tip(s)", secrets)
     if ok == 0:
         return None, 0
     return {"schema": SCHEMA, "generated": iso(now), "lakes": lakes}, ok
@@ -653,7 +669,7 @@ def run(env, out=OUT, now=None, force=False, http=None, summarizer=None, adapter
         if x.enabled(env):
             adapters.append(x)
     try:
-        doc, ok = build_report(adapters, summarizer, now, previous)
+        doc, ok = build_report(adapters, summarizer, now, previous, secrets)
     except Exception as e:  # noqa: BLE001 - never fail the workflow
         log(f"unexpected error {type(e).__name__}: {e}; nothing written", secrets)
         return 0
