@@ -57,7 +57,13 @@
   .zoomed-out .lake-pin .lbl { display: none; }
   .leaflet-popup-content { font-size: 15px; }
   .leaflet-container a.leaflet-popup-close-button { width: 32px; height: 32px; font-size: 24px; }
-  .leaflet-control-attribution { font-size: 11px; max-width: 70vw; }
+  /* a11y (Dec 15 2026 review): 44 px zoom buttons, 12 px attribution, AA-contrast attribution links */
+  .leaflet-control-attribution { font-size: 12px; max-width: 70vw; }
+  .leaflet-container .leaflet-control-attribution { background: rgba(255,255,255,.92); color: #333; }
+  .leaflet-container .leaflet-control-attribution a { color: #00506f; }
+  .leaflet-bar a.leaflet-control-zoom-in, .leaflet-bar a.leaflet-control-zoom-out,
+  .leaflet-touch .leaflet-bar a.leaflet-control-zoom-in, .leaflet-touch .leaflet-bar a.leaflet-control-zoom-out {
+    width: 44px; height: 44px; line-height: 44px; font-size: 24px; }
 
   /* Viewer */
   #viewer { position: fixed; z-index: 2000; background: var(--panel); color: var(--ink); display: none;

@@ -97,3 +97,33 @@ class SevenDayEmptyStateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SatellitePageA11yTests(unittest.TestCase):
+    """Finding 8: /satellite/ Leaflet zoom buttons were 30 px and the attribution link was 3.31:1."""
+
+    def setUp(self):
+        page = read("satellite/index.html")
+        self.css = page[page.index("<style>"):page.index("</style>")]
+
+    def test_zoom_buttons_are_44px(self):
+        rule = re.search(r"\.leaflet-touch \.leaflet-bar a\.leaflet-control-zoom-out \{([^}]*)\}", self.css)
+        self.assertIsNotNone(rule, "zoom button rule must also beat Leaflet's .leaflet-touch sizes")
+        for decl in ("width: 44px", "height: 44px", "line-height: 44px"):
+            self.assertIn(decl, rule.group(1))
+
+    @staticmethod
+    def _ratio(fg, bg):
+        def lum(h):
+            c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        a, b = sorted((lum(fg), lum(bg)), reverse=True)
+        return (a + 0.05) / (b + 0.05)
+
+    def test_attribution_link_contrast_aa(self):
+        self.assertIn(".leaflet-control-attribution { font-size: 12px;", self.css)
+        self.assertIn("background: rgba(255,255,255,.92)", self.css)
+        link = re.search(r"\.leaflet-control-attribution a \{ color: (#[0-9a-fA-F]{6}); \}", self.css).group(1)
+        # Worst case: the .92 white panel over the page's darkest colour (#0b2a3a) blends to about #eaedef.
+        self.assertGreaterEqual(self._ratio(link, "#eaedef"), 4.5)
