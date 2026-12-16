@@ -169,7 +169,7 @@ def shares_ngram(tip, source_text, n=NGRAM):
 
 
 def url_ok(platform, url):
-    if platform not in PLATFORMS or not isinstance(url, str):
+    if not isinstance(platform, str) or platform not in PLATFORMS or not isinstance(url, str):
         return False
     try:
         u = urllib.parse.urlsplit(url)
@@ -545,7 +545,7 @@ def validate(doc):
             if not isinstance(src, dict) or set(src) != {"platform", "creator", "url", "published"}:
                 errs.append(f"{w}.source: keys must be platform, creator, url, published")
                 continue
-            if src["platform"] not in PLATFORMS:
+            if not isinstance(src["platform"], str) or src["platform"] not in PLATFORMS:
                 errs.append(f"{w}.source.platform: one of {sorted(PLATFORMS)}")
             if not isinstance(src["creator"], str) or not (1 <= len(src["creator"].strip()) <= 100):
                 errs.append(f"{w}.source.creator: string of 1-100 chars")
