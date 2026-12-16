@@ -300,7 +300,7 @@
     var latest = lake.history[0];
     var html, cls = 'lake-pin';
     if (latest) {
-      html = '<div class="ring"><img src="' + esc(imgUrl(latest.url)) + '" alt="" loading="lazy" decoding="async"></div>' +
+      html = '<div class="ring"><img src="' + esc(imgUrl(latest.url)) + '" alt="" width="52" height="52" loading="lazy" decoding="async"></div>' +
              '<div class="lbl">' + esc(fmtShort(latest.date)) + '</div>';
     } else {
       cls += ' none';

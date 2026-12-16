@@ -9,7 +9,9 @@
 <!-- Source: docs/drafts/terms-draft.md. Approved by Tim Dec 13 2026. Linked from paid/pass.html. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Oswald headings: loaded without blocking first paint (system font until it arrives). -->
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="./css/paid.css">
 <style>
   main { max-width:700px; margin:0 auto; padding:16px 14px 40px; }
@@ -23,7 +25,7 @@
 <body>
 <main>
   <header class="pbar"><a class="brand" href="../"><img src="../icon-b4u-192.png" alt="" width="30" height="30"><span>b4u<b>.fish</b></span></a> <span class="kicker">Web pass</span></header>
-  <p class="muted"><a href="./pass.html">&larr; Web pass</a></p>
+  <p class="muted navlinks"><a href="./pass.html">&larr; Web pass</a></p>
   <div class="card">
     <h1>b4u.fish web pass: Terms of Sale</h1>
     <p class="muted">Effective December 13, 2026</p>
@@ -72,7 +74,7 @@
     <h2>9. Law</h2>
     <p>Arizona law applies.</p>
   </div>
-  <p class="muted">Privacy: <a href="../privacy/">privacy policy</a>.</p>
+  <p class="muted navlinks">Privacy: <a href="../privacy/">privacy policy</a>.</p>
 </main>
 </body>
 </html>

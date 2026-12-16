@@ -1227,7 +1227,7 @@ def ensure_guide_chrome():
 
 PAGEVIEWS_BEACON = (
     "<!--b4u-pageviews-->"
-    '<script src="/pv.js" defer></script>'
+    '<script src="/pv.js" defer fetchpriority="low"></script>'
     "<!--/b4u-pageviews-->"
 )
 

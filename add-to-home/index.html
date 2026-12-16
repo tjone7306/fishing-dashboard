@@ -133,7 +133,7 @@
 
   <!-- Shown instead of the guide when the page is already running from the Home Screen. -->
   <div class="card installed" id="installed-note" hidden>
-    <img src="/icon-b4u-192.png" alt="" width="60" height="60" />
+    <img src="/icon-b4u-192.png" alt="" width="60" height="60" loading="lazy" decoding="async" />
     <p><b>You're all set.</b> b4u.fish is already on your Home Screen and running like an app. <a href="https://b4u.fish/">Open the live dashboard</a></p>
   </div>
 
@@ -301,6 +301,6 @@
   }
 })();
 </script>
-<!--b4u-pageviews--><script src="/pv.js" defer></script><!--/b4u-pageviews-->
+<!--b4u-pageviews--><script src="/pv.js" defer fetchpriority="low"></script><!--/b4u-pageviews-->
 </body>
 </html>

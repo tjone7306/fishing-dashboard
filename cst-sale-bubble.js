@@ -89,7 +89,7 @@
       '<div class="wrap">' +
         '<a class="card" href="' + shopUrl + '" target="_blank" rel="noopener noreferrer" ' +
             'aria-label="Copperstate Tackle ' + headline + ' — shop the sale">' +
-          '<span class="logo"><img src="https://b4u.fish/cst-logo.png" alt="Copperstate Tackle" /></span>' +
+          '<span class="logo"><img src="https://b4u.fish/cst-logo.png" alt="Copperstate Tackle" width="36" height="36" decoding="async" /></span>' +
           '<span class="txt">' +
             '<span class="brand">Copperstate Tackle</span>' +
             '<span class="deal">' + headline + '</span>' +

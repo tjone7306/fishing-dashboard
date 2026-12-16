@@ -58,7 +58,8 @@
         body: payload,
         headers: { "Content-Type": "application/json" },
         keepalive: true,
-        mode: "cors"
+        mode: "cors",
+        priority: "low"
       }).catch(function () {});
     }
     // Coarse country / US-state from geojs.io (the same lookup the homepage visit beacon
@@ -89,26 +90,36 @@
       }
       return g;
     }
-    var ctl = null;
-    try { ctl = new AbortController(); } catch (e) {}
-    var timer = setTimeout(function () {
-      try { if (ctl) ctl.abort(); } catch (e) {}
-      send(null);
-    }, 1500);
     try { addEventListener("pagehide", function () { send(null); }, { once: true }); } catch (e) {}
-    try {
-      fetch("https://get.geojs.io/v1/ip/geo.json", {
-        method: "GET",
-        credentials: "omit",
-        cache: "no-store",
-        signal: ctl ? ctl.signal : undefined
-      })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (j) { clearTimeout(timer); send(toGeo(j)); })
-        .catch(function () { clearTimeout(timer); send(null); });
-    } catch (e) {
-      clearTimeout(timer);
-      send(null);
+    function start() {
+      if (sent) return;
+      var ctl = null;
+      try { ctl = new AbortController(); } catch (e) {}
+      var timer = setTimeout(function () {
+        try { if (ctl) ctl.abort(); } catch (e) {}
+        send(null);
+      }, 1500);
+      try {
+        fetch("https://get.geojs.io/v1/ip/geo.json", {
+          method: "GET",
+          credentials: "omit",
+          cache: "no-store",
+          priority: "low",
+          signal: ctl ? ctl.signal : undefined
+        })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) { clearTimeout(timer); send(toGeo(j)); })
+          .catch(function () { clearTimeout(timer); send(null); });
+      } catch (e) {
+        clearTimeout(timer);
+        send(null);
+      }
     }
+    function schedule() {
+      if (typeof requestIdleCallback === "function") requestIdleCallback(start, { timeout: 1500 });
+      else setTimeout(start, 0);
+    }
+    if (document.readyState === "complete") schedule();
+    else addEventListener("load", schedule, { once: true });
   } catch (e) {}
 })();

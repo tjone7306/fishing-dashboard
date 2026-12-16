@@ -8,14 +8,23 @@
 <link rel="icon" href="../favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Oswald headings: loaded without blocking first paint (system font until it arrives). -->
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="./css/paid.css">
+<link rel="modulepreload" href="./js/paid-config.js">
+<link rel="modulepreload" href="./js/pass.js">
+<link rel="modulepreload" href="./js/analytics.js">
+<link rel="modulepreload" href="./js/analytics-config.js">
 <style>
   main { max-width:520px; margin:0 auto; padding:16px 14px 40px; }
   label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:4px; }
   #msg { min-height:1.5em; }
   #msg:not(:empty) { color:var(--gold-soft); }
   ul { padding-left:20px; }
+  #features { min-height:96px; }
+  @media (max-width:350px) { #features { min-height:120px; } }
+  @media (min-width:560px) { #features { min-height:72px; } }
   li::marker { color:var(--gold); }
   #status-text b { color:var(--gold-2); }
   #who { margin:0 0 6px; }
@@ -42,8 +51,8 @@
   <div class="card" id="status-card" hidden>
     <p id="who" hidden>Signed in as <b class="b4u-name" id="who-name"></b></p>
     <div id="status-text"></div>
-    <p><a href="./3d.html"><button class="primary" type="button">Open 3D cross-sections</button></a>
-      <a href="./bite.html"><button type="button">Bite scores and best times</button></a></p>
+    <p><a class="btn primary" href="./3d.html">Open 3D cross-sections</a>
+      <a class="btn" href="./bite.html">Bite scores and best times</a></p>
     <button id="buy" type="button" hidden>Get the web pass</button>
     <button id="manage" type="button" hidden>Manage or cancel</button>
     <button id="signout" type="button">Sign out on this device</button>
