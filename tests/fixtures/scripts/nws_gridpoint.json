@@ -1,0 +1,14 @@
+{
+  "properties": {
+    "skyCover": {
+      "values": [
+        {"validTime": "2026-12-15T06:00:00-07:00/PT6H", "value": 10},
+        {"validTime": "2026-12-15T12:00:00-07:00/PT7H", "value": 20},
+        {"validTime": "2026-12-15T19:00:00-07:00/PT5H", "value": null},
+        {"validTime": "2026-12-16T00:00:00-07:00/P1D", "value": 30},
+        {"validTime": "2026-12-17T06:00:00-07:00/P1DT2H", "value": 50},
+        {"validTime": "2026-12-18T06:00:00-07:00/PT13H", "value": 70}
+      ]
+    }
+  }
+}

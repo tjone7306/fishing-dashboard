@@ -1,0 +1,23 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "S2B_MSIL2A_20261213T181451_R112_T12SUC_20261213T210000",
+      "properties": {
+        "datetime": "2026-12-13T18:14:51Z",
+        "platform": "Sentinel-2B",
+        "eo:cloud_cover": 6.5,
+        "s2:mgrs_tile": "12SUC",
+        "s2:processing_baseline": "05.11",
+        "s2:generation_time": "2026-12-13T21:00:00Z"
+      },
+      "assets": {
+        "visual": {"href": "https://pc.example.invalid/TCI.tif"},
+        "B04": {"href": "https://pc.example.invalid/B04.tif?existing=1"},
+        "B03": {"href": "https://pc.example.invalid/B03.tif"},
+        "B08": {"href": "https://pc.example.invalid/B08.tif"},
+        "SCL": {"href": "https://pc.example.invalid/SCL.tif"}
+      }
+    }
+  ]
+}

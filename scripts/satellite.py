@@ -337,7 +337,12 @@ def clarity(provider, group, grid10: Grid, ring, date_s: str) -> dict:
     if ok.sum() < MIN_WATER_PX:
         res["reason"] = "too few water pixels"
         return res
-    nir_med = float(np.nanmedian(vals["nir"][ok]))
+    nir_vals = vals["nir"][ok]
+    nir_good = nir_vals[np.isfinite(nir_vals)]
+    if nir_good.size == 0:
+        res["reason"] = "low signal"
+        return res
+    nir_med = float(np.median(nir_good))
     res["nir_median"] = round(nir_med, 4)
     if nir_med > GLINT_NIR_MAX:
         res["reason"] = "glint"

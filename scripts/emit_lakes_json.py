@@ -312,7 +312,8 @@ def next_tournament(events: list | None, today: date):
     return {"name": str(name), "date": d.isoformat()}
 
 
-def emit(html: str, overlay: dict | None = None, bs: dict | None = None, flows: dict | None = None) -> dict:
+def emit(html: str, overlay: dict | None = None, bs: dict | None = None, flows: dict | None = None,
+         now: datetime | None = None) -> dict:
     """`bs` / `flows` let refresh.py pass this run's full data: the homepage only embeds a
     minimal bs-data (no score, windows or pressure) and no flow numbers (app-only)."""
     overlay = overlay or {}
@@ -325,10 +326,15 @@ def emit(html: str, overlay: dict | None = None, bs: dict | None = None, flows: 
     except ValueError:
         today = date.today()
 
-    now = datetime.now().astimezone()
     generated = bs.get("generated")
     if not isinstance(generated, str) or not generated.strip():
-        generated = datetime.now().astimezone().isoformat(timespec="seconds")
+        generated = (now or datetime.now().astimezone()).isoformat(timespec="seconds")
+    if now is None:
+        try:
+            parsed_gen = datetime.fromisoformat(generated.replace("Z", "+00:00"))
+            now = parsed_gen if parsed_gen.tzinfo else datetime.now().astimezone()
+        except ValueError:
+            now = datetime.now().astimezone()
 
     today_row = None
     for row in bs.get("by_day") or []:
@@ -408,10 +414,25 @@ def emit(html: str, overlay: dict | None = None, bs: dict | None = None, flows: 
             asof = parse_badge_asof(asof_txt or "", source, today)
         below = None
         if below_txt:
-            msign = re.search(r'([+\u2212\-]\s*[\d.,]+)', below_txt)
-            below = num(msign.group(1) if msign else below_txt)
-            if below is not None and re.search(r"\babove\b", below_txt, re.I):
-                below = -abs(below)
+            if re.search(r"\bat\s+full\b", below_txt, re.I):
+                below = 0.0
+            else:
+                msign = re.search(r'([+\u2212\-])\s*([\d.,]+)', below_txt)
+                if msign:
+                    sign, mag = msign.group(1), num(msign.group(2))
+                    if mag is not None:
+                        if re.search(r"\babove\b", below_txt, re.I):
+                            below = 0.0 if mag == 0 else -abs(mag)
+                        elif re.search(r"\bbelow\b", below_txt, re.I):
+                            below = abs(mag)
+                        elif sign == "+":
+                            below = 0.0 if mag == 0 else -abs(mag)
+                        else:
+                            below = abs(mag)
+                else:
+                    val = num(below_txt)
+                    if val is not None:
+                        below = (0.0 if val == 0 else -abs(val)) if re.search(r"\babove\b", below_txt, re.I) else abs(val)
         is_live = bool(asof_txt) and asof_txt.lower().startswith("live")
         lakes.append(
             {

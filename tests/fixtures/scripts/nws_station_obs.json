@@ -1,0 +1,84 @@
+{
+  "features": [
+    {
+      "properties": {
+        "timestamp": "2026-12-15T18:53:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:km_h-1", "value": 18.52, "qualityControl": "V"},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": 29.63, "qualityControl": "V"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": 265, "qualityControl": "V"}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-15T17:53:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:m_s-1", "value": 4.6, "qualityControl": "V"},
+        "windGust": {"unitCode": "wmoUnit:m_s-1", "value": null, "qualityControl": "Z"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": 270, "qualityControl": "V"}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-15T16:53:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:kt", "value": 8.0, "qualityControl": "V"},
+        "windGust": {"unitCode": "wmoUnit:kt", "value": 15.0, "qualityControl": "Q"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": 250, "qualityControl": "V"}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-15T15:53:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:km_h-1", "value": 99.0, "qualityControl": "X"},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null, "qualityControl": "Z"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": 90, "qualityControl": "V"}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-15T15:20:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:km_h-1", "value": 14.8, "qualityControl": "V"},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null, "qualityControl": "Z"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": 280, "qualityControl": "V"}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-15T13:53:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:km_h-1", "value": 11.1, "qualityControl": "V"},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null, "qualityControl": "Z"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": 260, "qualityControl": "V"}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-15T12:53:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:km_h-1", "value": 9.3, "qualityControl": "V"},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null, "qualityControl": "Z"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": null, "qualityControl": "V"}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-15T11:53:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:km_h-1", "value": 7.4, "qualityControl": "V"},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null, "qualityControl": "Z"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": 180, "qualityControl": "V"}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-15T10:53:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:km_h-1", "value": 5.6, "qualityControl": "V"},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null, "qualityControl": "Z"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": 170, "qualityControl": "V"}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-15T09:53:00+00:00",
+        "windSpeed": {"unitCode": "wmoUnit:km_h-1", "value": 0.0, "qualityControl": "V"},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null, "qualityControl": "Z"},
+        "windDirection": {"unitCode": "wmoUnit:degree_(angle)", "value": 0, "qualityControl": "V"}
+      }
+    }
+  ]
+}

@@ -317,20 +317,20 @@ def alamo_status(below_target):
 def alamo_rel_txt(below_target, nd=1):
     """Uncapped feet relative to the 1,125 ft USACE target. Pass below_target only."""
     below = below_target
-    if below < 0:
-        return f"+{abs(below):.{nd}f} ft above target"
     if abs(below) < 0.05:
         return "at target"
+    if below < 0:
+        return f"+{abs(below):.{nd}f} ft above target"
     return f"{below_txt(below, nd)} ft below target"
 
 
 def alamo_full_txt(below, nd=1):
     """Feet relative to full pool (top of conservation, 1,160.4 ft). Pass the conservation
     `below` (ALAMO_CONSERVATION_FT − elevation). Above full means the lake is in the flood pool."""
-    if below < 0:
-        return f"+{abs(below):.{nd}f} ft above full"
     if abs(below) < 0.05:
         return "at full"
+    if below < 0:
+        return f"+{abs(below):.{nd}f} ft above full"
     return f"{below_txt(below, nd)} ft below full"
 
 
@@ -467,7 +467,8 @@ def num(s):
 # ---------------------------------------------------------------- sources
 def get_cap():
     d = fetch_json("https://azr-prod-rsg-dmz-app-waterqualityweb.azurewebsites.net/api/opslakepleasant")
-    rt = datetime.fromisoformat(d["RecordTime"]).replace(tzinfo=MST)
+    rt = datetime.fromisoformat(d["RecordTime"].replace("Z", "+00:00"))
+    rt = rt.astimezone(MST) if rt.tzinfo else rt.replace(tzinfo=MST)
     elev = float(d["LP_Elev"])
     v = dict(elev=elev, pct=round(float(d["LP_PercentFull"])), stor=float(d["LP_Volume"]),
              below=FULL_POOL["pleasant"] - elev, cfs_in=round(float(d["PP_Flow"])),
@@ -585,14 +586,14 @@ def deg2dir(d):
     return DIRS[int((d % 360) / 22.5 + 0.5) % 16]
 
 
-def parse_metar(raw):
+def parse_metar(raw, now=None):
     obs = []
+    now = now or datetime.now(timezone.utc)
     for line in raw.splitlines():
         m = re.search(r"KPHX (\d{2})(\d{2})(\d{2})Z", line)
         if not m:
             continue
         dd, hh, mm = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        now = datetime.now(timezone.utc)
         t = now.replace(day=1, hour=hh, minute=mm, second=0, microsecond=0)
         # resolve day within the last 2 days
         for back in range(0, 3):
@@ -604,7 +605,7 @@ def parse_metar(raw):
         a = re.search(r" A(\d{4})", line)
         if a:
             o["alt"] = int(a.group(1)) / 100
-        tt = re.search(r" (M?\d{2})/(M?\d{2}) ", line)
+        tt = re.search(r" (M?\d{2})/(M?\d{2})(?:\s|$)", line)
         if tt:
             c = int(tt.group(1).replace("M", "-"))
             o["temp"] = round(c * 9 / 5 + 32)
@@ -792,11 +793,13 @@ def build_bs(old_bs):
     # sky cover per local hour
     sky = {}
     for v in grid["skyCover"]["values"]:
+        if v.get("value") is None:
+            continue
         start, dur = v["validTime"].split("/")
         t0 = datetime.fromisoformat(start).astimezone(MST)
-        hrs = int(re.search(r"(\d+)H", dur).group(1)) if "H" in dur else 1
+        hrs = int(re.search(r"(\d+)H", dur).group(1)) if "H" in dur else 0
         days = int(re.search(r"P(\d+)D", dur).group(1)) if "D" in dur.split("T")[0] else 0
-        for k in range(days * 24 + hrs):
+        for k in range((days * 24 + hrs) or 1):
             tt = t0 + timedelta(hours=k)
             sky[(tt.date(), tt.hour)] = v["value"]
     # Forecast-day pressure trends: NWS publishes no pressure forecast and weather.json carries only the
@@ -1709,13 +1712,16 @@ def main():
         prev_doc = json.loads((ROOT / "lakes.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         prev_doc = {}
-    prev_flows = {lk.get("key"): lk.get("flows") or {} for lk in prev_doc.get("lakes", []) if isinstance(lk, dict)}
+    prev_lakes = {lk.get("key"): lk for lk in prev_doc.get("lakes", []) if isinstance(lk, dict) and lk.get("key")}
+    prev_flows = {k: lk.get("flows") or {} for k, lk in prev_lakes.items()}
     flow_vals = {}
     for k in LAKES7:
         if k in vals:
             flow_vals[k] = {"in": vals[k].get("cfs_in"), "out": vals[k].get("cfs_out")}
         elif k in prev_flows:
             flow_vals[k] = {"in": prev_flows[k].get("inflow_cfs"), "out": prev_flows[k].get("outflow_cfs")}
+        if k not in vals and k not in asof_iso and prev_lakes.get(k, {}).get("data_as_of"):
+            asof_iso[k] = prev_lakes[k]["data_as_of"]
     doc = emitter.emit(h, asof_iso, bs=bs, flows=flow_vals)
     for lk in doc["lakes"]:
         k = lk["key"]
@@ -1727,6 +1733,8 @@ def main():
         lk["storage_af"] = int(sm.group(1).replace(",", "")) if sm else None
         lk["status"] = pm.group(1) if pm else None
         lk["source_ok"] = k not in failed
+        if k in failed:
+            lk["is_live"] = False
         _n = active_level_note(k, vals[k]["pct"] if k in vals else lk.get("percent_full"))
         lk["level_note"] = _n["text"] if _n else None
         if k == "alamo" and "alamo" in vals:
@@ -1737,7 +1745,12 @@ def main():
             lk["conservation_pool_ft"] = ALAMO_CONSERVATION_FT
             lk["pct_of_conservation"] = a["pct_cons"]
             lk["status"] = alamo_status(a["below_target"])[1]
-        # keep last-good data_as_of for failed sources (badge-derived)
+        elif k == "alamo" and k in prev_lakes:
+            pa = prev_lakes[k]
+            for f in ("percent_of_target_raw", "target_pool_ft", "conservation_pool_ft", "pct_of_conservation"):
+                if f in pa:
+                    lk[f] = pa[f]
+        # keep last-good data_as_of for failed sources (previous lakes.json, else badge-derived)
         stale = k in failed
         try:
             asof = lk.get("data_as_of") or ""
@@ -1755,12 +1768,10 @@ def main():
         # this is ft below full pool = 1,160.4 − elevation. Then require complete values.
         if k in vals:
             lk["below_full_ft"] = round(vals[k]["below"], 2)
-        elif k == "alamo" and isinstance(lk.get("below_full_ft"), (int, float)):
-            # Source failed: value was parsed from the card ("−30.9 ft below full"), which
-            # emit_lakes_json reads as negative. Positive = below full.
-            m_el = re.search(r'<span class="lk-elev">[^·]*·\s*([^<]*)</span>', c)
-            if m_el and "below full" in m_el.group(1):
-                lk["below_full_ft"] = abs(lk["below_full_ft"])
+        elif (k in prev_lakes and isinstance(prev_lakes[k].get("below_full_ft"), (int, float))
+              and not isinstance(prev_lakes[k].get("below_full_ft"), bool)
+              and prev_lakes[k].get("elevation_ft") == lk.get("elevation_ft")):
+            lk["below_full_ft"] = prev_lakes[k]["below_full_ft"]
         # Guard: >100% only when the lake is really above full pool (e.g. Alamo in the flood
         # pool), never because it is above an operational target below full pool.
         if (k in vals and isinstance(lk.get("percent_full"), (int, float)) and lk["percent_full"] > 100
