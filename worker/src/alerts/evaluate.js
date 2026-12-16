@@ -149,10 +149,13 @@ export async function buildMessage(env, row, sub, extra = {}) {
 }
 
 /** Send one message on one channel. {ok} | {skip: reason} | {retry: reason}. */
-export async function sendOn(env, s, channel, acct, built, now) {
+export async function sendOn(env, s, channel, acct, built, now, budget = null) {
   const { msg } = built;
+  // budget (the cron run only): outbound requests left this run. Not enough = {wait}: nothing sent, try next run.
+  const spend = (n) => { if (!budget) return true; if (budget.left < n) return false; budget.left -= n; return true; };
   if (channel === 'email') {
     if (!acct.email) return { skip: 'no_email' };
+    if (!spend(1)) return { wait: 'fetch_budget' };
     try {
       await s.email(env, { to: acct.email, ...alertEmail(built) });
       return { ok: true };
@@ -161,6 +164,7 @@ export async function sendOn(env, s, channel, acct, built, now) {
   if (channel === 'push') {
     const subs = await listPush(env, acct.id);
     if (!subs.length) return { skip: 'no_device' };
+    if (!spend(subs.length)) return { wait: 'fetch_budget' };
     let ok = false, gone = 0;
     const db = alertsDb(env), marks = [];
     for (const p of subs) {
@@ -175,6 +179,7 @@ export async function sendOn(env, s, channel, acct, built, now) {
   }
   if (channel === 'apns') {
     const devs = await apnsDevices(env, acct.id);
+    if (!spend(devs.length)) return { wait: 'fetch_budget' };
     for (const d of devs) { const r = await s.apns(env, d, msg, now, s.fx).catch(() => ({ ok: false })); if (r.ok) return { ok: true }; }
     return { skip: 'apns_unavailable' };
   }
@@ -208,7 +213,8 @@ async function dropFallen(env, row) {
 export async function deliverQueued(env, now, s, scored = {}, scoredDay = null) {
   const db = alertsDb(env);
   const today = phxDate(now);
-  const out = { sent: 0, skipped: 0, retried: 0, failed: 0, deferred: 0, expired: 0, dropped: 0 };
+  const out = { sent: 0, skipped: 0, retried: 0, failed: 0, deferred: 0, expired: 0, dropped: 0, waiting: 0 };
+  const budget = { left: limitFrom(env, 'ALERTS_FETCH_BUDGET', LIMITS.fetchPerRun) - 1 }; // 1 = the score file
   const caps = channelCaps(env);
   // A run that died mid-send leaves 'sending' rows: they go back to the queue once their lease ends.
   const [, sel, ...usedRes] = await db.batch([
@@ -249,8 +255,11 @@ export async function deliverQueued(env, now, s, scored = {}, scoredDay = null) 
     let r;
     try {
       const built = await buildMessage(env, { ...row, score }, sub, { verdict: sc.verdict, best: sc.best, today });
-      r = await sendOn(env, s, row.channel, acct, built, now);
+      r = await sendOn(env, s, row.channel, acct, built, now, budget);
     } catch (e) { r = { retry: 'send_error' }; } // one bad row must not stop everyone behind it
+    // Out of outbound requests: leave it claimed. The 10-minute lease ends before the next hourly run, which takes
+    // it back into the queue (no extra D1 call, no attempt used).
+    if (r.wait) { out.waiting++; continue; }
     if (r.ok) { await setStatus(env, row.id, 'sent', null, now, { attempt: true }); used[row.channel] = (used[row.channel] || 0) + 1; out.sent++; }
     else if (r.skip) { await giveUp(env, row, 'skipped', r.skip, now, true); out.skipped++; }
     else if (row.attempts + 1 >= LIMITS.attempts) { await giveUp(env, row, 'failed', r.retry, now, true); out.failed++; }

@@ -55,7 +55,7 @@ results, visible focus rings, reduced-motion respected. Every Worker string goes
 | `VAPID_SUBJECT` | var, optional | support mailto | contact the push services see |
 | `ALERTS_CRON_SECRET` | **secret**, optional | unset | enables `POST /alerts/run`; unset = that route is 404 |
 | `ALERTS_SCORES_URL` | var, optional | `<SITE_ORIGIN>/lake/az/bite-statewide.json` | score file (https only, or localhost for dev) |
-| `ALERTS_MAX_PER_DAY` / `ALERTS_EMAIL_DAILY_CAP` / `ALERTS_PUSH_DAILY_CAP` / `ALERTS_PER_RUN` / `ALERTS_D1_BUDGET` | var, optional | 3 / 50 / 5000 / 120 / 40 | limit overrides |
+| `ALERTS_MAX_PER_DAY` / `ALERTS_EMAIL_DAILY_CAP` / `ALERTS_PUSH_DAILY_CAP` / `ALERTS_PER_RUN` / `ALERTS_D1_BUDGET` / `ALERTS_FETCH_BUDGET` | var, optional | 3 / 50 / 5000 / 120 / 40 / 40 | limit overrides |
 | `ALERTS_DB` | D1 binding, optional | falls back to `CHAT_DB` | alerts tables live in the chat database |
 | `RESEND_API_KEY`, `EMAIL_FROM`, `HMAC_SECRET` | existing | — | reused (email helper, unsubscribe signatures) |
 
@@ -129,6 +129,11 @@ push and APNs senders are all injectable.
 one call; checked in their docs Dec 15 2026). A run makes 5 calls, plus 1 per email and 3 per push, and stops at
 `ALERTS_D1_BUDGET` (40): about 35 emails or 11 pushes an hour on Free. The rest go out in the next runs. On
 Workers Paid set it to about 900.
+
+**Outbound budget.** Workers Free also allows only 50 outbound requests (subrequests) per invocation, shared with the other cron jobs: the score file, one per
+email, one per browser for a push. A run stops sending at `ALERTS_FETCH_BUDGET` (40). An alert that does not fit
+stays claimed under its 10-minute lease and goes out in the next run, without using a retry; the score re-check,
+quiet hours and the end of its day still apply. On Workers Paid set both budgets to about 900.
 
 **Schedule.** It runs from the Worker's existing hourly cron (`scheduled()`), only while
 `SOCIAL_ALERTS = "on"`: no new paid resource, no queue. The 15-minute cron for fishing hours is
@@ -227,6 +232,7 @@ Worker (`cd worker && npx vitest run`):
 | `alerts-delivery.test.js` | score re-check, lost and failed sends, caps, push browsers, test sends, clean-up |
 | `alerts-off.test.js` | unsubscribe links, "off sticks" while an alert waits, off always allowed |
 | `alerts-season.test.js` | 90 days of hourly runs with jumpy scores and random failures; every promise checked on every send |
+| `alerts-fetch-budget.test.js` | outbound request budget: under the limit every run, every browser once, no retry used |
 | `alerts-d1.test.js` | the same SQL on Cloudflare's own local D1 engine |
 
 Paid pages (`cd paid/test && npm install`, then from the root `node --test paid/test/alerts*.test.mjs`):

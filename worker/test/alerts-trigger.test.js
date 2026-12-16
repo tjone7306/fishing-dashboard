@@ -117,9 +117,9 @@ describe('limits', () => {
     expect(sent).toEqual([35, 35, 10, 0, 0]);
     expect(new Set(o.mail.map((m) => m.to)).size).toBe(80);
   });
-  it('the budget holds with push browsers too, and ALERTS_D1_BUDGET raises it', async () => {
+  it('the budget holds with push browsers too, and ALERTS_D1_BUDGET (with ALERTS_FETCH_BUDGET) raises it', async () => {
     for (const [budget, want] of [[undefined, 11], ['900', 30]]) {
-      const t = world({ ...PUSH_ENV, ALERTS_D1_BUDGET: budget }), o = outbox();
+      const t = world({ ...PUSH_ENV, ALERTS_D1_BUDGET: budget, ALERTS_FETCH_BUDGET: budget }), o = outbox();
       for (let i = 0; i < 30; i++) { const m = await person(t); device(t, m, 'a' + i); device(t, m, 'b' + i); sub(t, m, 'saguaro', 70, { channels: 'push' }); }
       t.db.calls = 0;
       expect((await run(t, { saguaro: 80 }, o)).sent).toBe(want);

@@ -39,6 +39,8 @@ export const LIMITS = Object.freeze({
   perRun: 120,                        // alerts queued, and deliveries handled, per evaluator run at most
   d1PerRun: 40,                       // D1 calls one run may make (a batch is one call): Cloudflare allows 50 per
                                       // invocation on Workers Free, 1,000 on Paid; the other cron jobs share it
+  fetchPerRun: 40,                    // outbound requests one run may make (score file + one per email + one per push
+                                      // browser): Workers Free allows 50 subrequests per invocation, Paid 1,000
   emailPerDay: 50,                    // global email cap per day (Resend free tier is 100/day, shared with sign-in)
   pushPerDay: 5000,                   // global push cap per day
   writes: [{ n: 30, win: 3600 }],     // subscription / prefs / push writes per account
