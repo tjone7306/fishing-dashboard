@@ -1,19 +1,8 @@
 {
-  "generated": "2026-12-16T22:59:16-07:00",
-  "today": "2026-12-16",
+  "generated": "2026-12-17T03:55:26-07:00",
+  "today": "2026-12-17",
   "schema_version": 1,
   "events": [
-    {
-      "lake": "bartlett",
-      "date_start": "2026-12-16",
-      "date_end": "2026-12-16",
-      "name": "Midweek Bass Anglers Grudge Match — Bartlett Lake, open to non-members",
-      "series": "Midweek Bass Anglers",
-      "organizer": "Midweek Bass Anglers of Arizona",
-      "launch_ramp": null,
-      "source_url": "https://midweekbassaz.com/tournament-highlights",
-      "source_url_internal": "Annual third-Wednesday-of-December rule; Dec 16, 2026 is a Wednesday. The page header 'December 17, 2026' is last year's (Dec 17, 2025) results, not this year's date. Start time not published."
-    },
     {
       "lake": "alamo",
       "date_start": "2026-12-19",
