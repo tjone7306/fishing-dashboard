@@ -638,7 +638,8 @@
   .am-map-chg:hover,.am-map-chg:focus{background:rgba(94,180,231,.22);color:#fff;outline:none}
   @media(max-width:420px){.am-map-head{padding:8px 8px 5px}.am-map-title{font-size:10.5px;letter-spacing:1.5px}.am-map-chg{padding:4px 8px;font-size:10.5px;min-height:24px}}
   .am-map-canvas{position:relative;flex:1;min-height:220px;overflow:hidden;background:#0a1420}
-  .am-map-canvas .am-map-img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center}
+  .am-map-canvas .am-map-img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+  .am-map-canvas .am-map-img[hidden]{display:none!important}
   .am-map-canvas .am-map-svg{display:block;position:absolute;inset:0;width:100%;height:100%}
   .am-map-foot{padding:5px 10px 8px;font-size:10px;color:#aec3d8;letter-spacing:.3px;text-align:center;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
@@ -851,7 +852,7 @@
             <button class="am-map-chg" id="am-map-chg" type="button" aria-label="Change map layer">Change</button>
           </div>
           <div class="am-map-canvas" id="am-map-canvas">
-            <img class="am-map-img" id="am-map-img" alt="Top-down lake map" loading="eager" decoding="async" width="600" height="440" />
+            <img class="am-map-img" id="am-map-img" alt="Top-down lake map" hidden loading="eager" decoding="async" width="600" height="440" />
           </div>
           <div class="am-map-foot" id="am-map-foot">Top-down · Not for navigation.</div>
         </section>
@@ -1218,6 +1219,9 @@
     // Remove any previous inline SVG mounts, keep the <img>.
     var prev = cvs.querySelectorAll('svg.am-map-svg'); for(var i=0;i<prev.length;i++) prev[i].remove();
     var foot = $('am-map-foot');
+    if(!layer){ layer = (lk && lk.satellite && lk.satellite.latest_url) ? 'satellite' : 'map'; }
+    if(layer==='satellite' && !(lk && lk.satellite && lk.satellite.latest_url)){ layer = 'map'; }
+    window.__am_layer = layer;
     if(layer==='satellite'){
       var url = lk && lk.satellite && lk.satellite.latest_url;
       if(url && img){ img.src = url; img.hidden=false; img.alt='Satellite view of '+(lk.name||'the lake'); }
@@ -1322,7 +1326,7 @@
     if(!active) return;
     renderHeader(active);
     renderPills(lakes, active.key);
-    renderMap(active, (window.__am_layer||'map'));
+    renderMap(active, (window.__am_layer||null));
     renderStrip(active);
     renderAirCard(active, bs && bs.by_day && bs.by_day[0]);
     renderBiteAside(active && active.key ? {score:active.bite_score, best_window: (bs&&bs.fishing_today&&bs.fishing_today.best_window), reason: (bs&&bs.fishing_today&&bs.fishing_today.reason)} : null, bs && bs.by_day && bs.by_day.find(function(d){return d.is_today;}));
@@ -1359,7 +1363,7 @@
     var layers = ['map','satellite'];
     btn.addEventListener('click', function(ev){
       ev.preventDefault();
-      var cur = window.__am_layer || 'map';
+      var cur = window.__am_layer || 'satellite';
       var next = layers[(layers.indexOf(cur)+1) % layers.length];
       window.__am_layer = next;
       var lk = getLake(); if(lk) renderMap(lk, next);
