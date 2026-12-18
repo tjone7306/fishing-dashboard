@@ -45,6 +45,7 @@
   a{color:var(--accent);text-decoration:none}
   a:hover,a:focus{text-decoration:underline}
   .wrap{max-width:1080px;margin:0 auto;padding:20px 16px 64px}
+  @media(max-width:420px){.wrap{padding:12px 10px 48px}}
   /* header */
   header{margin-bottom:20px}
   header h1{margin:0 0 4px;font-size:1.5rem;font-weight:700;letter-spacing:-.2px}
@@ -578,7 +579,8 @@
   .am-pill.am-pill-more{color:var(--muted)}
   .am-days-row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:2px 0 10px;padding:1px 0}
   .am-days-row::-webkit-scrollbar{display:none}
-  .am-day{flex:1 1 0;min-width:52px;background:var(--surface);border:1px solid var(--border);border-radius:11px;color:var(--text);padding:7px 2px 8px;text-align:center;font:600 .85rem/1.1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;cursor:pointer}
+  .am-day{flex:1 1 0;min-width:44px;background:var(--surface);border:1px solid var(--border);border-radius:11px;color:var(--text);padding:7px 2px 8px;text-align:center;font:600 .85rem/1.1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;cursor:pointer}
+  @media(max-width:420px){.am-days-row{gap:4px}.am-day{min-width:40px;padding:7px 1px 8px;font-size:.78rem}.am-day .am-day-lbl{font-size:.68rem;letter-spacing:.6px}.am-day .am-day-score{font-size:.98rem}}
   .am-day:hover,.am-day:focus{border-color:var(--accent);outline:none}
   .am-day .am-day-lbl{display:block;font-size:.72rem;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
   .am-day .am-day-score{display:block;font-size:1.05rem;font-weight:800;line-height:1;color:var(--text)}
@@ -590,10 +592,11 @@
   .am-day .am-day-score.skip{color:#e2655f}
 
   .am-main-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}
-  @media(max-width:480px){.am-main-grid{grid-template-columns:1fr 0.9fr;gap:9px}}
+  @media(max-width:480px){.am-main-grid{grid-template-columns:minmax(0,1.05fr) minmax(0,0.95fr);gap:8px}}
+  @media(max-width:400px){.am-main-grid{gap:6px}}
   .am-col{display:flex;flex-direction:column;gap:12px;min-width:0}
   .am-left-col{min-width:0}
-  .am-right-col{display:flex}
+  .am-right-col{display:flex;min-width:0}
 
   .am-card{background:rgba(8,13,21,.55);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;color:#eaf1f8;min-width:0}
   .am-card-kicker{font-size:11.5px;letter-spacing:2px;text-transform:uppercase;color:#cfe0f0;margin-bottom:6px;font-weight:600}
@@ -628,15 +631,16 @@
   .am-airtemp-foot .hx-now-d{font-size:12px;color:#eaf1f8;display:block}
 
   .am-right-col{min-width:0}
-  .am-mapcard{display:flex;flex-direction:column;flex:1;padding:0;overflow:hidden;min-height:260px}
-  .am-map-head{display:flex;justify-content:space-between;align-items:center;padding:10px 12px 6px;flex-shrink:0}
-  .am-map-title{font-size:11.5px;letter-spacing:2px;text-transform:uppercase;color:#cfe0f0;font-weight:600}
-  .am-map-chg{background:rgba(94,180,231,.14);border:1px solid rgba(94,180,231,.4);color:#cfe0f0;border-radius:999px;font:600 11px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:5px 10px;cursor:pointer;min-height:26px;letter-spacing:.3px}
+  .am-mapcard{display:flex;flex-direction:column;flex:1;padding:0;overflow:hidden;min-height:260px;min-width:0;background:#0a1420}
+  .am-map-head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:9px 10px 6px;flex-shrink:0;min-width:0}
+  .am-map-title{font-size:11.5px;letter-spacing:2px;text-transform:uppercase;color:#cfe0f0;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .am-map-chg{flex-shrink:0;background:rgba(94,180,231,.14);border:1px solid rgba(94,180,231,.4);color:#cfe0f0;border-radius:999px;font:600 11px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:5px 10px;cursor:pointer;min-height:26px;letter-spacing:.3px}
   .am-map-chg:hover,.am-map-chg:focus{background:rgba(94,180,231,.22);color:#fff;outline:none}
-  .am-map-canvas{position:relative;flex:1;min-height:200px;overflow:hidden;background:#0a1420}
-  .am-map-canvas .am-map-img,.am-map-canvas .am-map-svg{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
-  .am-map-canvas svg.am-map-svg{preserveAspectRatio:xMidYMid slice}
-  .am-map-foot{padding:5px 12px 9px;font-size:10.5px;color:#aec3d8;letter-spacing:.3px;text-align:center;flex-shrink:0}
+  @media(max-width:420px){.am-map-head{padding:8px 8px 5px}.am-map-title{font-size:10.5px;letter-spacing:1.5px}.am-map-chg{padding:4px 8px;font-size:10.5px;min-height:24px}}
+  .am-map-canvas{position:relative;flex:1;min-height:220px;overflow:hidden;background:#0a1420}
+  .am-map-canvas .am-map-img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center}
+  .am-map-canvas .am-map-svg{display:block;position:absolute;inset:0;width:100%;height:100%}
+  .am-map-foot{padding:5px 10px 8px;font-size:10px;color:#aec3d8;letter-spacing:.3px;text-align:center;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
   .am-strip{display:grid;grid-template-columns:1.8fr 1fr 1fr;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:10px 12px;margin:10px 0 12px;align-items:stretch}
   @media(max-width:520px){.am-strip{grid-template-columns:1fr 1fr;gap:10px;padding:10px}.am-strip .am-metric:first-child{grid-column:1/-1}}
@@ -676,14 +680,30 @@
   .hx-hero{background:radial-gradient(circle 30px at 82% 22%,#f5efd6 0%,#f5efd6 68%,rgba(245,239,214,0) 72%),radial-gradient(circle 84px at 82% 22%,rgba(255,244,216,.32) 0%,rgba(255,244,216,0) 70%),radial-gradient(135% 78% at 46% 103%,rgba(255,214,130,.5) 0%,rgba(224,122,68,.10) 40%,rgba(224,122,68,0) 68%),linear-gradient(180deg,#181b3a 0%,#2c2b56 26%,#5d3f63 46%,#9c5560 62%,#c8633f 76%,#ef9a44 89%,#f4b65c 100%);position:relative;width:100%;min-height:0;border-radius:18px;overflow:hidden;border:1.5px solid #52657b;font-family:'Oswald',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#eaf1f8;margin:4px 0 6px}
   .hx-scrim{position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,11,18,.72),rgba(7,11,18,.28) 46%,rgba(7,11,18,.04) 70%),linear-gradient(180deg,rgba(7,11,18,.40),rgba(7,11,18,0) 30%,rgba(7,11,18,.16) 60%,rgba(7,11,18,.86) 100%)}
   .hx-layer{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:0;padding:14px 14px 14px;gap:12px}
-  .hx-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-  .hx-brand{display:flex;align-items:center;gap:10px}
+  @media(max-width:420px){.hx-layer{padding:12px 10px 12px;gap:10px}}
+  .hx-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0}
+  .hx-brand{display:flex;align-items:center;gap:10px;min-width:0;flex-shrink:1}
+  @media(max-width:420px){.hx-brand{gap:8px}.hx-mark{width:36px;height:36px;border-radius:9px}.hx-hero h1.hx-nm{font-size:18px}.hx-sub{font-size:10.5px;letter-spacing:2px}}
   .hx-mark{width:42px;height:42px;border-radius:11px;object-fit:cover;flex-shrink:0;border:1px solid rgba(255,255,255,.14);box-shadow:0 1px 5px rgba(0,0,0,.35)}
   .hx-hero h1.hx-nm{font-size:21px;font-weight:600;letter-spacing:.5px;color:#fff;line-height:1;margin:0;text-shadow:0 1px 10px rgba(0,0,0,.5)}
   .hx-sub{font-size:12px;letter-spacing:2.4px;color:#f5b44c;text-transform:uppercase;margin-top:4px}
-  .hx-hero .date{display:block;text-align:right;background:none;border:0;padding:0;letter-spacing:0;font-size:13.5px;color:#eef4fa;text-shadow:0 1px 8px rgba(0,0,0,.6)}
-  .hx-hero .updated{margin-top:3px;text-align:right;font-size:12px;color:#cdd8e4;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+  .hx-hero .hx-top > div:nth-child(2){min-width:0;max-width:52%;text-align:right}
+  .hx-hero .date{display:block;text-align:right;background:none;border:0;padding:0;letter-spacing:0;font-size:13.5px;color:#eef4fa;text-shadow:0 1px 8px rgba(0,0,0,.6);overflow-wrap:anywhere}
+  .hx-hero .date .date-long{display:inline}
+  .hx-hero .date .date-short{display:none}
+  .hx-hero .updated{margin-top:3px;text-align:right;font-size:12px;color:#cdd8e4;text-shadow:0 1px 6px rgba(0,0,0,.6);overflow-wrap:anywhere}
   .hx-hero .updated b{color:#fff;font-weight:500}
+  .hx-hero .updated .updated-long{display:inline}
+  .hx-hero .updated .updated-short{display:none}
+  @media(max-width:520px){
+    .hx-hero .hx-top > div:nth-child(2){max-width:60%}
+    .hx-hero .date{font-size:12px;letter-spacing:.2px}
+    .hx-hero .date .date-long{display:none}
+    .hx-hero .date .date-short{display:inline}
+    .hx-hero .updated{font-size:11px;line-height:1.3}
+    .hx-hero .updated .updated-long{display:none}
+    .hx-hero .updated .updated-short{display:inline}
+  }
   
   .hx-kick{font-size:12px;letter-spacing:2.6px;text-transform:uppercase;color:#dbe6f1;text-shadow:0 1px 6px rgba(0,0,0,.7)}
   .hx-hl{font-size:44px;font-weight:600;line-height:1.03;color:#fff;margin:3px 0 0;text-shadow:0 2px 20px rgba(0,0,0,.7)}
@@ -763,8 +783,8 @@
         </div>
       </div>
       <div>
-        <span class="date" id="date-badge">Friday, December 18, 2026</span>
-        <div class="updated">Last updated <b>Friday, December 18, 2026 at 12:00 PM MST</b></div>
+        <span class="date" id="date-badge"><span class="date-long">Friday, December 18, 2026</span><span class="date-short">Fri Dec 18</span></span>
+        <div class="updated"><span class="updated-long">Last updated <b>Friday, December 18, 2026 at 12:00 PM MST</b></span><span class="updated-short">Updated <b>12:00 PM MST</b></span></div>
       </div>
     </div>
 
@@ -895,6 +915,44 @@
       </div>
     </div>
 </section>
+
+<!-- Pick line + status chips: between TODAY'S HOURLY and 7-Day Outlook, matching the app layout.
+     The 7-Day Outlook's JS fills #fcst-pick-summary (which is the span inside #fcst-pick-line); we
+     moved #fcst-pick-line here so the pick line sits right under the hourly curve, next to the
+     BEST TIME / GO? / WIND / RAMPS chips. -->
+<div class="fcst-pick-line am-pick-line" id="fcst-pick-line" style="margin:8px 0 10px"><span aria-hidden="true">🎯</span> <b>Pick:</b> <span id="fcst-pick-summary">Loading week ahead…</span></div>
+<section class="am-chipstrip" id="am-chipstrip" aria-label="Today at a glance">
+  <div class="am-chipbox" data-k="best"><div class="am-mk">Best time</div><div class="am-cv" id="am-chip-best">—</div></div>
+  <div class="am-chipbox go" data-k="go"><div class="am-mk">Go?</div><div class="am-cv" id="am-chip-go" data-tier="tough">—</div></div>
+  <div class="am-chipbox" data-k="wind"><div class="am-mk">Wind</div><div class="am-cv" id="am-chip-wind">—</div></div>
+  <div class="am-chipbox" data-k="ramps"><div class="am-mk">Ramps</div><div class="am-cv" id="am-chip-ramps">—</div></div>
+</section>
+<script>
+/* Wire the chipstrip + the between-sections Pick line from the same data the hero already uses. */
+(function(){
+  function $(id){return document.getElementById(id);}
+  function tierClass(v){v=(v||'').toLowerCase();return ['peak','good','fair','tough','skip'].indexOf(v)>=0?v:'tough';}
+  function readBs(){try{var el=$('bs-data');return el?JSON.parse(el.textContent):null;}catch(e){return null;}}
+  function fill(){
+    var bs=readBs(); if(!bs) return;
+    var today=(bs.by_day||[]).find(function(d){return d.is_today;})||(bs.by_day||[])[0];
+    var ft=bs.fishing_today||{};
+    var best=(ft.best_window&&ft.best_window.text)||(today&&today.best_window_text)||'—';
+    $('am-chip-best').textContent=best;
+    var go=$('am-chip-go');
+    var verdict=(today&&(today.verdict||today.tier))||'';
+    go.textContent=verdict?verdict.toUpperCase():'—';
+    go.className='am-cv '+tierClass(today&&today.tier);
+    var w=$('am-chip-wind');
+    var ws=(ft.wind_mph!=null?ft.wind_mph:(today&&today.wind_mph));
+    var wd=(ft.wind_dir||(today&&today.wind_dir)||'');
+    w.textContent=(ws!=null)?((wd?wd+' ':'')+Math.round(ws)+' mph'):'—';
+    var ramps=(ft.ramps_text||(today&&today.ramps_text)||'see cards');
+    $('am-chip-ramps').textContent=ramps;
+  }
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',fill);} else{fill();}
+})();
+</script>
 <script id="airnow-js">
 /* B4UAirNow: honest current air temperature (Tim, Dec 15 2026: "I don't want to be lying").
    Same rules as the iOS app (Shared/Weather/AirTempNow.swift):
@@ -1179,7 +1237,10 @@
         }
         var wrap = document.createElement('div'); wrap.innerHTML = txt;
         var svg = wrap.querySelector('svg'); if(!svg){ if(img){img.src=src;img.hidden=false;} return; }
-        svg.setAttribute('preserveAspectRatio','xMidYMid slice');
+        /* "meet" fits the whole lake into the card. The card background is set to the
+           same color as the SVG's own background rect (#0a1420), so the aspect-ratio
+           letterbox is the same color as the map and is invisible. */
+        svg.setAttribute('preserveAspectRatio','xMidYMid meet');
         svg.setAttribute('class','am-map-svg');
         svg.setAttribute('aria-label','Top-down map of '+(lk.name||'the lake'));
         svg.removeAttribute('width'); svg.removeAttribute('height');
@@ -1336,7 +1397,6 @@
       <!-- 7 day tiles populated by JS below -->
     </div>
     <div id="fcst-detail" class="fcst-detail" aria-live="polite"></div>
-    <div class="fcst-pick-line" id="fcst-pick-line"><span aria-hidden="true">🎯</span> <b>Pick:</b> <span id="fcst-pick-summary">Loading week ahead…</span></div>
   </div>
 
   <script>

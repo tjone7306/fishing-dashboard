@@ -388,6 +388,16 @@ PUBLIC_FORBIDDEN = (
     (r"data-snap-cfs|data-flow-row|data-flow=", "flow numbers"),
     (r'<span class="k">Ramps</span>', "Ramps row"), (r"data-wind=", "wind row"),
     (r'class="bsf"', "bite score factor breakdown"),
+    # b4u.fish is free + ad-supported (Dec 18 2026): the paid gate hook and the "Web pass · free
+    # trial" footer link must never reach a public page. These guards also protect against a future
+    # refresh or an accidental edit reintroducing the upsell.
+    (r"<!--\s*b4u-paid-hook\s*-->", "paid gate hook comment"),
+    (r'/paid/js/gate\.js', "paid gate.js script"),
+    (r'href="/paid/pass\.html"', "web pass footer link"),
+    (r'(?i)\bfree\s+trial\b', "free trial copy"),
+    (r'(?i)\bweb\s+pass\b', "web pass copy"),
+    (r'(?i)\b7\s*days?\s+free\b', "7 days free copy"),
+    (r'(?i)\btry\s+free\b', "try free copy"),
 )
 PUBLIC_BS_KEYS = ("generated", "version", "today_date", "today_hourly", "by_day")
 PUBLIC_HOUR_KEYS = ("h", "temp")
@@ -1635,9 +1645,14 @@ def main():
     today_row = bs["by_day"][0]
 
     # header
-    h = sub1(r'(id="date-badge">)[^<]*(</span>)', rf'\g<1>{NOW.strftime("%A, %B ")}{NOW.day}, {NOW.year}\g<2>', h, "date badge")
-    upd = f'{NOW.strftime("%A, %B ")}{NOW.day}, {NOW.year} at {hm12(NOW)} MST'
-    h = sub1(r'(<div class="updated">Last updated <b>)[^<]*(</b></div>)', rf'\g<1>{upd}\g<2>', h, "last updated")
+    date_long  = f'{NOW.strftime("%A, %B ")}{NOW.day}, {NOW.year}'
+    date_short = f'{NOW.strftime("%a %b ")}{NOW.day}'
+    h = sub1(r'(<span class="date-long">)[^<]*(</span>)',  rf'\g<1>{date_long}\g<2>',  h, "date badge (long)")
+    h = sub1(r'(<span class="date-short">)[^<]*(</span>)', rf'\g<1>{date_short}\g<2>', h, "date badge (short)")
+    upd = f'{date_long} at {hm12(NOW)} MST'
+    upd_short = f'{hm12(NOW)} MST'
+    h = sub1(r'(<span class="updated-long">Last updated <b>)[^<]*(</b></span>)', rf'\g<1>{upd}\g<2>', h, "last updated (long)")
+    h = sub1(r'(<span class="updated-short">Updated <b>)[^<]*(</b></span>)', rf'\g<1>{upd_short}\g<2>', h, "last updated (short)")
     # Page gets the minimal block only; the full `bs` feeds lakes.json (emitter.emit below).
     h = sub1(r'(<script id="bs-data" type="application/json">).*?(</script>)',
              lambda m: m.group(1) + json.dumps(public_bs(bs), ensure_ascii=False) + m.group(2), h, "bs-data")
