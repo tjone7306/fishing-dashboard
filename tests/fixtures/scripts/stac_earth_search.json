@@ -1,0 +1,98 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "S2A_12SUC_20261214_0_L2A",
+      "properties": {
+        "datetime": "2026-12-14T18:24:51Z",
+        "platform": "sentinel-2a",
+        "eo:cloud_cover": 78.5,
+        "s2:mgrs_tile": "12SUC",
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "updated": "2026-12-14T22:00:00Z"
+      },
+      "assets": {
+        "visual": {"href": "s3://sentinel-cogs/sentinel-s2-l2a-cogs/12/S/UC/2026/12/S2A_12SUC_20261214_0_L2A/TCI.tif"},
+        "red": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/B04.tif", "raster:bands": [{"scale": 0.0001, "offset": -0.1}]},
+        "green": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/B03.tif", "raster:bands": [{"scale": 0.0001}]},
+        "nir": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/B08.tif", "raster:bands": [{"scale": 0.0001}]},
+        "scl": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/SCL.tif"}
+      }
+    },
+    {
+      "id": "S2B_12SUC_20261212_0_L2A",
+      "properties": {
+        "datetime": "2026-12-12T18:24:50Z",
+        "platform": "sentinel-2b",
+        "eo:cloud_cover": 12.0,
+        "s2:mgrs_tile": "12SUC",
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "updated": "2026-12-12T20:00:00Z"
+      },
+      "assets": {
+        "visual": {"href": "https://example.invalid/old_TCI.tif"},
+        "red": {"href": "https://example.invalid/old_B04.tif", "raster:bands": [{"scale": 0.0001}]},
+        "green": {"href": "https://example.invalid/old_B03.tif", "raster:bands": [{"scale": 0.0001}]},
+        "nir": {"href": "https://example.invalid/old_B08.tif", "raster:bands": [{"scale": 0.0001}]},
+        "scl": {"href": "https://example.invalid/old_SCL.tif"}
+      }
+    },
+    {
+      "id": "S2B_12SUC_20261212_1_L2A",
+      "properties": {
+        "datetime": "2026-12-12T18:24:53Z",
+        "platform": "sentinel-2b",
+        "eo:cloud_cover": 4.2,
+        "s2:mgrs_tile": "12SUC",
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "updated": "2026-12-12T23:30:00Z"
+      },
+      "assets": {
+        "visual": {"href": "https://example.invalid/new_TCI.tif"},
+        "red": {"href": "https://example.invalid/new_B04.tif", "raster:bands": [{"scale": 0.0001}]},
+        "green": {"href": "https://example.invalid/new_B03.tif", "raster:bands": [{"scale": 0.0001}]},
+        "nir": {"href": "https://example.invalid/new_B08.tif", "raster:bands": [{"scale": 0.0001}]},
+        "scl": {"href": "https://example.invalid/new_SCL.tif"}
+      }
+    },
+    {
+      "id": "S2B_12SVC_20261212_0_L2A",
+      "properties": {
+        "datetime": "2026-12-12T18:24:55Z",
+        "platform": "sentinel-2b",
+        "eo:cloud_cover": 8.0,
+        "s2:mgrs_tile": "12SVC",
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": false,
+        "updated": "2026-12-12T23:31:00Z"
+      },
+      "assets": {
+        "visual": {"href": "s3://bucket/tile2_TCI.tif"},
+        "red": {"href": "s3://bucket/tile2_B04.tif", "raster:bands": [{"scale": 0.0001}]},
+        "green": {"href": "s3://bucket/tile2_B03.tif", "raster:bands": [{"scale": 0.0001}]},
+        "nir": {"href": "s3://bucket/tile2_B08.tif", "raster:bands": [{"scale": 0.0001}]},
+        "scl": {"href": "s3://bucket/tile2_SCL.tif"}
+      }
+    },
+    {
+      "id": "S2A_12SUC_20261209_0_L2A",
+      "properties": {
+        "datetime": "2026-12-09T18:24:53Z",
+        "platform": "sentinel-2a",
+        "eo:cloud_cover": null,
+        "s2:mgrs_tile": "12SUC",
+        "s2:processing_baseline": "03.01"
+      },
+      "assets": {
+        "visual": {"href": "https://example.invalid/nocc_TCI.tif"},
+        "red": {"href": "https://example.invalid/nocc_B04.tif"},
+        "green": {"href": "https://example.invalid/nocc_B03.tif"},
+        "nir": {"href": "https://example.invalid/nocc_B08.tif"},
+        "scl": {"href": "https://example.invalid/nocc_SCL.tif"}
+      }
+    }
+  ]
+}

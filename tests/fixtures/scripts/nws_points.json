@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "gridId": "PSR",
+    "gridX": 154,
+    "gridY": 77,
+    "observationStations": "https://api.weather.gov/gridpoints/PSR/154,77/stations"
+  }
+}

@@ -104,6 +104,8 @@ def to_mph(q: dict | None) -> float | None:
     if q.get("qualityControl") in ("X", "Q"):
         return None
     v = float(q["value"])
+    if v < 0:
+        return None
     unit = (q.get("unitCode") or "").lower()
     if "km_h" in unit:
         return v * 0.621371
@@ -442,10 +444,10 @@ def _recent(prev: dict | None, now: datetime) -> bool:
         return False
 
 
-def compute_all(lakes: dict, prev: dict | None = None, log=print) -> dict:
+def compute_all(lakes: dict, prev: dict | None = None, log=print, now: datetime | None = None) -> dict:
     """lakes: {key: (lat, lon)}; prev: {key: last published wind object}. Never raises."""
     prev = prev or {}
-    now = datetime.now(timezone.utc)
+    now = now or datetime.now(timezone.utc)
     out = {}
     try:
         cache = load_cache()

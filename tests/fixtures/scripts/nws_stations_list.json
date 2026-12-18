@@ -1,0 +1,28 @@
+{
+  "features": [
+    {
+      "geometry": {"type": "Point", "coordinates": [-112.083, 33.688]},
+      "properties": {"stationIdentifier": "KDVT", "name": "Phoenix, Phoenix-Deer Valley Municipal Airport"}
+    },
+    {
+      "geometry": {"type": "Point", "coordinates": [-112.374, 33.535]},
+      "properties": {"stationIdentifier": "KLUF", "name": "Luke Air Force Base"}
+    },
+    {
+      "geometry": {"type": "Point", "coordinates": [-112.221, 33.890]},
+      "properties": {"stationIdentifier": "PLSA3", "name": "Lake Pleasant North"}
+    },
+    {
+      "geometry": {"type": "Point", "coordinates": [-111.911, 33.623]},
+      "properties": {"stationIdentifier": "KSDL", "name": "Scottsdale Airport"}
+    },
+    {
+      "geometry": {"type": "Point", "coordinates": [-112.012, 33.434]},
+      "properties": {"stationIdentifier": "KPHX", "name": "Phoenix Sky Harbor"}
+    },
+    {
+      "geometry": {"type": "Point", "coordinates": [null, null]},
+      "properties": {"stationIdentifier": "BAD1", "name": "Missing Coordinates"}
+    }
+  ]
+}
