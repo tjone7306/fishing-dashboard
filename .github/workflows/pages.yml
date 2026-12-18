@@ -109,42 +109,87 @@ jobs:
         with:
           path: _site
 
+      # deploy-pages has no artifact_id input (v4 and v5 both look the artifact up by name, once,
+      #   through the Actions artifact service). That listing is eventually consistent: for a short
+      #   time after a successful upload it can still answer "Found 0 artifact(s)", and the action
+      #   then fails with "No artifacts named github-pages were found". Between Dec 8 and Dec 17
+      #   2026 the first lookup missed in 13 of 148 uploads. Back-to-back retries re-read the same
+      #   stale listing (run 50059053562: 3 tries within 1.3 s of the upload, all missed), so every
+      #   retry below waits first: 5, 15, 30, then 60 s (about 110 s in total; the longest lag
+      #   reported upstream is about 46 s). A deploy that works on the first try waits for nothing.
+      # Retry only the deploy, never the upload: a second github-pages artifact in the same run
+      #   makes the lookup fail with "Multiple artifacts". Do not gate on the REST artifacts API
+      #   either: it is a different listing and can show the artifact before deploy-pages can.
+      # Upstream: https://github.com/actions/deploy-pages/issues/451 (retries can go once a
+      #   release includes a lookup retry, PR 455, or an artifact_id input, PR 399).
       - name: Deploy to GitHub Pages
         id: deployment
         if: steps.check.outputs.changed == 'true'
         uses: actions/deploy-pages@v4
         continue-on-error: true
 
-      # deploy-pages@v4 sometimes cannot see the artifact that upload-pages-artifact just
-      #   uploaded ("Found 0 artifact(s)" / "No artifacts named github-pages were found").
-      #   This failed 15 pages runs since Dec 8 2026, including the dded8bc push on Dec 14.
-      #   Retry the deploy (the artifact is the same) up to two more times before failing.
+      - name: Wait 5s before the 2nd try
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 5
+
       - name: Retry deploy to GitHub Pages (2nd try)
         id: deployment2
-        if: steps.check.outputs.changed == 'true' && steps.deployment.outcome == 'failure'
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
         continue-on-error: true
 
+      - name: Wait 15s before the 3rd try
+        if: steps.deployment2.outcome == 'failure'
+        run: sleep 15
+
       - name: Retry deploy to GitHub Pages (3rd try)
         id: deployment3
-        if: steps.check.outputs.changed == 'true' && steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
+        if: steps.deployment2.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Wait 30s before the 4th try
+        if: steps.deployment3.outcome == 'failure'
+        run: sleep 30
+
+      - name: Retry deploy to GitHub Pages (4th try)
+        id: deployment4
+        if: steps.deployment3.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Wait 60s before the 5th try
+        if: steps.deployment4.outcome == 'failure'
+        run: sleep 60
+
+      - name: Retry deploy to GitHub Pages (5th try)
+        id: deployment5
+        if: steps.deployment4.outcome == 'failure'
         uses: actions/deploy-pages@v4
         continue-on-error: true
 
       - name: Deploy result
         id: result
         if: steps.check.outputs.changed == 'true'
+        env:
+          OUTCOMES: >-
+            ${{ steps.deployment.outcome }}
+            ${{ steps.deployment2.outcome }}
+            ${{ steps.deployment3.outcome }}
+            ${{ steps.deployment4.outcome }}
+            ${{ steps.deployment5.outcome }}
+          # Each try runs only if the one before it failed, so the last URL set is the one that counts.
+          PAGE_URL: ${{ steps.deployment5.outputs.page_url || steps.deployment4.outputs.page_url || steps.deployment3.outputs.page_url || steps.deployment2.outputs.page_url || steps.deployment.outputs.page_url }}
         run: |
           set -u
-          ok=false
-          for o in "${{ steps.deployment.outcome }}" "${{ steps.deployment2.outcome }}" "${{ steps.deployment3.outcome }}"; do
-            [ "$o" = "success" ] && ok=true
-          done
-          url="${{ steps.deployment.outputs.page_url }}${{ steps.deployment2.outputs.page_url }}${{ steps.deployment3.outputs.page_url }}"
-          echo "page_url=$url" >> "$GITHUB_OUTPUT"
-          if [ "$ok" = true ]; then
-            echo "Deployed to GitHub Pages."
-          else
-            echo "::error::Deploy to GitHub Pages failed after 3 tries."
-            exit 1
-          fi
+          echo "Deploy outcomes: $OUTCOMES"
+          echo "page_url=$PAGE_URL" >> "$GITHUB_OUTPUT"
+          case " $OUTCOMES " in
+            *" success "*)
+              echo "Deployed to GitHub Pages."
+              ;;
+            *)
+              echo "::error::Deploy to GitHub Pages failed after 5 tries."
+              exit 1
+              ;;
+          esac
