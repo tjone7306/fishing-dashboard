@@ -182,6 +182,21 @@ class RefreshOffline(unittest.TestCase):
             self.assertIsNotNone(lk["elevation_ft"], lk["key"])
             self.assertIsNotNone(lk["lat"], lk["key"])
 
+    def test_level_trend_fields_null_when_history_is_unavailable(self):
+        """Here the SRP dated report fetch fails (no network), USACE returns no series and the temp site
+        has no snapshot file: the refresh still completes, the existing fields are intact and the two
+        7-day fields are present and null. The run then starts the snapshot file."""
+        self.assertEqual(self.rc, 0)
+        self.assertTrue(any(m.startswith("WARN level history SRP unavailable") for m in self.log), self.log)
+        doc = json.loads((self.site / "lakes.json").read_text(encoding="utf-8"))
+        for lk in doc["lakes"]:
+            self.assertEqual(list(lk)[-2:], ["level_change_7d_ft", "level_trend_7d"], lk["key"])
+            self.assertIsNone(lk["level_change_7d_ft"], lk["key"])
+            self.assertIsNone(lk["level_trend_7d"], lk["key"])
+        hist = json.loads((self.site / "scripts/data/level_history.json").read_text(encoding="utf-8"))["lakes"]
+        self.assertEqual({k: [p[1] for p in v] for k, v in hist.items()},
+                         {lk["key"]: [lk["elevation_ft"]] for lk in doc["lakes"]})
+
     def test_sitemap_matches_indexable_pages(self):
         locs = site_audit.sitemap_locs(self.site)
         self.assertEqual(sorted(locs), sorted(site_audit.INDEXABLE.values()))
