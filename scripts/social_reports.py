@@ -37,13 +37,16 @@ failed nothing is written. Secrets are never printed (keys are scrubbed from eve
 from __future__ import annotations
 
 import argparse
+import contextlib
 import html
 import http.client
 import json
+import math
 import os
 import re
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -62,6 +65,11 @@ MIN_TEXT = 15
 MIN_CONFIDENCE = 0.7
 NGRAM = 8
 MAX_RESULTS = 15
+# The workflow step is killed after 5 minutes (and then nothing is written). Stop starting new lakes after
+# TIME_BUDGET_S so a slow API costs only the remaining lakes: they keep their previous fresh tips.
+# Worst case = TIME_BUDGET_S + one lake (3 calls x HTTP_TIMEOUT_S) = 260 s.
+TIME_BUDGET_S = 200
+HTTP_TIMEOUT_S = 20
 UA = "b4u.fish-social-reports (github.com/tjone7306/fishing-dashboard)"
 
 # The 7 site lakes. key = lakes.json `key` (also refresh.py LAKES7); page = lake/az/<page>/ slug.
@@ -101,8 +109,11 @@ PLATFORM_LABEL = {"youtube": "YouTube", "x": "X"}
 
 # Product rule (Tim): never mention water temperature anywhere. Any tip that talks about temperature is
 # dropped outright (on the site "temperature" means air temperature, which tips have no business stating).
+# Wording that states the water's warmth without the word ("cold water", "as the water warms up") counts too.
+_WARMTH = r"(?:warm|cool|cold|chill|heat)\w*|hot|hotter|hottest|frigid|icy"
 BANNED_RE = re.compile(
     r"(?i)\btemps?\b|\btemperatures?\b|[°º]|\bdegrees?\b|\bdeg\b|\b\d{2}\s*f\b|thermocline|\bthermometer"
+    rf"|\b(?:{_WARMTH})\s+(?:\w+\s+)?waters?\b|\bwaters?\s+(?:\w+\s+)?(?:{_WARMTH})\b"
 )
 # A tip must name a technique: bait/lure, depth, structure, time of day, retrieve or presentation.
 TECHNIQUE_RE = re.compile(
@@ -220,7 +231,7 @@ class SourceAdapter:
 class Http:
     """Tiny JSON-over-HTTP client. Tests replace it with a fake; nothing here runs in tests."""
 
-    def __init__(self, secrets=(), timeout=25):
+    def __init__(self, secrets=(), timeout=HTTP_TIMEOUT_S):
         self.secrets = tuple(s for s in secrets if s)
         self.timeout = timeout
 
@@ -275,8 +286,10 @@ class YouTubeAdapter(SourceAdapter):
             "relevanceLanguage": "en", "regionCode": "US", "maxResults": MAX_RESULTS, "safeSearch": "moderate",
             "key": self.key})
         ids = []
-        for it in (res or {}).get("items") or []:
-            vid = ((it or {}).get("id") or {}).get("videoId")
+        found = res.get("items") if isinstance(res, dict) else None
+        for it in found if isinstance(found, list) else []:
+            ident = it.get("id") if isinstance(it, dict) else None
+            vid = ident.get("videoId") if isinstance(ident, dict) else None
             if isinstance(vid, str) and re.fullmatch(r"[A-Za-z0-9_-]{6,20}", vid) and vid not in ids:
                 ids.append(vid)
         if not ids:
@@ -289,16 +302,19 @@ class YouTubeAdapter(SourceAdapter):
 def parse_videos(doc, since, now):
     """videos.list response -> [SourceItem] inside [since, now + 1 h]. Malformed entries are skipped."""
     out = []
-    for it in (doc or {}).get("items") or []:
+    found = doc.get("items") if isinstance(doc, dict) else None
+    for it in found if isinstance(found, list) else []:
         if not isinstance(it, dict):
             continue
-        vid, sn = it.get("id"), it.get("snippet") or {}
+        vid, sn = it.get("id"), it.get("snippet")
+        if not isinstance(sn, dict):
+            continue
         if not (isinstance(vid, str) and re.fullmatch(r"[A-Za-z0-9_-]{6,20}", vid)):
             continue
         pub = parse_time(sn.get("publishedAt"))
         if pub is None or pub < since or pub > now + timedelta(hours=1):
             continue
-        lang = (sn.get("defaultAudioLanguage") or sn.get("defaultLanguage") or "en").lower()
+        lang = str(sn.get("defaultAudioLanguage") or sn.get("defaultLanguage") or "en").lower()
         if not lang.startswith("en"):
             continue
         creator = html.unescape(str(sn.get("channelTitle") or "")).strip()
@@ -431,15 +447,16 @@ def confidence(v):
     if isinstance(v, bool):
         return 0.0
     if isinstance(v, (int, float)):
-        return float(v)
+        # Only a 0-1 score counts: NaN, infinity, a percent or a 1-10 score is not trusted (= dropped).
+        return float(v) if math.isfinite(v) and 0 <= v <= 1 else 0.0
     if isinstance(v, str):
         return CONFIDENCE_WORDS.get(v.strip().lower(), 0.0)
     return 0.0
 
 
 def clean_text(t):
-    t = re.sub(r"\s+", " ", str(t or "")).strip()
-    return t
+    """Whitespace-collapsed string; anything that is not a string (list, dict, number) becomes ""."""
+    return re.sub(r"\s+", " ", t).strip() if isinstance(t, str) else ""
 
 
 def tip_problem(text, species, item):
@@ -467,7 +484,8 @@ def select_tips(lake_key, raw_tips, items, now):
     since = now - timedelta(days=WINDOW_DAYS)
     candidates = []
     for t in raw_tips:
-        item = by_ref.get(str(t.get("ref") or t.get("video_id") or ""))
+        ref = t.get("ref") or t.get("video_id")
+        item = by_ref.get(ref) if isinstance(ref, str) else None
         if item is None:
             continue  # cites a post we did not send for this lake
         if t.get("about_this_lake") is not True or not lake_match(lake_key, item):
@@ -512,7 +530,7 @@ def validate(doc):
         return ["document is not an object"]
     if set(doc) != {"schema", "generated", "lakes"}:
         errs.append(f"top-level keys must be schema, generated, lakes (got {sorted(doc)})")
-    if doc.get("schema") != SCHEMA or isinstance(doc.get("schema"), bool):
+    if type(doc.get("schema")) is not int or doc["schema"] != SCHEMA:
         errs.append("schema must be 1")
     if parse_time(doc.get("generated")) is None:
         errs.append("generated must be an ISO-8601 time with a zone")
@@ -577,13 +595,17 @@ def load_previous(path):
     return doc if not validate(doc) else None
 
 
-def build_report(adapters, summarizer, now, previous=None):
+def build_report(adapters, summarizer, now, previous=None, secrets=(), budget_s=TIME_BUDGET_S,
+                 clock=time.monotonic):
     """Returns (doc, ok_lakes). doc is None when every lake failed (write nothing)."""
     since = now - timedelta(days=WINDOW_DAYS)
     prev_lakes = (previous or {}).get("lakes") or {}
     lakes, ok = {}, 0
+    started = clock()
     for key in LAKE_KEYS:
         try:
+            if clock() - started > budget_s:
+                raise SourceError("time budget used up")
             items = []
             for ad in adapters:
                 items += [i for i in ad.search(key, since, now) if lake_match(key, i)]
@@ -594,7 +616,8 @@ def build_report(adapters, summarizer, now, previous=None):
         except Exception as e:  # noqa: BLE001 - one lake's failure never sinks the others
             carried = fresh_tips((prev_lakes.get(key) or {}).get("tips"), now)
             lakes[key] = {"tips": carried}
-            log(f"{key}: source/summary failed ({e}); kept {len(carried)} previous tip(s)")
+            log(f"{key}: source/summary failed ({type(e).__name__}: {e}); kept {len(carried)} previous tip(s)",
+                secrets)
     if ok == 0:
         return None, 0
     return {"schema": SCHEMA, "generated": iso(now), "lakes": lakes}, ok
@@ -604,9 +627,14 @@ def write_atomic(path, doc):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".social_reports.", suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)  # never leave a half-written temp file next to the data file
+        raise
 
 
 def make_summarizer(env, http):
@@ -653,7 +681,7 @@ def run(env, out=OUT, now=None, force=False, http=None, summarizer=None, adapter
         if x.enabled(env):
             adapters.append(x)
     try:
-        doc, ok = build_report(adapters, summarizer, now, previous)
+        doc, ok = build_report(adapters, summarizer, now, previous, secrets)
     except Exception as e:  # noqa: BLE001 - never fail the workflow
         log(f"unexpected error {type(e).__name__}: {e}; nothing written", secrets)
         return 0
@@ -664,7 +692,11 @@ def run(env, out=OUT, now=None, force=False, http=None, summarizer=None, adapter
     if errs:
         log(f"built report is invalid ({errs[:3]}); nothing written", secrets)
         return 0
-    write_atomic(out, doc)
+    try:
+        write_atomic(out, doc)
+    except OSError as e:
+        log(f"could not write {out} ({type(e).__name__}: {e}); nothing written", secrets)
+        return 0
     log(f"wrote {out} ({sum(len(v['tips']) for v in doc['lakes'].values())} tips, {ok}/{len(LAKES)} lakes fresh)")
     return 0
 
@@ -684,7 +716,13 @@ def main(argv=None):
         errs = validate(doc)
         print("valid" if not errs else "invalid:\n  " + "\n  ".join(errs))
         return 1 if errs else 0
-    return run(dict(os.environ), out=a.out, force=a.force)
+    try:
+        return run(dict(os.environ), out=a.out, force=a.force)
+    except Exception as e:  # noqa: BLE001 - whatever happens, the daily refresh must not fail because of us
+        env = os.environ
+        log(f"unexpected error {type(e).__name__}: {e}; ignored",
+            [(env.get(k) or "").strip() for k in ("YOUTUBE_API_KEY", "OPENAI_API_KEY", "X_BEARER_TOKEN")])
+        return 0
 
 
 if __name__ == "__main__":

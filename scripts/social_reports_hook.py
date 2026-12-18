@@ -119,8 +119,16 @@ def main(argv=None, now=None):
     ap.add_argument("--site-dir", required=True)
     ap.add_argument("--force-on", action="store_true")
     a = ap.parse_args(argv)
+    try:
+        return _run(a, now or datetime.now(timezone.utc))
+    except Exception as e:  # noqa: BLE001 - scripts/build_site.sh runs with set -e: a problem here must
+        # never block a site deploy. Pages already written stay valid (each write is one whole page).
+        print(f"social reports hook: skipped after an error ({type(e).__name__}: {e})")
+        return 0
+
+
+def _run(a, now):
     site = pathlib.Path(a.site_dir)
-    now = now or datetime.now(timezone.utc)
     cfg = site / "paid" / "js" / "paid-config.js"
     on = a.force_on or (cfg.exists() and flag_on(cfg.read_text(encoding="utf-8")))
     doc = load_doc(site / "data" / "social_reports.json") if on else None

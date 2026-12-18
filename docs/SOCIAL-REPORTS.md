@@ -170,8 +170,8 @@ python3 scripts/social_reports_hook.py --site-dir _site --force-on
    - Lakes with 0 matching posts skip the LLM call entirely.
 3. **Post-LLM deterministic checks** (the LLM is never trusted):
    - Cited `ref` must match one of the `SourceItem`s actually sent for that lake; `platform`, `creator`, `url`, and `published` are always copied from the API item, never from the LLM.
-   - Requires `about_this_lake: true`, `confidence >= 0.7` (skips `"low"`), and a non-empty `technique`.
-   - Tip text must be `15–140` chars, contain a recognized fishing technique (`TECHNIQUE_RE`), have no quote marks, URLs, `@handles`, or `#hashtags`, and contain no temperature terms (`BANNED_RE`).
+   - Requires `about_this_lake: true`, `confidence >= 0.7` (skips `"low"`), and a non-empty `technique`. Confidence counts only as the words high/medium or a number from 0 to 1 (NaN, a percent or a 1-10 score is dropped). `text`, `species`, `technique` and `ref` must be plain strings.
+   - Tip text must be `15–140` chars, contain a recognized fishing technique (`TECHNIQUE_RE`), have no quote marks, URLs, `@handles`, or `#hashtags`, and contain no temperature terms (`BANNED_RE`), which includes wording that states the water's warmth without the word ("cold water", "as the water warms up").
    - **No-copy rule**: rejects any tip sharing any **8-word consecutive run** (case- and punctuation-insensitive) with any source post sent for that lake.
    - Caps at `2` tips per source post and `3` tips total per lake (prioritizing highest confidence first, then sorting output newest-first).
 4. **Never breaks `daily-refresh.yml`**:
@@ -179,6 +179,10 @@ python3 scripts/social_reports_hook.py --site-dir _site --force-on
    - Missing secrets exit `0` cleanly before calling any API.
    - One lake failing keeps that lake's prior tips that are still within 14 days; if every lake fails, nothing is written.
    - API keys are scrubbed from every error/log line.
+   - Time budget: after `TIME_BUDGET_S` (200 s) no new lake is started; the remaining lakes keep their previous fresh tips and the file is still written, so a slow API never runs into the step's 5-minute limit (worst case 200 s + one lake of 3 calls x 20 s).
+   - The script exits `0` on any unexpected error, including a failed write (no half-written temp file is left behind).
+   - `scripts/social_reports_hook.py` (run by `scripts/build_site.sh` under `set -e`) also always exits `0`, so it can never block a site deploy.
+   - If every lake fails nothing is written, so the next refresh slot tries again (each try costs up to 707 YouTube units; 9 slots a day stay under the 10,000 free units).
 
 ---
 

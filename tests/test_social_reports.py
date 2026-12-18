@@ -585,5 +585,229 @@ class PageHook(unittest.TestCase):
         self.assertLess(sh.index("social_reports_hook.py"), sh.rindex("deployed-hash.txt"))
 
 
+class Hardening(unittest.TestCase):
+    """Dec 18 2026 review: junk from either API, odd summarizer replies and slow or failing runs."""
+
+    GOOD = "Drop-shot green pumpkin plastics along 20 ft bluff walls at first light."
+
+    def raw(self, it, **kw):
+        t = {"text": self.GOOD, "species": "bass", "technique": "lure", "ref": it.ref, "about_this_lake": True,
+             "confidence": "high"}
+        t.update(kw)
+        return [t]
+
+    def select(self, **kw):
+        it = item("Saguaro Lake bass", "Arizona fishing report")
+        with contextlib.redirect_stderr(io.StringIO()):
+            return sr.select_tips("saguaro", self.raw(it, **kw), [it], NOW)
+
+    def test_good_tip_baseline(self):
+        self.assertEqual(len(self.select()), 1)
+
+    def test_only_a_zero_to_one_score_or_a_word_counts_as_confidence(self):
+        for good in ("high", "medium", " High ", 0.7, 0.95, 1, 1.0):
+            self.assertEqual(len(self.select(confidence=good)), 1, good)
+        for bad in (float("nan"), float("inf"), 95, 7, -1, 0.69, "low", "sure", None, True, [0.9], {"v": 1}):
+            self.assertEqual(self.select(confidence=bad), [], repr(bad))
+
+    def test_non_string_fields_from_the_summarizer_are_dropped(self):
+        for kw in ({"text": [self.GOOD]}, {"text": {"t": self.GOOD}}, {"text": 12345678901234567890},
+                   {"species": ["largemouth bass"]}, {"species": {"a": 1}}, {"species": 7},
+                   {"technique": ["lure"]}, {"technique": 1}, {"ref": ["youtube:vid0000001"]}, {"ref": 5},
+                   {"about_this_lake": "true"}, {"about_this_lake": 1}):
+            self.assertEqual(self.select(**kw), [], kw)
+
+    def test_water_warmth_wording_is_dropped_like_the_word_itself(self):
+        it = item("Saguaro Lake bass", "Arizona")
+        for text in ("Bass hold deep in the cold water; drag a jig on main-lake points.",
+                     "Fish shallow flats with a jig once the water warms up after lunch.",
+                     "Throw a jerkbait over points now that the water has cooled off.",
+                     "Slow-roll a swimbait in the warmer water at the backs of coves.",
+                     "Cooling waters push shad to the points; throw a crankbait there.",
+                     "Bass sit on the thermocline; drop-shot the deep points.",
+                     "Surface temp is up, so throw topwater on rocky points."):
+            self.assertEqual(sr.tip_problem(text, "bass", it), "temperature", text)
+        for text in ("Fish clear water on rocky points with a drop shot at first light.",
+                     "After a cold front, slow down and drag a jig on deep points.",
+                     "Hot bite at dawn on topwater poppers around the marina docks.",
+                     "Work shallow water along the tules with a white spinnerbait."):
+            self.assertIsNone(sr.tip_problem(text, "bass", it), text)
+
+    def test_junk_api_replies_never_raise(self):
+        for doc in ([], "x", 5, {"items": "x"}, {"items": {"a": 1}}, {"items": [{"id": "abcdefgh1", "snippet": []}]},
+                    {"items": [{"id": "abcdefgh1", "snippet": "s"}]},
+                    {"items": [{"id": "abcdefgh1", "snippet": {"publishedAt": 5, "channelTitle": "C", "title": "T"}}]},
+                    {"items": [{"id": "abcdefgh1", "snippet": {"publishedAt": "2026-12-12T15:04:00Z", "title": "T",
+                                                               "channelTitle": "C", "defaultLanguage": 7}}]}):
+            self.assertEqual(sr.parse_videos(doc, SINCE, NOW), [], doc)
+
+        class Junk:
+            def __init__(self, res):
+                self.res = res
+
+            def get_json(self, url, params):
+                return self.res
+
+        for res in (None, [], "x", {"items": "x"}, {"items": [None, 1, "a", {"id": "x"}, {"id": {"videoId": 5}}]}):
+            self.assertEqual(sr.YouTubeAdapter(Junk(res), FAKE_YT).search("saguaro", SINCE, NOW), [], res)
+
+    def test_schema_number_must_be_the_integer_one(self):
+        for bad in (1.0, "1", None, [1], True, 0, 2):
+            self.assertNotEqual(sr.validate(dict(fixture("social_reports_valid.json"), schema=bad)), [], repr(bad))
+
+    def test_validate_never_raises_on_junk(self):
+        good = fixture("social_reports_valid.json")
+        junk = [None, 1, "x", [], {}, {"a": 1}, [[]], 1.5, True]
+        for j in junk:
+            self.assertNotEqual(sr.validate(j), [], repr(j))
+            for path in ("lakes", "lakes.saguaro", "lakes.saguaro.tips", "lakes.saguaro.tips.0",
+                         "lakes.saguaro.tips.0.text", "lakes.saguaro.tips.0.species", "lakes.saguaro.tips.0.source",
+                         "lakes.saguaro.tips.0.source.platform", "lakes.saguaro.tips.0.source.creator",
+                         "lakes.saguaro.tips.0.source.url", "lakes.saguaro.tips.0.source.published", "generated"):
+                d = json.loads(json.dumps(good))
+                node, parts = d, path.split(".")
+                for part in parts[:-1]:
+                    node = node[int(part)] if part.isdigit() else node[part]
+                last = parts[-1]
+                node[int(last) if last.isdigit() else last] = j
+                errs = sr.validate(d)  # must answer, never raise, whatever sits anywhere in the file
+                self.assertIsInstance(errs, list)
+                if not isinstance(j, (str, dict, list)) or path.endswith(("source", "tips.0", "saguaro", "generated")):
+                    self.assertNotEqual(errs, [], (path, j))
+
+    def test_time_budget_stops_new_lakes_and_keeps_their_previous_tips(self):
+        prev = fixture("social_reports_valid.json")
+        ticks = iter([0, 0, 10, 500, 500, 500, 500, 500])  # start, then one reading per lake
+
+        class Adapter(sr.SourceAdapter):
+            platform = "youtube"
+            seen = []
+
+            def search(self, lake_key, since, now):
+                self.seen.append(lake_key)
+                return []
+
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            doc, ok = sr.build_report([Adapter()], sr.Summarizer(), NOW, prev, budget_s=200,
+                                      clock=lambda: next(ticks))
+        self.assertEqual(Adapter.seen, ["pleasant", "roosevelt"])  # the other 5 never called the API
+        self.assertEqual(ok, 2)
+        self.assertEqual(doc["lakes"]["alamo"], prev["lakes"]["alamo"])  # carried over, still fresh
+        self.assertEqual(len(doc["lakes"]["saguaro"]["tips"]), 1)         # its stale tip is not carried
+        self.assertEqual(sr.validate(doc), [])
+        self.assertIn("time budget used up", err.getvalue())
+        self.assertLess(sr.TIME_BUDGET_S + 3 * sr.HTTP_TIMEOUT_S, 5 * 60)  # inside the workflow's 5 minutes
+
+    def test_unexpected_errors_are_scrubbed_and_one_lake_only(self):
+        class Boom(sr.SourceAdapter):
+            platform = "youtube"
+
+            def search(self, lake_key, since, now):
+                if lake_key == "canyon":
+                    raise RuntimeError(f"bad url ...key={FAKE_YT}")
+                return []
+
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        rc, err = run_quiet(ENV, out=d / "data" / "social_reports.json", now=NOW, http=FakeHttp(), adapters=[Boom()])
+        self.assertEqual(rc, 0)
+        self.assertNotIn(FAKE_YT, err)
+        self.assertIn("canyon: source/summary failed (RuntimeError", err)
+        self.assertEqual(len(json.loads((d / "data" / "social_reports.json").read_text())["lakes"]), 7)
+
+    def test_unwritable_output_exits_zero_and_leaves_no_temp_file(self):
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        (d / "data").mkdir()
+        out = d / "data" / "social_reports.json"
+        out.mkdir()  # a directory where the file should go: os.replace fails
+        rc, err = run_quiet(ENV, out=out, now=NOW, http=FakeHttp())
+        self.assertEqual(rc, 0)
+        self.assertIn("could not write", err)
+        self.assertEqual([p.name for p in (d / "data").iterdir()], ["social_reports.json"])
+
+    def test_cli_exits_zero_whatever_happens(self):
+        real = sr.run
+        self.addCleanup(setattr, sr, "run", real)
+
+        def boom(*a, **kw):
+            raise RuntimeError("boom")
+
+        sr.run = boom
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(sr.main([]), 0)
+        self.assertIn("unexpected error RuntimeError", err.getvalue())
+
+    def test_hook_error_never_fails_the_site_build(self):
+        real = hook._run
+        self.addCleanup(setattr, hook, "_run", real)
+
+        def boom(*a, **kw):
+            raise RuntimeError("boom")
+
+        hook._run = boom
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(hook.main(["--site-dir", "/nonexistent"]), 0)
+        self.assertIn("skipped after an error", out.getvalue())
+
+
+class FlagOffIdenticalToMain(unittest.TestCase):
+    """With every flag off (what ships) the published site is main's site: the only publishable file this
+    feature touches is paid/js/paid-config.js, and only to add the `SHOW_SOCIAL_REPORTS: false` line."""
+
+    # scripts/build_site.sh never publishes these (its rsync excludes).
+    UNPUBLISHED = (".github/", "scripts/", "docs/", "tests/", "worker/", "tools/", "ops/", "netlify/", "paid/test/",
+                   "paid/topo/")
+
+    def test_hook_with_shipped_flag_changes_no_file_in_the_site(self):
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        shutil.copytree(ROOT / "lake", d / "lake")
+        shutil.copytree(ROOT / "paid" / "js", d / "paid" / "js")
+        for f in ROOT.glob("*.json"):
+            shutil.copy(f, d / f.name)
+        shutil.copy(ROOT / "index.html", d / "index.html")
+        # Even a valid data file must change nothing while the flag is off.
+        (d / "data").mkdir()
+        shutil.copy(FIX / "social_reports_valid.json", d / "data" / "social_reports.json")
+        snap = lambda: {str(p.relative_to(d)): p.read_bytes() for p in sorted(d.rglob("*")) if p.is_file()}  # noqa: E731
+        before = snap()
+        self.assertGreater(len(before), 20)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(hook.main(["--site-dir", str(d)], now=NOW), 0)
+        self.assertEqual(snap(), before)
+        self.assertIn("social reports hook: off, 0 lake page(s) changed", out.getvalue())
+
+    def test_no_report_data_or_flag_is_on_in_the_repo(self):
+        self.assertFalse((ROOT / "data").exists())  # no generated data file ships while the feature is off
+        cfg = (ROOT / "paid" / "js" / "paid-config.js").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"SHOW_SOCIAL_REPORTS\s*:\s*(\w+)", cfg), ["false"])
+        wf = (ROOT / ".github" / "workflows" / "daily-refresh.yml").read_text(encoding="utf-8")
+        self.assertNotRegex(wf, r"(?m)^\s*SOCIAL_REPORTS_ENABLED\s*:")  # never set in the workflow itself
+
+    def test_branch_changes_no_published_file_except_the_off_flag(self):
+        import subprocess
+
+        def git(*a):
+            return subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True, timeout=60)
+
+        base = git("merge-base", "origin/main", "HEAD")
+        if base.returncode != 0 or not base.stdout.strip():
+            self.skipTest("no git checkout with origin/main here")
+        base = base.stdout.strip()
+        changed = [f for f in git("diff", "--name-only", base, "HEAD").stdout.split("\n") if f]
+        published = [f for f in changed if not f.startswith(self.UNPUBLISHED) and not f.endswith((".md", ".py"))]
+        self.assertLessEqual(set(published), {"paid/js/paid-config.js"}, published)
+        if published:  # (empty once this branch is merged: then main itself is the baseline)
+            diff = git("diff", "-U0", base, "HEAD", "--", "paid/js/paid-config.js").stdout
+            added = [l[1:] for l in diff.split("\n") if l.startswith("+") and not l.startswith("+++")]
+            removed = [l for l in diff.split("\n") if l.startswith("-") and not l.startswith("---")]
+            self.assertEqual(removed, [])
+            code = [l.strip() for l in added if l.strip() and not l.strip().startswith("//")]
+            self.assertEqual(code, ["SHOW_SOCIAL_REPORTS: false,"])
+
+
 if __name__ == "__main__":
     unittest.main()
