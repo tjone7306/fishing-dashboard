@@ -24,8 +24,10 @@ const scripts = [...HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m
 const HERO_JS = scripts.find((s) => s.includes("getElementById('hero-ring')"));
 const TILES_JS = scripts.find((s) => s.includes('BITE SCORE v8 — fuel-gauge meter'));
 const BANNER_JS = scripts.find((s) => s.includes("getElementById('cst-sale-bar')"));
+// The sale end comes from the bar on the page (data-ends), so an extended or new sale needs no edit here.
+const SALE_END = (HTML.match(/id="cst-sale-bar"[^>]*\bdata-ends="([^"]+)"/) || [])[1] || '2026-12-13T23:59:59-07:00';
 const BEFORE_END = Date.parse('2026-12-13T11:00:00-07:00');
-const AFTER_END = Date.parse('2026-12-14T00:00:01-07:00');
+const AFTER_END = Date.parse(SALE_END) + 2000;
 
 function bsData(score, date = '2026-12-13') {
   const day = { date, label: 'Sun', is_today: true, high_f: 63, low_f: 37, wind_dir: 'NNE', wind_mph: 8, cloud_pct_avg: 2,
@@ -176,13 +178,13 @@ test('x dismisses it, and the dismissal is remembered for that sale only', { ski
   assert.equal(a.d.getElementById('cst-sale-wrap').hidden, true);
   const keys = Object.keys(a.w.localStorage).filter((k) => k.startsWith('cst_sale_bar_dismissed::'));
   assert.equal(keys.length, 1);
-  assert.ok(keys[0].includes('2026-12-13T23:59:59-07:00'), 'keyed by the sale end date');
+  assert.ok(keys[0].includes(SALE_END), 'keyed by the sale end date');
   // next visit: hidden at once, no timer
   const b = await page({ bs: bsData(57), storage: { [keys[0]]: '1' }, run: [BANNER_JS] });
   assert.equal(b.d.getElementById('cst-sale-wrap').hidden, true);
   assert.equal(b.timers.length, 0);
   // a different sale (other end date) shows again
-  const other = { [keys[0].replace('2026-12-13', '2026-11-29')]: '1' };
+  const other = { [keys[0].replace(SALE_END.slice(0, 10), '2026-11-29')]: '1' };
   const c = await page({ bs: bsData(57), storage: other, run: [BANNER_JS] });
   assert.equal(c.d.getElementById('cst-sale-wrap').hidden, false);
 });
