@@ -3,6 +3,7 @@
 
 Reads a built site (or the repository root) and reports, per file, where gated numbers are:
   json    gated field names in a .json file
+  value   today's level or storage as a value in a .json file, whatever the field is called
   inline  gated field names in a JSON block inside a page (#bs-data, structured data)
   share   today's level or storage in a <meta> tag or the title
   text    today's level or storage anywhere else in a page, script, map, feed or sitemap
@@ -26,6 +27,13 @@ KEYS = {
     "speed_mph", "gust_mph", "wind_mph", "wind_mph_max", "gust_mph_max", "windward_bank", "history_12h",
     "score", "bite_score", "bite_rating", "best_hours", "best_window",
     "observed", "temp", "temp_f", "hi_f", "lo_f", "hourly", "today_hourly", "by_day",
+    # Added Dec 18 2026: names the public feeds also use for the same locked numbers, so a new file that copies
+    # only these is still caught.
+    "flows", "pct_full_year_ago", "pct_change_vs_year_ago",
+    "high_f", "low_f", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max",
+    "wind_speed_10m_max", "wind_direction_10m_dominant", "wind_dir", "dir_deg", "dir_text", "mph", "sustained_hours",
+    "pressure_inhg", "change_24h_inhg", "rate_inhg_per_6h", "cloud_pct_avg", "sky_pct",
+    "phoenix_wide_score_today", "ranking_today",
 }
 KNOWN = {
     "lakes.json": "public feed, read by the app, /satellite/ and the 3D viewer",
@@ -38,7 +46,11 @@ KNOWN = {
 # Not published (scripts/build_site.sh), so the repository root can be checked as well as _site.
 SKIP = {".git", ".github", "scripts", "docs", "netlify", "worker", "tools", "tests", "ops", "node_modules",
         "_site", "__pycache__", ".gen-dump"}
-TEXT = {".html", ".js", ".json", ".svg", ".xml", ".txt", ".webmanifest", ".gpx", ".css"}
+# Everything else is read as text, so a new kind of data file (.csv, .geojson, .ics, no suffix) is checked too.
+BINARY = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".pdf",
+          ".zip", ".gz", ".bin", ".glb", ".mp4", ".webm", ".mp3", ".wasm"}
+UNPUBLISHED = {".md", ".py"}  # scripts/build_site.sh leaves these out
+JSONISH = (".json", ".webmanifest", ".geojson", ".topojson", ".map")
 
 
 def gated_keys(v):
@@ -60,18 +72,36 @@ def value_re(lakes):
             forms |= {f"{af:,.0f}", f"{af:.0f}"}
     # An exact full-pool number ("1,125.0") says nothing about today; short numbers match by chance.
     forms = {f for f in forms if len(re.sub(r"\D", "", f)) >= 5}
-    return re.compile(r"(?<![\d.,-])(?:" + "|".join(sorted(map(re.escape, forms), key=len, reverse=True)) + r")(?!\d)") if forms else None
+    return re.compile(r"(?<![\d.-])(?<!\d,)(?:" + "|".join(sorted(map(re.escape, forms), key=len, reverse=True)) + r")(?!\d)") if forms else None
+
+
+def leaf_values(v, values):
+    """Today's level or storage held as a string or number anywhere in a JSON document, under any field name."""
+    if isinstance(v, dict):
+        return set().union(*(leaf_values(x, values) for x in v.values()))
+    if isinstance(v, list):
+        return set().union(*(leaf_values(x, values) for x in v))
+    if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+        return set()
+    return {m for m in values.findall(v if isinstance(v, str) else repr(v))}
 
 
 def scan(name, text, values):
     """[(kind, detail)] for one file."""
     out = []
-    if name.endswith((".json", ".webmanifest")):
+    if name.endswith(JSONISH):
         try:
-            keys = gated_keys(json.loads(text))
+            doc = json.loads(text)
         except ValueError:
-            keys = set()
-        return [("json", ", ".join(sorted(keys)))] if keys else []
+            doc = None
+        if doc is not None:
+            keys = gated_keys(doc)
+            if keys:
+                out.append(("json", ", ".join(sorted(keys))))
+            hits = leaf_values(doc, values) if values else set()
+            if hits:
+                out.append(("value", ", ".join(sorted(hits)[:6])))
+            return out
     if name.endswith(".html"):
         for m in re.finditer(r'<script[^>]*type="application/(?:ld\+)?json"[^>]*>(.*?)</script>', text, re.S):
             try:
@@ -98,7 +128,7 @@ def audit(site, lakes):
     values, found = value_re(lakes), {}
     for p in sorted(site.rglob("*")):
         rel = p.relative_to(site)
-        if p.suffix not in TEXT or SKIP & set(rel.parts) or rel.parts[:2] in (("paid", "test"), ("paid", "topo")) or not p.is_file():
+        if p.suffix.lower() in BINARY | UNPUBLISHED or SKIP & set(rel.parts) or rel.parts[:2] in (("paid", "test"), ("paid", "topo")) or not p.is_file():
             continue
         hits = scan(rel.name, p.read_text(encoding="utf-8", errors="replace"), values)
         if hits:

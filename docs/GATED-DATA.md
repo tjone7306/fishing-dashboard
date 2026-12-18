@@ -176,6 +176,8 @@ Preview the "on" look locally: `bash scripts/build_site.sh`, then
 
 - `worker/test/lakedata.test.js`: flag off, every access case, device limit, app session, ingest.
 - `worker/test/lakedata-bypass.test.js`: crafted tokens, paths and headers, CORS, caching, renewal.
-- `tests/test_gated_leaks.py`: the list of public files with gated numbers, and that every gate ships off.
+- `tests/test_gated_leaks.py`: the list of public files with gated numbers, that the other public files
+  (`guides.json`, `tournaments.json`, `copperstate-sale.json`, `sat/status.json`, ...) have none, that the gate
+  adds no new copy when on, and that every gate ships off.
 - `tests/test_gated_copy.py`, `tests/test_gated_hook.py`: off by default, sending, pages unchanged or gated.
 - `paid/test/gated-data.test.mjs`: prompts, rendering, outage (page tests need jsdom, else they skip).
