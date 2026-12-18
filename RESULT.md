@@ -1,92 +1,100 @@
-# Review of the gated lake data branch (z-web-gated-data-review, Dec 15 2026)
+# Gated lake data, brought up to date with main (f1218-web-gated-data-main, Dec 18 2026)
 
-Branch `web/gated-lake-data-review-1215`: the gated branch (597a320), `origin/main` (c6f8c72) merged in with no
-conflicts, plus five fix commits. Nothing was merged to main, deployed, published or switched on.
+Branch `web/gated-data-main-1218`: the reviewed branch `web/gated-lake-data-review-1215` (437e851) with
+`origin/main` (579179a, the 6:00 AM refresh of Dec 18) merged in, plus one commit that tightens the leak audit.
+Nothing was merged to main, deployed, published or switched on.
 
-## Verdict
+## Merge readiness: READY, with the flags off
 
-- **Ready to merge with the flags off.** Pages and data files come out identical to main's.
-- **Not ready to switch on as a real lock.** The page flag only hides numbers on screen. The same numbers stay
-  public in 18 files until cutover step 7, which isn't built because app build 53 and its widget read them.
+- All four gate switches are still off, and a test checks that.
+- The built site is the same as main's, apart from the three expected files (below).
+- Every test that passes on main passes here. Four tests fail, and the same four fail on main (see Tests).
+- **Still not ready to switch on as a real lock**, for the same reason as on Dec 15: the page flag only hides
+  the numbers on screen. They stay public in 18 files until cutover step 7, which isn't built.
 
-## Flags off: compared with main
+## Conflicts
 
-I built both sites and compared every file. All pages, data files, maps and images are byte-for-byte the same.
-Three files differ, so the merge will trigger one normal site deploy:
+None. The 51 commits from main merged cleanly as a normal merge commit (4d50db4). Main's changes were daily
+refresh data, satellite images, the Copperstate sale bar in `index.html`, and the Pages deploy retries in
+`pages.yml`. Main did not touch `worker/`, `paid/`, `scripts/`, `tests/`, `docs/` or `sw.js`.
+
+- The gate still finds its place in all 8 pages (home and 7 lakes) with main's new home page.
+- The gated copy still carries every `lakes.json` lake field, except `bite_score` and `bite_rating`, which are
+  left out on purpose.
+- `copperstate-sale.json` is in sync with the sale bar (`sync_copperstate_sale.py --check` passes).
+
+## Flags off: identical to main
+
+I built both sites with `scripts/build_site.sh` and compared all 186 files. Three differ, the same three as on
+Dec 15:
 
 - `paid/js/paid-config.js`: the new flag, set to `false`, and its comment
 - `paid/js/gated-data.js`: new file that no page loads
 - `deployed-hash.txt`: the site fingerprint, which follows from the other two
 
-The new Worker routes answer 404, and the refresh step is skipped.
+Every page, data file, map and image is byte-for-byte the same. Merging triggers one normal site deploy.
 
-## Leak review, with the page flag on
+## Leak audit
+
+`scripts/gated_leak_audit.py` on the built site, flag off and with the gate forced on:
 
 | Place | Result |
 | --- | --- |
 | `lakes.json`, `watershed.json`, `lake/az/bite-statewide.json` | **Public.** Known, step 7 |
-| Home page and 7 lake pages (HTML source), 7 `map.svg` | **Public in the source, hidden on screen.** Known, step 7 |
-| Public `weather.json` (`b4ufish-data` repository) | **Public.** Known; the app needs it |
-| Home page, on screen | Leak found and fixed: the fish-structure panel printed today's level |
-| Share tags, sitemap, structured data, `sw.js`, other site JSON | Clean |
-| Service worker cache | Never stores Worker answers. It does keep old pages for offline use, so step 7 must raise its cache name (added to the doc) |
-| Worker refusals | Lake names and the bite word only, never a number |
+| Home page and 7 lake pages (HTML source), 7 `map.svg` | **Public in the source, hidden on screen with the gate on.** Known, step 7 |
+| `guides.json`, `tournaments.json`, `copperstate-sale.json`, `premium.json`, `sat/status.json`, map outline files | Clean |
+| Sitemap, robots, share tags, structured data, `sw.js`, `pv.js`, `gated-data.js` | Clean |
+| Service worker cache | Never stores Worker answers (other origin). It keeps old pages for offline use, so step 7 must raise its cache name (already in the doc) |
+| Turning the gate on | Adds no new copy of the numbers. The sign-in card holds no lake numbers |
 
-`scripts/gated_leak_audit.py` now produces this list for any built site and fails if a new file leaks. With
-`--strict` it is the finish check for step 7. It doesn't cover the `b4ufish-data` repository.
+Total: 18 files with gated numbers, all on the known step 7 list, none new. With `--strict` the audit fails,
+as it should until step 7 is built. Not covered: the public `weather.json` in the `b4ufish-data` repository.
 
-## Access, caching and the app
+### Gaps found in the audit and closed (d9ff416)
 
-- **No bypass found.** Tested: edited, unsigned and mixed-up tokens, false claims inside a token, tokens in the
-  address or a cookie, bad device ids, odd paths and methods, and renewing an expired sign-in.
-- **Caching and cross-site rules are right:** data answers are `private, no-store`, and only `https://b4u.fish`
-  may read them from a browser.
-- **The app agrees with the site.** I compared the answer codes and document shape with the app's sign-in
-  branches (read only).
+The site had no new leak, but the audit would have missed some future ones:
 
-## Fixed
-
-| Commit | Problem |
+| Gap | Fix |
 | --- | --- |
-| c67ac36 | If the upload secret was saved with a line break, the refresh step printed it in the log. It is now trimmed and never printed. |
-| c67ac36 | A hung upload could use up the refresh job's time and block the site deploy. The step now stops after 3 minutes, and errors end in a warning. |
-| 637d663 | The fish-structure panel showed today's level to signed-out visitors. Lake page numbers also stayed visible in browsers without `:has()`. |
-| aced946 | On the first visit after the switch, a cached settings file could leave a paying member on the locked card. |
-| b90c3bd | An App Store member's web sign-in lasted 1 day, so the daily renewal came too late. It is now up to 7 days, only while the Worker flag is on. |
-| b90c3bd | One upload dated in the future would have blocked every later one. It is now refused. |
-| 576bdbb | Leak audit, its tests and doc updates. |
+| It knew `temp_f`, `hi_f` and `score`, but not the other names the feeds use for locked numbers (`high_f`, `low_f`, `flows`, `pct_full_year_ago`, `pressure_inhg`, `wind_dir`, `ranking_today` and others). A new file copying only those would have passed. | 21 names added |
+| In a `.json` file it checked field names only. Today's level written into a text field, for example in `guides.json`, would have passed. | Level and storage values are now matched inside JSON too |
+| It read only a fixed list of file types. A new `.csv`, `.geojson` or file with no ending was skipped. | It now reads everything except images, fonts and other binary files |
+| A level right after a comma (a CSV column) was not matched. | Fixed |
 
-## Tests (outbound network blocked, fakes only)
+Three new tests cover these, the other public data files by name, and the gate-on build.
 
-| Suite | main | This branch |
+## Tests (fakes only, no live services)
+
+| Suite | main (579179a) | This branch |
 | --- | --- | --- |
-| Python | 83 run, 1 fails | 106 run, the same 1 fails |
+| Python | 83 run, 2 fail | 109 run, the same 2 fail |
 | Worker | 197 pass | 222 pass |
-| Page tests | 164 run: 161 pass, 3 skipped | 179 run: 176 pass, 3 skipped |
+| Page tests | 164 run, 2 fail | 179 run: 177 pass, the same 2 fail |
 
-- The failing Python test (`test_statewide_sun_and_moon_spread_is_not_just_minutes`) depends on the day's data.
-  It is already fixed on `web/agy-review-1215` (eac7c6d), so I left it alone.
-- Not run: the two page test files that open Chrome (`index-hook-chrome`, `index-hook-r4-chrome`), to save disk.
-- Not tested: the real Worker, real storage, the workflow step on GitHub, or a phone.
+All four failures come from main's Copperstate sale bar, not from this branch, so I left them alone:
 
-## Merging
+- Python, both tests: the sale bar's `cst-logo.png` image has no width and height. Fixing it changes
+  `index.html`, which would break "identical to main".
+- Page tests, both in `index-r3.test.mjs`: they expect the old sale end date (Dec 13). The bar now ends Dec 20.
 
-`web/agy-review-1215` conflicts with this branch in `RESULT.md` and `scripts/build_site.sh`. I didn't resolve
-it; whoever merges second should check that the `gated_hook.py` line is still in `build_site.sh`.
+Not run: the two page test files that open Chrome. Not tested: the real Worker, real storage, the workflow
+on GitHub, or a phone.
 
-## Decisions for Tim
+## Web pass Worker sign-in
 
-1. **When do the public files stop?** Until step 7, anyone can open `lakes.json`. It depends on how many people
-   are still on build 53 or older.
-2. **Can app sign-in go live before chat?** If not, app members can't read the gated data until chat launches.
-3. **Apple refunds:** the Worker isn't told about them, so a refunded App Store member keeps access until the
-   paid period ends. Accept that, or add Apple's server notices?
-4. **Satellite page:** it stays free, including water clarity. Is that right?
-5. **Search traffic:** "water level today" searches may drop once the numbers are hidden. Is that OK?
-6. **Is the free part right?** Free: lake names, bite word, weather alerts, closure notes, tournaments,
-   directions, moon calendar, guides. Locked: every lake and weather number, and both structure maps.
-7. **Is a 7-day web sign-in long enough?** A member who stays away longer needs a new email link.
+Main brought no Worker or paid-page changes, so nothing here moved since Dec 15:
 
-**Known, not fixed:** an App Store member signed in on the web can still see "Your web pass trial has ended" in
-the home page's pass bar (`paid/js/gate.js`), because the web token only knows about web passes. Fix it before
-switching on.
+- With `GATED_LAKE_DATA = "0"` (shipped), sign-in is exactly as on main. The one change to sign-in, an App
+  Store member's web sign-in lasting up to 7 days instead of 1, applies only when that flag is `"1"`.
+- **Still open, fix before switching on:** an App Store member signed in on the web can see "Your web pass
+  trial has ended" in the home page's pass bar (`paid/js/gate.js`), because the web token only knows about
+  web passes.
+- Cutover step 4 still needs `SOCIAL_APP_ACCOUNTS = "on"`, which is tied to the chat release.
+
+## For whoever merges
+
+- `RESULT.md` on main will be replaced by this file.
+- `web/agy-review-1215` touches `RESULT.md` and `scripts/build_site.sh` too. If it merges second, check that
+  the `gated_hook.py` line is still in `build_site.sh`.
+- The seven decisions for Tim in the Dec 15 review (when the public files stop, Apple refunds, satellite page
+  staying free, search traffic and so on) are unchanged and still open.
