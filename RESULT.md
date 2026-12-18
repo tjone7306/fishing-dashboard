@@ -1,114 +1,104 @@
-# b4u-web-add-to-home-1215: /add-to-home/ and /widgets/ pages (Dec 15 2026)
+# f1218-web-unmerged-audit: the unmerged b4u.fish web branches (Dec 18 2026)
 
-Branch `web/add-to-home-1215` (from `origin/main` e6898eb). PREVIEW ONLY: nothing merged, nothing
-deployed, no force-push. `paid/`, `worker/`, `netlify/`, `manifest.webmanifest`, `sw.js` and the
-icons were not touched.
+Branch `web/unmerged-audit-1218`, from `origin/main` 579179a. Not merged to main, nothing deployed or
+published, no force-push, no Xcode. Tests used fakes only.
 
-## What landed
+## Short version
 
-1. **`/add-to-home/` "Use b4u.fish like an app"** (`add-to-home/index.html`)
-   - Four tabs: iPhone Safari, iPhone Chrome (iOS 16.4 or later), Android Chrome, Samsung Internet.
-     4 steps each, with simple inline SVG line icons (no screenshots).
-   - Detects the phone and browser and opens the matching tab first. A `#android-chrome` style
-     hash also opens a tab. On a computer it shows a "open b4u.fish on your phone" note.
-   - Android: a one-tap "Install b4u.fish" button appears only when the browser fires
-     `beforeinstallprompt`. It is never shown on iPhone.
-   - Already installed (`display-mode: standalone` or `navigator.standalone`): the guide is hidden
-     and a "You're all set" note shows instead.
-   - Without JavaScript all four guides show stacked, so nothing is lost.
-   - The page carries the same manifest and apple-mobile-web-app tags as the dashboard, so adding
-     from this page still installs the dashboard (manifest `start_url` is the site root).
-2. **Footer link "Add to Home Screen"** to `/add-to-home/`: homepage `#lake-links` footer (next
-   to Privacy), plus the footers of the lake index, the 7 lake guides and the privacy page. No
-   pop-up, no banner. The homepage has no header nav, so the footer was the fit.
-3. **`/widgets/` "B4UFish iPhone widgets"** (`widgets/index.html`): Lake Card (small, medium,
-   large, Lock Screen circle / rectangle / one line), Dusk (small, medium), Dock Brief (small,
-   medium, large), each described from the WidgetKit code only; iOS 26 add-widget steps; App Store
-   placeholder (see below). Size outlines are plain shapes, not screenshots.
-4. Both pages are in `sitemap.xml`. No sale bar or sale bubble on either page. No mention of
-   water temperature ("temperature" is called air temperature). Body type is 17px, step titles
-   larger.
+- **Only one of the 14 branches is safe to merge without a decision from Tim:** `web/scripts-tests-1215-agy`.
+  It is merged here. I also picked four test-only commits out of two stacked branches, and fixed two
+  stale tests.
+- **Every other branch changes something a customer can see, changes billing, or changes Worker deploy
+  settings.** Those are listed for Tim below and are not merged here. Most are named "tests" but carry
+  features or fixes too.
+- **Merging this branch changes nothing on the live site.** I built the published site from main and
+  from this branch: all 185 files are byte-for-byte the same. I also ran the offline refresh with main's
+  scripts and with this branch's scripts: the pages and data they write are identical when every source
+  is up. The script fixes only act when a source is down or on rare inputs.
+- **Found on main, not fixed here:**
+  - The 7 lake guides and `guides.json` still say "Cooling water", "warm water" and "warming pockets".
+    That reads as water temperature, which the product rules forbid. `web/lake-seo-tests-1215` rewords
+    them; the copy lint test does not catch these wordings.
+  - The Copperstate sale bar's logo image has no width and height, which fails 2 Python tests on main.
 
-## Files changed
+## What is on this branch
 
-- New: `add-to-home/index.html`, `widgets/index.html`
-- `index.html`: one footer link added
-- `lake/az/index.html`, `lake/az/*/index.html` (7), `privacy/index.html`: one footer link each
-- `sitemap.xml`: two URLs added
-- `scripts/refresh.py`: `SITEMAP_URLS` (+2) and `guide_footer_nav_html()` (+ link). Needed because
-  the daily refresh rewrites the sitemap and the lake guide footers; without this the next refresh
-  would drop the new pages and the link.
-- `tests/site_audit.py` (INDEXABLE +2), `tests/test_lake_pages.py`, `tests/test_refresh_offline.py`,
-  `tests/browser_audit.mjs` (default page list +2)
+| Commit | What | Type |
+|---|---|---|
+| `8833220` | Merge of `web/scripts-tests-1215-agy` (clean; main's RESULT.md kept) | normal merge |
+| `3774e75` | Test fix: the Dec 13 "top window can differ" check reads the saved sample (it failed on main on days when all lakes share one best window) | cherry-pick of `eac7c6d` |
+| `b84a35f` | New copy lint test: fails if a served file mentions water temperature or a layout-maker credit (5 tests; main passes it today) | cherry-pick of `2a403ae` |
+| `48f1a61` | `tests/lib/headless-chrome.mjs`: one headless Chrome launcher that does not leave a 2.2 GB clone behind (14 tests) | cherry-pick of `fb0612a` |
+| `f81f087` | The Chrome tests and `browser_audit.mjs` use that launcher | cherry-pick of `92c2d7e`, without `tests/perf_audit.mjs` (that file only exists on the perf branch) |
+| `8df7482` | Sale-bar page tests read the sale end date from the page. Two were failing on main since the sale moved to Dec 20 | new, tests only |
 
-## Checks run
+The four cherry-picks are a departure from "normal merges only". Their branches
+(`web/agy-review-followups-1215`, `web/chrome-clone-cleanup-1215`) also contain Dock Talk and the perf
+work, so they cannot be merged whole. The picked commits touch only `tests/` and `paid/test/`. When
+those branches merge later, git sees the same changes and they merge cleanly.
 
-| Check | Result |
-|---|---|
-| `python3 -m unittest discover -s tests` | 67 tests, OK |
-| `python3 tests/site_audit.py` | meta 0 issues, lakes 0 issues, links 1 issue: `paid/3d.html` links to `./pass.html#signin`, which has no such id. In `paid/`, not touched by this job. |
-| `python3 scripts/sync_copperstate_sale.py --check` | in sync (active=False) |
-| `node tests/browser_audit.mjs` on both new pages at 320, 390, 412 px | overflow 0, tap targets under 44px 0, small text 0, contrast 0 |
-| Headless Chrome, 23 screenshots at 390 and 412 px | no horizontal overflow, 0 console errors, 0 JS exceptions, 0 failed local requests on both pages |
+## Test counts
 
-In the headless runs the only failed requests were the pageview beacon's outside calls
-(`pv.js` to geojs and Firestore), which the test blocks on purpose so no fake pageviews are
-recorded. `pv.js` is the same beacon every other page has.
+| Suite | main 579179a | this branch |
+|---|---|---|
+| Python (`python3 -m unittest discover -s tests`) | 83 run, 2 fail | 152 run, **2 fail (the same 2)** |
+| Worker (`cd worker && npm test`) | 197 pass | 197 pass |
+| Page tests (`node --test paid/test/*.test.mjs`) | 167 run, 2 fail | **167 pass, 0 fail** |
+| Chrome launcher (`node --test tests/headless_chrome.test.mjs`) | not on main | 14 pass |
 
-Not run: nothing was deployed, so the pages were not tested on a real iPhone or Android phone.
-The step wording for iPhone Chrome and Samsung Internet menus is from general knowledge of those
-browsers, not checked on a device.
+- The 2 Python failures are on main too: `test_site_meta` and `test_refresh_offline` both report
+  `<img> without width/height: cst-logo.png` in the sale bar. The fix is a `width` and `height` on that
+  image in `index.html`. I left it because it edits the live sale bar.
+- `sync_copperstate_sale.py --check`: in sync. `emit_guides_json.py --check`: up to date.
+- No Chrome clone was left behind by any run, and no run left the checkout dirty.
 
-## PWA check findings (nothing was broken, nothing changed)
+## Every branch
 
-- `manifest.webmanifest`: `display: standalone`, `start_url: ./?src=pwa`, `scope: ./`, icons
-  `icon-b4u-192.png` (192x192) and `icon-b4u-512.png` (512x512). Both files exist with the right
-  sizes. Good.
-- `apple-touch-icon-b4u.png`: 180x180, no transparency, is the B4U sunset icon. Good.
-- `index.html` has the manifest link, `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
-  status bar style and title `B4U.FISH`, and registers `sw.js`. Good.
-- Live site: manifest, `sw.js` and all three icons return 200 with correct content types
-  (`application/manifest+json` for the manifest).
-- Headless Chrome fired a real `beforeinstallprompt` on the local copy, which means Chrome
-  considers the site installable.
-- Two things worth knowing, left alone because they are not broken:
-  - The lake guide pages and the privacy page have the apple-touch-icon but no manifest link or
-    web-app tags. Someone who adds a lake guide page to their Home Screen (instead of the main
-    page) gets that page as a bookmark-style icon. The guide steps say "open the main page".
-  - The manifest icons have no `maskable` variant, so some Android launchers put the square icon
-    inside a white circle. Cosmetic only.
+"Trial" means a local merge onto this branch that was tested and then thrown away; nothing from it was pushed.
 
-## App Store link finding
+| Branch | Class | Why | Result here |
+|---|---|---|---|
+| `web/scripts-tests-1215-agy` | **Safe** | 64 offline tests for the refresh scripts, plus small fixes that act only when a source is down or on rare inputs. The Dec 15 review called it ready. | **Merged**, no conflicts. Python 83 → 147, same 2 failures as main. |
+| `web/worker-tests-1215` | Needs Tim | 218 new Worker tests, but also two billing fixes in `worker/src/stripe.js`: a refunded, disputed or cancelled pass can no longer be claimed back, and events for a spare subscription no longer end the live pass. They go live at the next Worker deploy. | Not merged. Trial: no conflicts, Worker 415/415, others unchanged. |
+| `web/a11y-perf-audit-1215` | Superseded | Fully contained in `web/perf-1215-agy`. Changes how the pass pages look (button links, 44 px targets, 12 px text). | Not merged. Trial: RESULT.md conflict only; 2 of its own new tests fail on today's main (sale bar logo size; a commented-out link that perf-agy already handles), and 1 page test failed (`index-hook-chrome`, known to be flaky under load; not re-run). |
+| `web/perf-1215-agy` | Needs Tim | Homepage loading order, new service worker caching, later visit counter, paid page layout. The Dec 15 review said the raw branch is not ready: use the reviewed copy inside `web/agy-review-followups-1215`. Visit counts may dip slightly. | Not merged. Trial: conflicts in `index.html`. |
+| `web/lake-seo-tests-1215` | Needs Tim | New page titles, descriptions, homepage heading, 404 page, structured data, and reworded guide copy (removes "cooling water" and similar). | Not merged. Trial: conflicts in `index.html`, all 7 lake pages, the lake index and `sitemap.xml` (pages the refresh rewrites daily). Needs its generator re-run on today's main. |
+| `web/airnow-lake-1215` | Needs Tim | New "Air now" row on 7 lake pages; the homepage box follows the selected lake; tapping a lake card now changes the address. | Not merged. Trial: conflicts in all 7 lake pages. |
+| `web/walkthrough-1214` | Needs Tim | First-run tour, help button and guide page, off by default. Each published page still gains one small inline script (preview switch). Four open questions for Tim in its RESULT.md. | Not merged. Trial: RESULT.md conflict only; Python 164 (same 2 failures), its 17 data tests pass. |
+| `web/social-alerts-tests-1215` | Needs Tim | Social feature ("Your lake turned on" alerts), flag off. Adds scripts to pass and bite pages, a migration and `wrangler.toml` settings. | Not merged. Trial: no conflicts, Worker 323/323, page tests 187/187 (its Chrome test not run). |
+| `web/social-derby-tests-1215` | Needs Tim, needs a look | Social feature (weekly derby), flag off. Same kinds of changes. | Not merged. Trial: no conflicts, Worker 294/294, page tests 200 of 201: "bite page: Make your pick only for a featured lake" failed (it passed on Dec 15; cause not investigated). Its Chrome test not run. |
+| `web/social-photos-tests-1215` | **Blocked** | Social feature (catch photos), flag off. `worker/wrangler.toml` binds the R2 bucket `b4ufish-media`, which does not exist, so any Worker deploy after merging fails. Create the bucket or comment the binding out first. | Not merged. Trial: no conflicts, Worker 380/380, page tests 194/194. |
+| `web/social-market-tests-1215` | Needs Tim | Social feature (gear marketplace), flag off. New `paid/market.html`, a build hook, chat changes, a migration and `wrangler.toml` settings. | Not merged. Trial: no conflicts, Python 157 (same 2 failures), Worker 428/428, page tests 200/200. |
+| `web/agy-review-followups-1215` | Needs Tim | Stack of scripts-tests + perf (reviewed copy) + the old Dock Talk branch + review fixes. It is not blocked by the photos bucket itself: that note in its RESULT.md is about the photos branch. It cannot merge before Dock Talk is decided. | Test-only commits `eac7c6d` and `2a403ae` picked. Rest not merged. Trial: RESULT.md conflict only. |
+| `web/chrome-clone-cleanup-1215` | Mostly superseded | Same stack as above plus the Chrome launcher. | Launcher commits `fb0612a` and `92c2d7e` picked. Left on the branch: the `tests/perf_audit.mjs` change and five patches in `docs/chrome-clone-followups/` for the social and walkthrough Chrome tests. |
+| `web/gated-lake-data-1215` | Superseded | Replaced by `web/gated-lake-data-review-1215`, then by `web/gated-data-main-1218`. | Not merged. |
+| `web/gated-lake-data-review-1215` | Other job | Handled by f1218-web-gated-data-main (`web/gated-data-main-1218`, 0265fa3, reported ready with flags off). | Listed only. |
+| `web/docktalk-social-1215-agy` | Other job | Handled by f1218-web-docktalk-main (`web/docktalk-social-main-1218`, 59e521b, reported ready with flags off). | Listed only. |
 
-There is **no B4UFish App Store URL anywhere**: not in this repo, not in the app repo, and not
-on the live site. https://b4u.fish (checked Dec 15) has only the LimitLock and Live BMS store
-links and says "Coming soon to the App Store" for B4UFish; the refresh script enforces that text.
+## Recommended merge order
 
-So `/widgets/` shows a "Coming soon to the App Store" badge that is **not a link**, marked in the
-HTML with `<!-- TODO(APP-STORE-LINK) PLACEHOLDER ... -->` and
-`id="app-store-placeholder" data-app-store-link="PLACEHOLDER"`. No id was guessed. When the app is
-live, replace that span with the real link.
+1. **This branch** (`web/unmerged-audit-1218`). No decision needed; the site stays the same.
+2. **`web/worker-tests-1215`**, if Tim agrees with the two billing fixes. It merges cleanly and nothing
+   changes for customers until the Worker is next deployed.
+3. **`web/gated-data-main-1218`** and **`web/docktalk-social-main-1218`**, per their own RESULT.md files.
+   Both add a flag to `paid/js/paid-config.js`, so expect a small conflict there; keep both lines.
+4. **Perf**, once Dock Talk is in: merge `web/agy-review-followups-1215`, not the raw perf or a11y
+   branches. It will need main merged into it first (`index.html` has moved since Dec 15).
+5. **`web/lake-seo-tests-1215`**, then **`web/airnow-lake-1215`**. Each needs main merged in and the
+   lake pages regenerated. Do them one at a time: both rewrite the same 7 lake pages. Lake SEO first,
+   because it removes the "cooling water" wording.
+6. **`web/walkthrough-1214`**, after Tim answers its four questions.
+7. **Social branches, one at a time**: alerts, derby (after its failing test is looked at), market, and
+   photos last, only after the R2 bucket exists. They conflict with each other in `paid-config.js`,
+   `pass.html`, `worker/src/index.js` and `wrangler.toml`; keep both sides each time. Apply the matching
+   patch from `docs/chrome-clone-followups/` (on `web/chrome-clone-cleanup-1215`) so their Chrome tests
+   stop leaking clones.
+8. Delete after the above: `web/a11y-perf-audit-1215`, `web/perf-1215-agy`, `web/gated-lake-data-1215`,
+   `web/gated-lake-data-review-1215`, `web/docktalk-social-1215-agy`, `web/chrome-clone-cleanup-1215`.
 
-## Decisions for Tim
+## Notes
 
-- `/widgets/` is linked only from `/add-to-home/` and the two new pages' footers (the task asked
-  for one new site link). Say if you want it in the homepage footer or the app toolkit card.
-- `/widgets/` says widgets need an active B4UFish subscription and otherwise show a "Subscribe in
-  B4UFish" card. That is what the widget code does; remove the line if you'd rather not say it.
-- The page describes the Lake Card large size with wind-blown banks, satellite view and best
-  times. The refresh script keeps those app-only items off the free dashboard pages; here they are
-  only described as app features, no data is shown.
-
-## Screenshots
-
-In `/Users/tim/dev/b4u-web-add-to-home-1215-shots/` (each at `-390.png` iPhone width and
-`-412.png` Android width):
-
-- `add-to-home-detected-iphone-safari`, `-iphone-chrome`, `-android-chrome`, `-samsung`: the tab
-  each browser gets first
-- `add-to-home-android-install-button`: the one-tap Install button
-- `add-to-home-already-installed`, `add-to-home-already-installed-android`: the installed note
-- `add-to-home-tab-click-samsung`, `add-to-home-hash-android`: switching tabs by tap and by link
-- `widgets`: the full widgets page
-- `home-footer-link`: the new link in the homepage footer
-- `add-to-home-desktop-1280.png`: the page on a computer
+- Free disk fell from 7.7 GB to as low as 4.6 GB during this job, from other jobs. This job used about
+  0.35 GB (`worker/node_modules` and `paid/test/node_modules` inside the worktree, both untracked).
+- For the social trials I skipped `alerts-chrome` and `derby-chrome` tests, because without the patches
+  above they can leave a 2.2 GB Chrome clone on a nearly full disk.
