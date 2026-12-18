@@ -13,7 +13,9 @@ export const PAID_CONFIG = {
   TURNSTILE_SITE_KEY: '0x4AAAAAAGt6ruU7rwRtWlMN',  // public site key, widget b4u.fish paid site (b4u.fish + www.b4u.fish); the secret is a Worker secret only
   // Master switch for the hook on FREE pages (index.html loads paid/js/gate.js on the branch only).
   // false = gate.js changes nothing on free pages (no previews, no pass bar, nothing hidden).
-  PAID_UI_ON_FREE_PAGES: true,
+  // OFF since Dec 18 2026 (b4u.fish switched to a free, ad-supported model: no paid/trial upsell on
+  // the public pages). The paid pass pages (/paid/*) still work for anyone who already has a link.
+  PAID_UI_ON_FREE_PAGES: false,
   // Decided Dec 13 2026: free users keep every free feature they have today (bite gauge, ramps,
   // wind, flows, ...). Only 3D and the premium extras are locked. Keep this false.
   // (true would replace free features with locked placeholder boxes.)

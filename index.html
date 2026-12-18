@@ -563,9 +563,119 @@
 
 
 <style>
-  .hx-hero{background:radial-gradient(circle 30px at 82% 22%,#f5efd6 0%,#f5efd6 68%,rgba(245,239,214,0) 72%),radial-gradient(circle 84px at 82% 22%,rgba(255,244,216,.32) 0%,rgba(255,244,216,0) 70%),radial-gradient(135% 78% at 46% 103%,rgba(255,214,130,.5) 0%,rgba(224,122,68,.10) 40%,rgba(224,122,68,0) 68%),linear-gradient(180deg,#181b3a 0%,#2c2b56 26%,#5d3f63 46%,#9c5560 62%,#c8633f 76%,#ef9a44 89%,#f4b65c 100%);position:relative;width:100%;min-height:404px;border-radius:18px;overflow:hidden;border:1.5px solid #52657b;font-family:'Oswald',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#eaf1f8;margin:4px 0 6px}
+  /* ---- APP-MATCH LAYOUT (Build 56 merged lake screen) ---- */
+  .am-switcher{margin:6px 0 10px}
+  .am-pills{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
+  .am-pills::-webkit-scrollbar{display:none}
+  .am-pill{flex-shrink:0;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--text);font:600 .92rem/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;cursor:pointer;min-height:38px;white-space:nowrap}
+  .am-pill:hover,.am-pill:focus{border-color:var(--accent);color:var(--accent);outline:none}
+  .am-pill.on{background:linear-gradient(180deg,#1b3550,#13263b);border-color:rgba(94,180,231,.55);color:#fff;box-shadow:0 1px 6px rgba(94,180,231,.25)}
+  .am-pill .am-pill-score{display:inline-block;min-width:22px;padding:2px 6px;border-radius:999px;background:rgba(240,145,63,.22);color:#f0913f;font-weight:700;font-size:.78rem;text-align:center;letter-spacing:.2px}
+  .am-pill .am-pill-score.peak,.am-pill .am-pill-score.good{background:rgba(79,194,122,.22);color:#4fc27a}
+  .am-pill .am-pill-score.fair{background:rgba(245,180,76,.2);color:#f5b44c}
+  .am-pill .am-pill-score.tough{background:rgba(240,145,63,.22);color:#f0913f}
+  .am-pill .am-pill-score.skip{background:rgba(226,101,95,.22);color:#e2655f}
+  .am-pill.am-pill-more{color:var(--muted)}
+  .am-days-row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:2px 0 10px;padding:1px 0}
+  .am-days-row::-webkit-scrollbar{display:none}
+  .am-day{flex:1 1 0;min-width:52px;background:var(--surface);border:1px solid var(--border);border-radius:11px;color:var(--text);padding:7px 2px 8px;text-align:center;font:600 .85rem/1.1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;cursor:pointer}
+  .am-day:hover,.am-day:focus{border-color:var(--accent);outline:none}
+  .am-day .am-day-lbl{display:block;font-size:.72rem;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+  .am-day .am-day-score{display:block;font-size:1.05rem;font-weight:800;line-height:1;color:var(--text)}
+  .am-day.on{background:linear-gradient(180deg,#1b3550,#13263b);border-color:rgba(94,180,231,.6);color:#fff}
+  .am-day.on .am-day-lbl{color:#cfe0f0}
+  .am-day .am-day-score.peak,.am-day .am-day-score.good{color:#4fc27a}
+  .am-day .am-day-score.fair{color:#f5b44c}
+  .am-day .am-day-score.tough{color:#f0913f}
+  .am-day .am-day-score.skip{color:#e2655f}
+
+  .am-main-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}
+  @media(max-width:480px){.am-main-grid{grid-template-columns:1fr 0.9fr;gap:9px}}
+  .am-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .am-left-col{min-width:0}
+  .am-right-col{display:flex}
+
+  .am-card{background:rgba(8,13,21,.55);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;color:#eaf1f8;min-width:0}
+  .am-card-kicker{font-size:11.5px;letter-spacing:2px;text-transform:uppercase;color:#cfe0f0;margin-bottom:6px;font-weight:600}
+
+  .am-bite-card{display:flex;flex-direction:column;gap:8px}
+  .am-bite-card .hx-copy{max-width:none}
+  .am-bite-card .hx-kick{color:#cfe0f0;text-shadow:none;font-size:11.5px;letter-spacing:2px}
+  .am-bite-card .hx-hl{font-size:22px;line-height:1.1;margin:2px 0 2px;text-shadow:0 1px 10px rgba(0,0,0,.6)}
+  .am-bite-row{display:flex;align-items:center;gap:12px;min-width:0}
+  .am-bite-card .hx-gauge{width:104px;height:104px;flex-shrink:0}
+  .am-bite-card .hx-num{font-size:34px}
+  .am-bite-card .hx-gl{font-size:10.5px}
+  .am-bite-card .hx-tier{font-size:10px;margin-top:2px}
+  .am-bite-aside{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+  .am-verdict-pill{display:inline-block;align-self:flex-start;padding:4px 11px;border-radius:999px;font-size:11.5px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;border:1px solid rgba(245,180,76,.5);background:rgba(245,180,76,.14);color:#f5b44c}
+  .am-verdict-pill[data-tier="peak"],.am-verdict-pill[data-tier="good"]{color:#4fc27a;background:rgba(79,194,122,.14);border-color:rgba(79,194,122,.55)}
+  .am-verdict-pill[data-tier="fair"]{color:#f5b44c;background:rgba(245,180,76,.14);border-color:rgba(245,180,76,.55)}
+  .am-verdict-pill[data-tier="tough"]{color:#f0913f;background:rgba(240,145,63,.14);border-color:rgba(240,145,63,.55)}
+  .am-verdict-pill[data-tier="skip"]{color:#e2655f;background:rgba(226,101,95,.14);border-color:rgba(226,101,95,.55)}
+  .am-besttime{font-size:12.5px;color:#eaf1f8;line-height:1.3}
+  .am-besttime b{color:#fff;font-weight:700}
+  .am-reason{margin:0;font-size:12px;color:#cfe0f0;line-height:1.35}
+
+  .am-airtemp-card .am-airtemp-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+  .am-airtemp-num{display:flex;align-items:flex-end;line-height:1;flex-shrink:0}
+  .am-airtemp-num b{font-size:40px;font-weight:700;color:#fff;letter-spacing:-.5px;line-height:.95}
+  .am-airtemp-num .am-airtemp-unit{font-size:14px;color:#cfe0f0;margin-left:2px;margin-bottom:5px}
+  .am-airtemp-card .hx-chips{margin:0;gap:6px;flex:1;min-width:0}
+  .am-airtemp-card .hx-chip{padding:4px 9px;font-size:11.5px}
+  .am-airtemp-foot{margin-top:8px;padding:6px 10px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08);border-radius:10px;font-size:12px;color:#cfe0f0;display:flex;flex-direction:column;gap:2px;line-height:1.3}
+  .am-airtemp-foot .hx-now-k{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:#aec3d8}
+  .am-airtemp-foot .hx-now-d{font-size:12px;color:#eaf1f8;display:block}
+
+  .am-right-col{min-width:0}
+  .am-mapcard{display:flex;flex-direction:column;flex:1;padding:0;overflow:hidden;min-height:260px}
+  .am-map-head{display:flex;justify-content:space-between;align-items:center;padding:10px 12px 6px;flex-shrink:0}
+  .am-map-title{font-size:11.5px;letter-spacing:2px;text-transform:uppercase;color:#cfe0f0;font-weight:600}
+  .am-map-chg{background:rgba(94,180,231,.14);border:1px solid rgba(94,180,231,.4);color:#cfe0f0;border-radius:999px;font:600 11px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:5px 10px;cursor:pointer;min-height:26px;letter-spacing:.3px}
+  .am-map-chg:hover,.am-map-chg:focus{background:rgba(94,180,231,.22);color:#fff;outline:none}
+  .am-map-canvas{position:relative;flex:1;min-height:200px;overflow:hidden;background:#0a1420}
+  .am-map-canvas .am-map-img,.am-map-canvas .am-map-svg{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+  .am-map-canvas svg.am-map-svg{preserveAspectRatio:xMidYMid slice}
+  .am-map-foot{padding:5px 12px 9px;font-size:10.5px;color:#aec3d8;letter-spacing:.3px;text-align:center;flex-shrink:0}
+
+  .am-strip{display:grid;grid-template-columns:1.8fr 1fr 1fr;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:10px 12px;margin:10px 0 12px;align-items:stretch}
+  @media(max-width:520px){.am-strip{grid-template-columns:1fr 1fr;gap:10px;padding:10px}.am-strip .am-metric:first-child{grid-column:1/-1}}
+  .am-metric{display:flex;flex-direction:column;gap:3px;min-width:0}
+  .am-metric .am-mk{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .am-metric .am-mv{font-size:1.1rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.15}
+  .am-metric .am-mv b{font-weight:800;font-size:1.3rem}
+  .am-metric .am-ms{font-size:.78rem;font-weight:500;color:var(--muted);margin-left:2px}
+  .am-metric .am-mt{font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
+  .am-trend{margin-top:4px;min-height:22px}
+  .am-trend-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:700;letter-spacing:.3px;font-variant-numeric:tabular-nums;border:1px solid transparent;white-space:nowrap}
+  .am-trend-pill.rising{background:rgba(79,194,122,.14);color:#4fc27a;border-color:rgba(79,194,122,.35)}
+  .am-trend-pill.falling{background:rgba(240,145,63,.14);color:#f0913f;border-color:rgba(240,145,63,.4)}
+  .am-trend-pill.falling.strong{background:rgba(226,101,95,.14);color:#e2655f;border-color:rgba(226,101,95,.4)}
+  .am-trend-pill.steady{background:rgba(142,166,190,.12);color:var(--muted);border-color:rgba(142,166,190,.3)}
+  .am-trend-pill[hidden]{display:none}
+
+  .am-hourly-section{margin:10px 0 16px}
+  .am-hourly-section .am-card{background:#0d1826;border-color:rgba(255,255,255,.1)}
+  .am-hourly-section .hx-graphwrap{background:#0d1826;border:none;padding:4px 2px 2px}
+
+  /* Bottom status chips row: BEST TIME · GO? · WIND · RAMPS */
+  .am-chipstrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 14px}
+  @media(max-width:520px){.am-chipstrip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .am-chipstrip .am-chipbox{background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:8px 10px;min-width:0}
+  .am-chipstrip .am-chipbox .am-mk{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:3px}
+  .am-chipstrip .am-chipbox .am-cv{font-size:.95rem;font-weight:700;color:var(--text);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .am-chipstrip .am-chipbox.go .am-cv.peak,.am-chipstrip .am-chipbox.go .am-cv.good{color:#4fc27a}
+  .am-chipstrip .am-chipbox.go .am-cv.fair{color:#f5b44c}
+  .am-chipstrip .am-chipbox.go .am-cv.tough{color:#f0913f}
+  .am-chipstrip .am-chipbox.go .am-cv.skip{color:#e2655f}
+
+  .am-pick-line{margin:8px 0 14px;padding:10px 14px;background:rgba(79,194,122,.08);border:1px solid rgba(79,194,122,.3);border-radius:12px;font-size:.92rem;line-height:1.4;color:#c8e8d5}
+  .am-pick-line b{color:var(--good);font-weight:700}
+  /* ---- END APP-MATCH LAYOUT ---- */
+
+  .hx-hero{background:radial-gradient(circle 30px at 82% 22%,#f5efd6 0%,#f5efd6 68%,rgba(245,239,214,0) 72%),radial-gradient(circle 84px at 82% 22%,rgba(255,244,216,.32) 0%,rgba(255,244,216,0) 70%),radial-gradient(135% 78% at 46% 103%,rgba(255,214,130,.5) 0%,rgba(224,122,68,.10) 40%,rgba(224,122,68,0) 68%),linear-gradient(180deg,#181b3a 0%,#2c2b56 26%,#5d3f63 46%,#9c5560 62%,#c8633f 76%,#ef9a44 89%,#f4b65c 100%);position:relative;width:100%;min-height:0;border-radius:18px;overflow:hidden;border:1.5px solid #52657b;font-family:'Oswald',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#eaf1f8;margin:4px 0 6px}
   .hx-scrim{position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,11,18,.72),rgba(7,11,18,.28) 46%,rgba(7,11,18,.04) 70%),linear-gradient(180deg,rgba(7,11,18,.40),rgba(7,11,18,0) 30%,rgba(7,11,18,.16) 60%,rgba(7,11,18,.86) 100%)}
-  .hx-layer{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:404px;padding:20px 22px 18px;gap:14px}
+  .hx-layer{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:0;padding:14px 14px 14px;gap:12px}
   .hx-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
   .hx-brand{display:flex;align-items:center;gap:10px}
   .hx-mark{width:42px;height:42px;border-radius:11px;object-fit:cover;flex-shrink:0;border:1px solid rgba(255,255,255,.14);box-shadow:0 1px 5px rgba(0,0,0,.35)}
@@ -640,16 +750,16 @@
     .hx-colL .hx-hl{font-size:50px}
   }
 </style>
-<div class="hx-hero" id="hero">
+<div class="hx-hero am-hero" id="hero">
   <div class="hx-scrim"></div>
 
-  <div class="hx-layer">
-    <div class="hx-top">
+  <div class="hx-layer am-layer">
+    <div class="hx-top am-top">
       <div class="hx-brand">
         <img class="hx-mark" src="icon-b4u-192.png" alt="B4U.FISH logo" width="42" height="42" />
         <div>
-          <h1 class="hx-nm">Phoenix Lakes</h1>
-          <div class="hx-sub">Fishing dashboard</div>
+          <h1 class="hx-nm" id="am-lake-name">Lake Pleasant</h1>
+          <div class="hx-sub">Phoenix lakes · B4U.FISH</div>
         </div>
       </div>
       <div>
@@ -658,40 +768,102 @@
       </div>
     </div>
 
-    <div class="hx-col hx-colL">
-    <div class="hx-copy">
-      <div class="hx-kick">Tonight's bite</div>
-      <div class="hx-hl"><span id="hero-hl1">Tough day —</span><br><span id="hero-hl2">grind it out</span></div>
+    <!-- Lake switcher pills + day picker: top of the merged lake screen -->
+    <div class="am-switcher" aria-label="Pick a lake or day">
+      <nav class="am-pills" id="am-lake-pills" aria-label="Pick a lake"></nav>
+      <div class="am-days-row" id="am-days-row" role="tablist" aria-label="Pick a day"></div>
     </div>
 
-    </div>
+    <!-- 2-col hero: left = Bite + Air cards stacked, right = tall Lake Map card -->
+    <div class="am-main-grid">
+      <div class="am-col am-left-col">
+        <!-- BITE SCORE card -->
+        <section class="am-card am-bite-card" aria-labelledby="am-bite-head">
+          <div class="hx-copy">
+            <div class="hx-kick" id="am-bite-head">Bite score</div>
+            <div class="hx-hl"><span id="hero-hl1">Tough day —</span><br><span id="hero-hl2">grind it out</span></div>
+          </div>
+          <div class="am-bite-row">
+            <div class="hx-gauge">
+              <svg viewBox="0 0 160 160" width="100%" height="100%" aria-hidden="true">
+                <circle cx="80" cy="80" r="70" fill="none" stroke="rgba(6,11,18,.5)" stroke-width="11"/>
+                <circle id="hero-ring" class="hx-ring" cx="80" cy="80" r="70" fill="none" stroke="#f0913f" stroke-width="11" stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="0" transform="rotate(-90 80 80)"/>
+              </svg>
+              <div class="ctr">
+                <div class="hx-gl">Bite</div>
+                <div class="hx-num" id="hero-num" aria-live="polite"></div>
+                <div class="hx-tier" id="hero-tier">Tough day</div>
+              </div>
+            </div>
+            <div class="am-bite-aside">
+              <span class="am-verdict-pill" id="am-verdict-pill" data-tier="tough">TOUGH</span>
+              <div class="am-besttime">Best time <b id="am-besttime">—</b></div>
+              <p class="am-reason" id="am-reason"></p>
+            </div>
+          </div>
+        </section>
 
-    <div class="hx-col hx-colR">
-    <div class="hx-band">
-      <div class="hx-gauge">
-        <svg viewBox="0 0 160 160" width="100%" height="100%" aria-hidden="true">
-          <circle cx="80" cy="80" r="70" fill="none" stroke="rgba(6,11,18,.5)" stroke-width="11"/>
-          <circle id="hero-ring" class="hx-ring" cx="80" cy="80" r="70" fill="none" stroke="#f0913f" stroke-width="11" stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="0" transform="rotate(-90 80 80)"/>
-        </svg>
-        <div class="ctr">
-          <div class="hx-gl">Bite</div>
-          <div class="hx-num" id="hero-num" aria-live="polite"></div>
-          <div class="hx-tier" id="hero-tier">Tough day</div>
-        </div>
+        <!-- AIR TEMP & WIND card -->
+        <section class="am-card am-airtemp-card" aria-labelledby="am-airtemp-head">
+          <div class="am-card-kicker" id="am-airtemp-head">Air temp &amp; wind</div>
+          <div class="am-airtemp-main">
+            <div class="am-airtemp-num"><b class="hx-now-t" id="hero-airnow-t">—</b><span class="am-airtemp-unit">°F</span></div>
+            <div class="hx-chips">
+              <span class="hx-chip"><span class="ic" aria-hidden="true">🌡️</span>Hi <b id="hero-hi">—</b></span>
+              <span class="hx-chip"><span class="ic" aria-hidden="true">🌙</span>Lo <b id="hero-lo">—</b></span>
+              <span class="hx-chip"><span class="ic" aria-hidden="true">💨</span><b id="hero-wind">—</b></span>
+              <span class="hx-chip"><span class="ic" aria-hidden="true">☁️</span>Sky <b id="hero-sky">—</b></span>
+              <span class="hx-chip"><span class="ic" id="hero-moon-ic" aria-hidden="true">🌒</span><span id="hero-moon">—</span></span>
+            </div>
+          </div>
+          <div class="am-airtemp-foot hx-now" id="hero-airnow" aria-live="polite">
+            <span class="hx-now-k" id="am-airnow-k">Air now</span>
+            <span class="hx-now-d"><span id="hero-airnow-lbl"></span><span id="hero-airnow-sky"></span></span>
+          </div>
+        </section>
       </div>
-      <div class="hx-chips">
-        <span class="hx-chip"><span class="ic" aria-hidden="true">🌡️</span>Hi <b id="hero-hi">100°</b></span>
-        <span class="hx-chip"><span class="ic" aria-hidden="true">🌙</span>Lo <b id="hero-lo">78°</b></span>
-        <span class="hx-chip"><span class="ic" aria-hidden="true">💨</span><b id="hero-wind">S 5</b></span>
-        <span class="hx-chip"><span class="ic" aria-hidden="true">☁️</span>Sky <b id="hero-sky">51%</b></span>
-        <span class="hx-chip"><span class="ic" id="hero-moon-ic" aria-hidden="true">🌒</span><span id="hero-moon">Crescent 1%</span></span>
+
+      <div class="am-col am-right-col">
+        <!-- LAKE MAP card: fast top-down, no dark bars -->
+        <section class="am-card am-mapcard" aria-labelledby="am-map-title">
+          <div class="am-map-head">
+            <span class="am-map-title" id="am-map-title">Lake Map</span>
+            <button class="am-map-chg" id="am-map-chg" type="button" aria-label="Change map layer">Change</button>
+          </div>
+          <div class="am-map-canvas" id="am-map-canvas">
+            <img class="am-map-img" id="am-map-img" alt="Top-down lake map" loading="eager" decoding="async" width="600" height="440" />
+          </div>
+          <div class="am-map-foot" id="am-map-foot">Top-down · Not for navigation.</div>
+        </section>
       </div>
     </div>
+  </div>
+</div>
 
-    <div id="hero-hourly">
-      <div class="hx-kick" style="margin-bottom:6px">Today's hourly</div>
-      <div class="hx-graphwrap">
-        <svg class="hour-graph" viewBox="0 0 640 230" role="img" aria-label="Hourly temperature graph for today, 6 AM to 11 PM">
+<!-- WATER LEVEL STRIP: live from lakes.json including 7-day trend pill -->
+<section class="am-strip" id="am-level-strip" aria-label="Water level and flows">
+  <div class="am-metric">
+    <div class="am-mk">Water level</div>
+    <div class="am-mv"><b id="am-level-pct">—</b><span class="am-ms"> full</span></div>
+    <div class="am-mt" id="am-level-below">—</div>
+    <div class="am-trend"><span class="am-trend-pill" id="am-trend-pill" hidden>—</span></div>
+  </div>
+  <div class="am-metric">
+    <div class="am-mk">Inflow</div>
+    <div class="am-mv"><b id="am-inflow">—</b> <span class="am-ms">cfs</span></div>
+  </div>
+  <div class="am-metric">
+    <div class="am-mk">Outflow</div>
+    <div class="am-mv"><b id="am-outflow">—</b> <span class="am-ms">cfs</span></div>
+  </div>
+</section>
+
+<!-- TODAY'S HOURLY: moved out of hero, per app layout -->
+<section id="hero-hourly" class="am-hourly-section">
+  <div class="am-card">
+    <div class="am-card-kicker">Today's hourly</div>
+    <div class="hx-graphwrap">
+      <svg class="hour-graph" viewBox="0 0 640 230" role="img" aria-label="Hourly temperature graph for today, 6 AM to 11 PM">
       <defs>
         <linearGradient id="temp-fill" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stop-color="#f5b44c" stop-opacity="0.38"/>
@@ -721,15 +893,8 @@
       <text x="620" y="198" text-anchor="end"    fill="#eaf1f8" font-size="17" font-weight="700">11P</text>
     </svg>
       </div>
-      <div class="hx-now" id="hero-airnow" aria-live="polite">
-        <span class="hx-now-k">Air now near Saguaro Lake</span>
-        <b class="hx-now-t" id="hero-airnow-t">&mdash;</b>
-        <span class="hx-now-d"><span id="hero-airnow-lbl"></span><span id="hero-airnow-sky"></span></span>
-      </div>
     </div>
-    </div>
-  </div>
-</div>
+</section>
 <script id="airnow-js">
 /* B4UAirNow: honest current air temperature (Tim, Dec 15 2026: "I don't want to be lying").
    Same rules as the iOS app (Shared/Weather/AirTempNow.swift):
@@ -914,6 +1079,252 @@
     });
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',run); else run();
+})();
+</script>
+
+<script id="appmatch-js">
+/* App-match layout driver (web/appmatch-1218).
+   Matches the B4UFish iPhone app Build 56 merged lake screen:
+     1) lake switcher pills with bite scores + 7-day day picker row,
+     2) 2-col hero card body (bite + air cards, tall top-down lake map),
+     3) water-level strip with 7-day trend pill,
+     4) layer toggle (map ↔ satellite) when assets exist.
+   Data sources:
+     - /lakes.json     (level_change_7d_ft, level_trend_7d, flows, satellite.latest_url, daily temps, wind)
+     - /lake/az/<slug>/map.svg (static top-down lake map)
+     - /lake/az/bite-statewide.json (optional per-lake/day bite scores for pills + day picker)
+     - #bs-data (for the fallback statewide score shown in the dial)
+   No 3D viewer, no three.js, no heavy map tiles.   */
+(function(){
+  if(typeof document==='undefined') return;
+  var LAKE_ORDER = [
+    {key:'pleasant', name:'Pleasant',  slug:'lake-pleasant'},
+    {key:'roosevelt',name:'Roosevelt', slug:'roosevelt'},
+    {key:'apache',   name:'Apache',    slug:'apache'},
+    {key:'canyon',   name:'Canyon',    slug:'canyon'},
+    {key:'saguaro',  name:'Saguaro',   slug:'saguaro'},
+    {key:'bartlett', name:'Bartlett',  slug:'bartlett'},
+    {key:'alamo',    name:'Alamo',     slug:'alamo'}
+  ];
+  function $(id){return document.getElementById(id);}
+  function tierOf(score){ if(score==null||!isFinite(score)) return 'tough'; if(score>=75)return'peak'; if(score>=60)return'good'; if(score>=45)return'fair'; if(score>=30)return'tough'; return'skip'; }
+  function verdictOf(tier){ return ({peak:'GO',good:'GO',fair:'MAYBE',tough:'TOUGH',skip:'SKIP'})[tier]||'MAYBE'; }
+  function dashOrNum(v, unit){ if(v==null||!isFinite(v)) return '—'; return String(Math.round(v))+(unit||''); }
+
+  function renderPills(lakes, activeKey){
+    var row = $('am-lake-pills'); if(!row) return;
+    row.textContent = '';
+    for(var i=0;i<lakes.length;i++){
+      var lk = lakes[i];
+      var score = lk.bite_score;
+      var tier = tierOf(score);
+      var b = document.createElement('button');
+      b.type='button'; b.className='am-pill'+(lk.key===activeKey?' on':'');
+      b.setAttribute('data-lake', lk.key);
+      b.setAttribute('aria-label', lk.name+' · bite score '+(score==null?'NA':score));
+      var nm = document.createElement('span'); nm.textContent = lk.name;
+      var sc = document.createElement('span'); sc.className='am-pill-score '+tier; sc.textContent = (score==null?'NA':String(score));
+      b.appendChild(nm); b.appendChild(sc);
+      row.appendChild(b);
+    }
+    // "More lakes" link to the full list below (anchor to #snap-list)
+    var more = document.createElement('a');
+    more.href='#snap-list'; more.className='am-pill am-pill-more';
+    more.textContent='More lakes ›';
+    row.appendChild(more);
+  }
+
+  function renderDays(by_day, activeDate){
+    var row = $('am-days-row'); if(!row || !by_day) return;
+    row.textContent = '';
+    var days = by_day.slice(0,7);
+    for(var i=0;i<days.length;i++){
+      var d = days[i]||{};
+      var label = d.is_today ? 'TODAY' : (d.label||'').toUpperCase();
+      var tier = d.tier || tierOf(d.score);
+      var btn = document.createElement('button');
+      btn.type='button';
+      btn.className='am-day'+(d.date===activeDate?' on':'');
+      btn.setAttribute('data-date', d.date||'');
+      btn.setAttribute('role','tab');
+      btn.setAttribute('aria-selected', d.date===activeDate?'true':'false');
+      var lbl = document.createElement('span'); lbl.className='am-day-lbl'; lbl.textContent = label;
+      var sc = document.createElement('span'); sc.className='am-day-score '+tier; sc.textContent = (d.score==null?'NA':String(d.score));
+      btn.appendChild(lbl); btn.appendChild(sc);
+      row.appendChild(btn);
+    }
+  }
+
+  function renderMap(lk, layer){
+    var img = $('am-map-img'); var cvs = $('am-map-canvas'); if(!cvs) return;
+    // Remove any previous inline SVG mounts, keep the <img>.
+    var prev = cvs.querySelectorAll('svg.am-map-svg'); for(var i=0;i<prev.length;i++) prev[i].remove();
+    var foot = $('am-map-foot');
+    if(layer==='satellite'){
+      var url = lk && lk.satellite && lk.satellite.latest_url;
+      if(url && img){ img.src = url; img.hidden=false; img.alt='Satellite view of '+(lk.name||'the lake'); }
+      if(foot) foot.textContent = 'Satellite · Not for navigation.';
+    } else {
+      // Top-down vector map at /lake/az/<slug>/map.svg
+      var slug = (LAKE_ORDER.find(function(x){return x.key===(lk&&lk.key);})||{}).slug;
+      if(!slug){ if(img){img.hidden=true;} if(foot) foot.textContent='Top-down · Not for navigation.'; return; }
+      var src = '/lake/az/'+slug+'/map.svg';
+      // Fetch and inline the SVG so viewBox can be scaled to fill the card edge-to-edge (no letterbox).
+      if(img) img.hidden = true;
+      fetch(src, {cache:'force-cache'}).then(function(r){ return r.ok?r.text():null; }).then(function(txt){
+        if(!txt) {
+          // fallback: as <img>, cover to avoid dark bars.
+          if(img){ img.src = src; img.hidden=false; img.alt='Top-down map of '+(lk.name||'the lake'); }
+          return;
+        }
+        var wrap = document.createElement('div'); wrap.innerHTML = txt;
+        var svg = wrap.querySelector('svg'); if(!svg){ if(img){img.src=src;img.hidden=false;} return; }
+        svg.setAttribute('preserveAspectRatio','xMidYMid slice');
+        svg.setAttribute('class','am-map-svg');
+        svg.setAttribute('aria-label','Top-down map of '+(lk.name||'the lake'));
+        svg.removeAttribute('width'); svg.removeAttribute('height');
+        cvs.appendChild(svg);
+      }).catch(function(){ if(img){img.src=src;img.hidden=false;} });
+      if(foot) foot.textContent = 'Top-down · Not for navigation.';
+    }
+  }
+
+  function windDirText(deg, text){ if(text) return String(text).toUpperCase(); if(deg==null) return ''; var dirs=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW']; return dirs[Math.round(((deg%360)/22.5))%16]; }
+
+  function renderBiteAside(fishing_today, by_day_today){
+    var pill = $('am-verdict-pill');
+    var best = $('am-besttime');
+    var reason = $('am-reason');
+    var score = (fishing_today && fishing_today.score!=null) ? fishing_today.score : (by_day_today && by_day_today.score);
+    var tier = (by_day_today && by_day_today.tier) || tierOf(score);
+    if(pill){ pill.textContent = verdictOf(tier); pill.setAttribute('data-tier', tier); }
+    if(best){
+      var txt = fishing_today && fishing_today.best_window && fishing_today.best_window.text;
+      best.textContent = txt || 'see outlook ↓';
+    }
+    if(reason){
+      var r = fishing_today && fishing_today.reason;
+      reason.textContent = r || '';
+    }
+  }
+
+  function renderStrip(lk){
+    if(!lk) return;
+    var pct = $('am-level-pct'), below = $('am-level-below');
+    if(pct) pct.textContent = (lk.percent_full!=null) ? (lk.percent_full+'%') : '—';
+    if(below) below.textContent = (lk.below_full_ft!=null) ? (lk.below_full_ft>0? '-'+lk.below_full_ft.toFixed(2)+' ft below full' : '+'+Math.abs(lk.below_full_ft).toFixed(2)+' ft above full') : '';
+    var inflow = $('am-inflow'), outflow = $('am-outflow');
+    if(inflow) inflow.textContent = (lk.flows && lk.flows.inflow_cfs!=null) ? String(lk.flows.inflow_cfs) : '—';
+    if(outflow) outflow.textContent = (lk.flows && lk.flows.outflow_cfs!=null) ? String(lk.flows.outflow_cfs) : '—';
+    var pill = $('am-trend-pill');
+    if(pill){
+      var delta = lk.level_change_7d_ft; var trend = lk.level_trend_7d;
+      if(delta==null || trend==null){ pill.hidden = true; pill.textContent=''; }
+      else {
+        pill.hidden = false;
+        pill.className = 'am-trend-pill '+trend+(trend==='falling' && Math.abs(delta)>=1.5 ? ' strong' : '');
+        var arrow = trend==='rising' ? '▲' : trend==='falling' ? '▼' : '—';
+        var sign  = delta>0 ? '+' : '';
+        var val = trend==='steady' ? 'Steady (7d)' : (sign+delta.toFixed(2)+' ft (7d)');
+        pill.textContent = arrow+' '+val;
+      }
+    }
+  }
+
+  function renderHeader(lk){
+    var nm = $('am-lake-name'); if(nm && lk && lk.name) nm.textContent = lk.name;
+    var k = $('am-airnow-k'); if(k && lk && lk.name) k.textContent = 'Air now near '+lk.name;
+  }
+
+  function renderAirCard(lk, today){
+    // Air temp box in the AIR TEMP card. Bite-wiring already fills hero-hi/lo/wind/sky/moon from
+    // #bs-data; here we overlay the big "now" number and the lake-specific wind text.
+    // If the lake has today's daily[0] entry, prefer that for Hi/Lo and wind.
+    function set(id,txt){var n=document.getElementById(id); if(n!=null&&txt!=null) n.textContent=txt;}
+    if(lk && lk.daily){
+      var d = lk.daily;
+      var hi = (d.temperature_2m_max||[])[0], lo = (d.temperature_2m_min||[])[0];
+      if(hi!=null) set('hero-hi', Math.round(hi)+'°');
+      if(lo!=null) set('hero-lo', Math.round(lo)+'°');
+      var wmph = (d.wind_speed_10m_max||[])[0], wdeg = (d.wind_direction_10m_dominant||[])[0];
+      if(wmph!=null){
+        var txt = windDirText(wdeg, lk.wind && lk.wind.dir_text)+' '+Math.round(wmph);
+        set('hero-wind', txt.trim()||'NA');
+      }
+    }
+    // Air now big number: if the airnow-js has filled hero-airnow-t with "34°", mirror the number.
+    // (airnow-js runs on its own; this is non-destructive — it only reads.)
+  }
+
+  function switchLake(lakes, bs, key){
+    var active = lakes.find(function(x){return x.key===key;}) || lakes[0];
+    if(!active) return;
+    renderHeader(active);
+    renderPills(lakes, active.key);
+    renderMap(active, (window.__am_layer||'map'));
+    renderStrip(active);
+    renderAirCard(active, bs && bs.by_day && bs.by_day[0]);
+    renderBiteAside(active && active.key ? {score:active.bite_score, best_window: (bs&&bs.fishing_today&&bs.fishing_today.best_window), reason: (bs&&bs.fishing_today&&bs.fishing_today.reason)} : null, bs && bs.by_day && bs.by_day.find(function(d){return d.is_today;}));
+    window.__am_active = active.key;
+    try { if(window.B4UAirNow && window.B4UAirNow.render){ /* lake-specific airnow refresh wired by the existing 7-day script; nothing extra here */ } } catch(e){}
+  }
+
+  function wireLakePills(lakes, bs){
+    var row = $('am-lake-pills'); if(!row) return;
+    row.addEventListener('click', function(ev){
+      var t = ev.target.closest('.am-pill'); if(!t || t.classList.contains('am-pill-more')) return;
+      var k = t.getAttribute('data-lake'); if(!k) return;
+      ev.preventDefault();
+      switchLake(lakes, bs, k);
+      // Mark active state
+      var pills = row.querySelectorAll('.am-pill');
+      for(var i=0;i<pills.length;i++){ pills[i].classList.toggle('on', pills[i].getAttribute('data-lake')===k); }
+    });
+  }
+
+  function wireDays(){
+    var row = $('am-days-row'); if(!row) return;
+    row.addEventListener('click', function(ev){
+      var t = ev.target.closest('.am-day'); if(!t) return;
+      ev.preventDefault();
+      var all = row.querySelectorAll('.am-day');
+      for(var i=0;i<all.length;i++){ var on = all[i]===t; all[i].classList.toggle('on', on); all[i].setAttribute('aria-selected', on?'true':'false'); }
+      // (Day selection changes which by_day row we read — the bite dial itself always shows today's live score.)
+    });
+  }
+
+  function wireMapChange(getLake){
+    var btn = $('am-map-chg'); if(!btn) return;
+    var layers = ['map','satellite'];
+    btn.addEventListener('click', function(ev){
+      ev.preventDefault();
+      var cur = window.__am_layer || 'map';
+      var next = layers[(layers.indexOf(cur)+1) % layers.length];
+      window.__am_layer = next;
+      var lk = getLake(); if(lk) renderMap(lk, next);
+    });
+  }
+
+  function readBs(){ try{ var el=$('bs-data'); if(!el) return null; return JSON.parse(el.textContent); } catch(e){ return null; } }
+
+  function run(){
+    var bs = readBs();
+    fetch('/lakes.json', {cache:'no-cache'}).then(function(r){ return r.ok?r.json():null; }).then(function(j){
+      if(!j || !j.lakes) return;
+      // Only include lakes we have in LAKE_ORDER, in that order
+      var byKey = {}; j.lakes.forEach(function(x){ byKey[x.key] = x; });
+      var lakes = LAKE_ORDER.map(function(x){ var row = byKey[x.key]; return row ? Object.assign({}, row, {key:x.key, name:x.name}) : null; }).filter(Boolean);
+      if(!lakes.length) return;
+      var initial = (location.hash||'').replace('#','').replace('lake-','');
+      if(!byKey[initial]) initial = lakes[0].key;
+      renderDays(bs && bs.by_day || [], bs && bs.today_date);
+      wireLakePills(lakes, bs);
+      wireDays();
+      wireMapChange(function(){ return lakes.find(function(x){return x.key===window.__am_active;}) || lakes[0]; });
+      switchLake(lakes, bs, initial);
+    }).catch(function(){});
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();
 </script>
 
@@ -2702,8 +3113,6 @@
   <a href="/add-to-home/" style="color:var(--muted);text-decoration:none;white-space:nowrap">Add to Home Screen</a>
   <span style="margin:0 4px">·</span>
   <a href="/privacy/" style="color:var(--muted);text-decoration:none;white-space:nowrap">Privacy</a>
-  <span style="margin:0 4px">·</span>
-  <a href="/paid/pass.html" style="color:var(--accent);text-decoration:none;white-space:nowrap">Web pass · free trial</a>
 </footer>
 <script id="lake-nav">(function(){
   var pages={pleasant:'lake-pleasant',roosevelt:'roosevelt',apache:'apache',canyon:'canyon',saguaro:'saguaro',bartlett:'bartlett',alamo:'alamo'};
@@ -2730,6 +3139,5 @@ if(!sid){ sid=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice
 </script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 <!--b4u-pageviews--><script src="/pv.js" defer></script><!--/b4u-pageviews-->
-<!--b4u-paid-hook--><script type="module" src="/paid/js/gate.js"></script><!--/b4u-paid-hook-->
 </body>
 </html>

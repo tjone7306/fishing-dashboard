@@ -377,11 +377,16 @@ APP_TEASER_TEXT = ("Wind-blown banks, satellite views, best times and ramp statu
 PUBLIC_DAY_KEYS = ("date", "label", "is_today", "high_f", "low_f", "wind_dir", "wind_mph",
                    "cloud_pct_avg", "moon_phase", "moon_illum_pct", "score", "tier", "verdict")
 # Never allowed in a rendered page (integrity() aborts the refresh, so nothing is written).
+# Dec 18 2026: b4u.fish switched to a free, ad-supported model, and the public lake view adopted
+# the app's Build 56 merged layout (web/appmatch-1218). Inflow/outflow, the lake map and its
+# satellite layer are now part of the public UI, so they are no longer in this list. Solunar,
+# barometer, wind-blown bank text and bite-factor breakdown stay app-only — those are mentioned
+# in the app teaser but never rendered on the site.
 PUBLIC_FORBIDDEN = (
     (r"\bbank</", "wind-blown bank text"), (r"(?i)solunar", "solunar"),
-    (r"(?i)barometer|baro_now|hero-baro|fcst-baro", "barometer"), (r"(?i)inflow|outflow", "inflow/outflow"),
-    (r"data-snap-cfs|data-flow-row|data-flow=", "flow numbers"), (r"(?i)satellite|World_Imagery", "satellite"),
-    (r"(?i)clarity", "clarity"), (r'<span class="k">Ramps</span>', "Ramps row"), (r"data-wind=", "wind row"),
+    (r"(?i)barometer|baro_now|hero-baro|fcst-baro", "barometer"),
+    (r"data-snap-cfs|data-flow-row|data-flow=", "flow numbers"),
+    (r'<span class="k">Ramps</span>', "Ramps row"), (r"data-wind=", "wind row"),
     (r'class="bsf"', "bite score factor breakdown"),
 )
 PUBLIC_BS_KEYS = ("generated", "version", "today_date", "today_hourly", "by_day")

@@ -166,12 +166,17 @@ class RefreshOffline(unittest.TestCase):
         for p in self.pages():
             self.assertEqual(skeleton(self.before[p]), skeleton((self.site / p).read_text(encoding="utf-8")), p)
 
-    def test_web_pass_footer_link_and_hook_survive_refresh(self):
-        """The static footer link to the web pass and the gate.js hook are kept by the daily refresh."""
+    def test_no_trial_or_web_pass_upsell_on_public_index(self):
+        """Dec 18 2026: b4u.fish is free + ad-supported. The public index.html must not carry any
+        free-trial or web-pass upsell text or link, and must not load the paid gate.js hook."""
         h = (self.site / "index.html").read_text(encoding="utf-8")
         footer = re.search(r'<footer id="lake-links"[^>]*>.*?</footer>', h, re.S).group(0)
-        self.assertRegex(footer, r'<a href="/paid/pass\.html"[^>]*>Web pass · free trial</a>')
-        self.assertEqual(h.count('<script type="module" src="/paid/js/gate.js"></script>'), 1)
+        self.assertNotIn("free trial", footer.lower())
+        self.assertNotIn("web pass", footer.lower())
+        self.assertNotIn("/paid/pass.html", footer)
+        self.assertEqual(h.count('<script type="module" src="/paid/js/gate.js"></script>'), 0)
+        for phrase in ("free trial", "7 days free", "try free"):
+            self.assertNotIn(phrase, h.lower(), phrase)
         self.assertNotIn("id" + "0000000000", h)
 
     def test_lakes_json_written_and_valid(self):

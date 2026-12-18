@@ -67,9 +67,9 @@ test('no id0000000000 placeholder App Store link anywhere in the repo', () => {
   assert.deepEqual(bad, []);
 });
 
-test('flag off is inert: nothing added, nothing replaced (shipped on since Dec 13 2026)', async () => {
+test('flag off is inert: nothing added, nothing replaced (OFF since Dec 18 2026, free + ad-supported)', async () => {
   const { PAID_CONFIG } = await import('../js/paid-config.js');
-  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, true);
+  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, false);
   assert.equal(PAID_CONFIG.PAYWALL_HIDES_FREE_FEATURES, false);
   const OFF = { ...PAID_CONFIG, PAID_UI_ON_FREE_PAGES: false };
   const gauge = el('div');

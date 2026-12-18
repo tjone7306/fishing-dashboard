@@ -33,9 +33,9 @@ test('no $2 price is left in any tracked file', () => {
   assert.equal(hits, '', hits);
 });
 
-test('free features stay: paywall flag off, UI flag on (Dec 13 2026), 7-day no-card trial, no demo lake', () => {
+test('free features stay: paywall flag off, UI flag OFF (Dec 18 2026, free + ad-supported), no demo lake', () => {
   assert.equal(PAID_CONFIG.PAYWALL_HIDES_FREE_FEATURES, false);
-  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, true);
+  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, false);
   assert.equal(PAID_CONFIG.TRIAL_DAYS, 7);
   assert.equal(JSON.parse(read('premium.config.json')).trial_days, 7);
   assert.match(PASS, /No card needed for the trial/);

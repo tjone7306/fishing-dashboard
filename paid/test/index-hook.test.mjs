@@ -50,38 +50,35 @@ function dom() {
 // (hook line + those round-3 edits); see index-r3.test.mjs for their behaviour.
 const PATCH = path.join(ROOT, 'paid/test/fixtures/index-vs-main.patch');
 
-test('index.html = main\'s index.html + the hook line + the reviewed round-3 patch, nothing else', (t) => {
-  assert.equal(HTML.split('<!--b4u-paid-hook-->').length - 1, 1, 'exactly one hook');
-  assert.ok(HTML.includes(HOOK + '</body>'), 'hook is the last thing in <body>');
-  // Since the Dec 13 2026 merge the page lives on main; the round-3 patch comparison no longer applies.
-  assert.equal(HTML.split('id="b4u-premium-previews"').length - 1, 1, 'exactly one previews slot');
+test('index.html does not load the paid gate.js hook (Dec 18 2026: free + ad-supported)', (t) => {
+  assert.equal(HTML.split('<!--b4u-paid-hook-->').length - 1, 0, 'no paid-hook marker');
+  assert.ok(!HTML.includes('/paid/js/gate.js'), 'no gate.js script tag');
+  // The paid previews slot stays in case a future opt-in re-enables it, but no script refers to it.
+  assert.equal(HTML.split('id="b4u-premium-previews"').length - 1, 1, 'previews slot still present');
 });
 
-test('the hook is one external module script that nothing else on the page depends on', () => {
+test('no inline script loads paid code; no trial/upsell string in the page source', () => {
   const scripts = [...HTML.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
-  const hooks = scripts.filter((m) => /paid\/js\/gate\.js/.test(m[1]));
-  assert.equal(hooks.length, 1);
-  assert.match(hooks[0][1], /type="module"/);
-  assert.equal(hooks[0][2], '', 'no inline code in the hook');
   for (const m of scripts) {
-    if (m === hooks[0]) continue;
-    assert.ok(!/applyGate|b4u_pass_v1|PAID_CONFIG|gate\.js|\/paid\//.test(m[2]), 'an inline script refers to the paid hook');
     assert.ok(!/paid\//.test(m[1]), 'another script loads paid code');
+    assert.ok(!/applyGate|b4u_pass_v1|PAID_CONFIG/.test(m[2]), 'an inline script refers to paid gate state');
   }
-  // gate.js itself never lets an exception escape into the page.
+  // gate.js itself never lets an exception escape (still enforced for callers on the paid pages).
   const src = readFileSync(path.join(ROOT, 'paid/js/gate.js'), 'utf8');
   assert.match(src, /try \{ applyGate\(\); \} catch \(e\)/);
+  // No trial/upsell copy in the served page.
+  assert.ok(!/free trial/i.test(HTML), 'no "free trial" copy');
+  assert.ok(!/7 days free|try free/i.test(HTML), 'no "7 days free" / "try free" copy');
 });
 
-test('flag off: gate.js leaves the DOM byte-identical', { skip: !JSDOM }, () => {
-  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, true); // on since Dec 13 2026
+test('flag off (shipped default Dec 18 2026): gate.js leaves the DOM byte-identical', { skip: !JSDOM }, () => {
+  assert.equal(PAID_CONFIG.PAID_UI_ON_FREE_PAGES, false); // OFF since Dec 18 2026: b4u.fish is free + ad-supported
   assert.equal(PAID_CONFIG.PAYWALL_HIDES_FREE_FEATURES, false);
-  const OFF = { ...PAID_CONFIG, PAID_UI_ON_FREE_PAGES: false };
   for (const [name, token] of Object.entries(TOKENS)) {
     for (const nav of [android, iphone]) {
       const d = dom();
       const before = d.documentElement.outerHTML;
-      const r = applyGate(d, nav, OFF, token);
+      const r = applyGate(d, nav, PAID_CONFIG, token);
       assert.equal(r.inert, true, name);
       assert.equal(d.documentElement.outerHTML, before, `DOM changed for ${name}`);
     }
@@ -126,19 +123,18 @@ test('the paywall flag (Tim decides later) is the only thing that replaces free 
   assert.ok(!/blur\(/.test(d.body.innerHTML.match(/b4u-locked[\s\S]{0,600}/)[0]), 'placeholder, not blurred');
 });
 
-test('real page: iPhone visitor with no pass gets the web pass trial everywhere, no App Store link', { skip: !JSDOM }, () => {
+test('real page: iPhone visitor sees no trial / no pass boxes on the public index (shipped flag OFF)', { skip: !JSDOM }, () => {
   assert.equal(PAID_CONFIG.APP_STORE_URL, '');
   const d = dom();
   const r = applyGate(d, iphone, PAID_CONFIG, null, null);
-  assert.equal(r.cta, 'web-pass');
-  assert.equal(d.querySelectorAll('#hero .b4u-offer').length, 1);
-  const links = [...d.querySelectorAll('.b4u-locked a, .b4u-offer')];
-  assert.equal(links.length, 4);
-  for (const a of links) assert.equal(a.getAttribute('href'), '/paid/pass.html');
-  assert.ok(!/apps\.apple\.com\/app\/id|B4UFish app/.test([...d.querySelectorAll('.b4u-locked, .b4u-offer')].map((e) => e.outerHTML).join('')));
+  // Shipped flag is OFF: applyGate returns inert and adds nothing.
+  assert.equal(r.inert, true);
+  assert.equal(d.querySelectorAll('#hero .b4u-offer').length, 0);
+  assert.equal(d.querySelectorAll('.b4u-locked, .b4u-pass-bar').length, 0);
 });
 
-test('footer has a plain static "Web pass · free trial" link to the pass page', () => {
+test('footer has no "Web pass · free trial" link (Dec 18 2026: free + ad-supported)', () => {
   const footer = HTML.match(/<footer id="lake-links"[\s\S]*?<\/footer>/)[0];
-  assert.match(footer, /<a href="\/paid\/pass\.html"[^>]*>Web pass · free trial<\/a>/);
+  assert.doesNotMatch(footer, /free trial/i);
+  assert.doesNotMatch(footer, /\/paid\/pass\.html/);
 });
