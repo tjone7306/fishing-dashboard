@@ -50,8 +50,12 @@ source fails, that lake keeps its last good values with `source_ok: false` and `
 | `satellite` | object | *(added)* latest Sentinel-2 image of the lake + up to 8 recent ones. See **Satellite** below. Present on every lake. |
 | `clarity` | object | *(added)* water-clarity heuristic from the same satellite scene. See **Clarity** below. Present on every lake. |
 | `ramps` | array | *(added)* boat-ramp status from official pages. See **Ramps** below. Present on every lake (`[]` if none listed). |
+| `daily` | object or null | *(added)* per-lake 7-day forecast. See **7-day forecast** below. |
+| `level_change_7d_ft` | number or null | *(added 2026-12-18)* signed change in feet: `elevation_ft` minus the elevation about 7 days before `data_as_of`, rounded to 2 decimals (e.g. `0.42`, `-0.31`). `null` when no reading from about 7 days earlier is available. See **7-day level change** below. |
+| `level_trend_7d` | string or null | *(added 2026-12-18)* `rising` (`level_change_7d_ft` ≥ +0.05), `falling` (≤ −0.05), `steady` (strictly between), or `null` when the change is `null`. |
 
-`wind`, `satellite`, `clarity` and `ramps` always come after every older field, in that order. `schema_version` stays `1`.
+`wind`, `satellite`, `clarity` and `ramps` always come after every older field, in that order, then `daily`, then
+`level_change_7d_ft` and `level_trend_7d`. `schema_version` stays `1`.
 
 ## Alamo display (also applied on the homepage card, lake guide, and map by `scripts/refresh.py`)
 Alamo is a USACE flood-control reservoir. Its **full pool** is the top of conservation / bottom of flood: 1,160.4 ft NGVD29 and 321,716 AF, from the [USACE Los Angeles District Alamo water-data page](https://water.usace.army.mil/overview/spl/locations/alamo). The March 2022 pertinent-data table lists 304,169 AF; that figure is **not** used. The 1,125 ft (138,979 AF) USACE *target* is an operating level, not full pool.
@@ -320,11 +324,56 @@ dates may already be past, so the app should skip dates before today. A forecast
 `validate` checks the exact keys, 7 entries in every array, and that no key contains score/sunrise/sunset.
 Weather: National Weather Service.
 
+## 7-day level change (`level_change_7d_ft`, `level_trend_7d`, added 2026-12-18, app-only)
+Two flat fields on every lake, after `daily`. Computed by `scripts/level_trend.py` on every refresh. Lake level
+only: the lake pages are not changed.
+
+`level_change_7d_ft` = this run's `elevation_ft` minus the elevation about 7 days before `data_as_of`, in feet,
+rounded to 2 decimals. Positive = the lake came up. `level_trend_7d` is derived from that published number:
+
+| `level_change_7d_ft` | `level_trend_7d` |
+|---|---|
+| ≥ +0.05 | `rising` |
+| ≤ −0.05 | `falling` |
+| strictly between −0.05 and +0.05 | `steady` |
+| `null` | `null` |
+
+Where the reading from 7 days earlier comes from (the same public sources as the level itself, so both ends are in
+the same units and datum):
+
+| lake | 7-day-old reading |
+|---|---|
+| Roosevelt, Apache, Canyon, Saguaro, Bartlett | the SRP daily report for (report date − 7 days): the same report page with `?reportDate=YYYY-M-D`. One extra request per refresh. |
+| Alamo | the USACE hourly elevation series (ft, NGVD29) that the refresh already downloads; the hourly value nearest to `data_as_of` − 7 days. No extra request. |
+| Pleasant | CAP publishes only the current reading, so the refresh keeps its own rolling snapshots in `scripts/data/level_history.json` and uses the one nearest to `data_as_of` − 7 days. |
+
+`scripts/data/level_history.json` holds `[data_as_of, elevation_ft]` pairs for all seven lakes for the last 10 days
+(at most one per 3 hours; ~6 KB). The refresh appends to it and `daily-refresh.yml` commits it with `lakes.json`.
+It is also the fallback for the other six lakes when their history request fails. It was first filled from the
+`lakes.json` versions the refresh had already committed; `python3 scripts/level_trend.py --seed-from-git` rebuilds
+it the same way if it is ever lost.
+
+Rules:
+- The old reading must be within **1.5 days** of (`data_as_of` − 7 days). Otherwise both fields are `null`; nothing
+  is interpolated or guessed.
+- Feet only. A USACE series in metres would be converted; an unknown unit is ignored. A change larger than 100 ft
+  is treated as a units or datum mix-up and published as `null`.
+- When a lake's own source failed this run (`source_ok: false`), the change is measured from its last good
+  `elevation_ft` and `data_as_of`.
+- A history failure never stops the refresh and never changes any other field. It only logs a `WARN` line and
+  leaves the two fields `null`.
+- `validate` checks: both fields present together; the change is `null` or a finite number with at most 2 decimals;
+  the trend is exactly the value from the table above.
+
+Size: the two fields add about 370 bytes to the file (7 lakes), well inside the 32 KB cap, which is unchanged.
+
 ## Not exposed
 `water_temp_f` is **not** added. The refresh has no per-lake water temperature. It only estimates one Phoenix-wide
 value from forecast air temperature, inside the bite score. Inflow/outflow are already exposed per lake in `flows` (above).
 
 ## Attributions
+- 7-day level change: SRP daily water report, USACE Los Angeles District (CWMS Data API), Central Arizona Project
+  (via the refresh's own snapshots), public data.
 - Wind and wind history: National Weather Service (api.weather.gov), public data.
 - 7-day forecast (`daily`): National Weather Service (api.weather.gov) via weather.json, public data.
 - Ramps: USDA Forest Service Tonto National Forest, Maricopa County Parks and Recreation, Arizona State Parks (public pages).

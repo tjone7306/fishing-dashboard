@@ -481,8 +481,20 @@ def strip_tags(s):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "|", s))
 
 
+SRP_URL = "https://streamflow.watershedconnection.com/dwr"
+
+
 def get_srp():
-    html = fetch("https://streamflow.watershedconnection.com/dwr")
+    return parse_srp(fetch(SRP_URL))
+
+
+def get_srp_history(day):
+    """The SRP daily report for an earlier date (the page's own date picker link). Used only for the
+    7-day level change; callers must treat any failure as 'no history'."""
+    return parse_srp(fetch(f"{SRP_URL}?reportDate={day.year}-{day.month}-{day.day}", tries=2, timeout=20))
+
+
+def parse_srp(html):
     m = re.search(r"var reportDate\s*=\s*'(\d{2}) (\d{2}), (\d{4})'", html)
     if not m:
         raise RuntimeError("SRP reportDate not found")
@@ -541,17 +553,23 @@ def flow(srp, prefix, field="today"):
 
 def get_usace():
     end = datetime.now(timezone.utc)
-    beg = end - timedelta(days=7)
+    beg = end - timedelta(days=9)  # 9 days: the same series also feeds the 7-day level change
     z = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     base = "https://water.usace.army.mil/cda/reporting/providers/SPL/timeseries?name={}&begin={}&end={}"
+    docs = {}
     def last(name):
-        d = fetch_json(base.format(name, z(beg), z(end)))
+        d = docs[name] = fetch_json(base.format(name, z(beg), z(end)))
         vals = [v for v in d.get("values", []) if v and v[1] is not None]
         if not vals:
             raise RuntimeError(f"USACE {name}: no values")
         return vals[-1]
     e = last("Alamo.Elev.Inst.1Hour.0.GOES-rev")
     s = last("Alamo.Stor.Inst.1Hour.0.GOES-rev")
+    try:  # hourly elevation history for level_change_7d_ft; never affects the values above
+        import level_trend  # noqa: E402
+        hist = level_trend.usace_points(docs["Alamo.Elev.Inst.1Hour.0.GOES-rev"])
+    except Exception:  # noqa: BLE001
+        hist = []
     elev, stor = float(e[1]), float(s[1])
     ts = datetime.fromisoformat(e[0].replace("Z", "+00:00")).astimezone(MST)
     if not (1000 < elev < 1270):
@@ -564,7 +582,7 @@ def get_usace():
                 pct=pct_cons, pct_cons=pct_cons, pct_raw=pct_raw,
                 below=ALAMO_CONSERVATION_FT - elev,        # ft below full (conservation)
                 below_target=ALAMO_TARGET_FT - elev,       # ft below 1,125 ft target (status)
-                asof=ts)
+                asof=ts, hist=hist)
 
 
 def nws_local(office, gx, gy):
@@ -1558,8 +1576,19 @@ def main():
             vals["bartlett"]["cfs_out"] = "NA"
     except Exception as e:  # noqa: BLE001
         srp = None; failed += ["roosevelt", "apache", "canyon", "saguaro", "bartlett"]; log(f"WARN SRP failed: {e}")
+    # 7-day level change (lakes.json level_change_7d_ft / level_trend_7d, app-only): history points per
+    # lake from the same sources. Best-effort: a failure here only leaves the two fields null.
+    level_sources = {}
+    if srp:
+        try:
+            import level_trend  # noqa: E402  (stdlib only)
+            _day7 = srp["date"] - timedelta(days=level_trend.DAYS)
+            level_sources.update(level_trend.srp_points(get_srp_history(_day7), _day7))
+        except Exception as e:  # noqa: BLE001
+            log(f"WARN level history SRP unavailable (snapshots used instead): {e}")
     try:
-        al = get_usace(); vals["alamo"] = dict(al, cfs_in="NA", cfs_out="NA")
+        al = get_usace(); level_sources["alamo"] = al.pop("hist", None)
+        vals["alamo"] = dict(al, cfs_in="NA", cfs_out="NA")
         days = (TODAY - al["asof"].date()).days
         badges["alamo"] = ("USACE · today" if days == 0 else f"USACE · {al['asof'].month}/{al['asof'].day} · {days}d old", age_class(days))
         asof_iso["alamo"] = al["asof"].isoformat(timespec="seconds")
@@ -1778,6 +1807,16 @@ def main():
         dailies = {}; log(f"WARN daily forecast skipped: {e}")
     for lk in doc["lakes"]:
         lk["daily"] = dailies.get(lk["key"])
+    # 7-day level change + trend (scripts/level_trend.py), appended after `daily`. Never aborts.
+    level_hist, trends = None, {}
+    try:
+        import level_trend  # noqa: E402
+        level_hist = level_trend.load_history(ROOT / level_trend.HISTORY_REL)
+        trends = level_trend.compute_all(doc["lakes"], level_sources, level_hist, log=log)
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN level trend skipped: {e}")
+    for lk in doc["lakes"]:
+        lk["level_change_7d_ft"], lk["level_trend_7d"] = trends.get(lk["key"], (None, None))
     doc["generated_at"] = NOW.isoformat(timespec="seconds")
     raw = (json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
     emitter.validate(doc, raw)
@@ -1787,6 +1826,12 @@ def main():
     update_seo_freshness()
     ensure_search_console_verification()
     (ROOT / "lakes.json").write_bytes(raw)
+    # Rolling level snapshots for the next runs' 7-day change (Pleasant has no other history).
+    try:
+        if level_hist is not None and level_trend.record_all(level_hist, doc["lakes"], NOW):
+            level_trend.save_history(ROOT / level_trend.HISTORY_REL, level_hist)
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN level history not saved: {e}")
     write_bite_statewide(doc, bs)
     # guides.json: static guide copy for the app (docs/guides-json.md). Best-effort: a failure only
     # warns and leaves the previous guides.json; it never aborts the refresh. Writes only on change.

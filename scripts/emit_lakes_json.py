@@ -97,6 +97,10 @@ SOL_KEYS = ("start", "end", "kind")
 DAILY_KEYS = ("time", "temperature_2m_max", "temperature_2m_min", "wind_speed_10m_max",
               "wind_direction_10m_dominant", "weather_code", "precipitation_probability_max")
 DAILY_DAYS = 7
+# 7-day level change (added 2026-12-18 by scripts/refresh.py via scripts/level_trend.py; app-only).
+LEVEL_KEYS = ("level_change_7d_ft", "level_trend_7d")
+LEVEL_TREND_FT = 0.05
+LEVEL_CHANGE_MAX_FT = 100.0
 DAILY_BANNED = ("score", "sunrise", "sunset")
 
 
@@ -672,8 +676,29 @@ def add_extras(doc: dict, wind: dict | None = None, sat_status: dict | None = No
     return doc
 
 
+def _validate_level_trend(lk: dict) -> None:
+    """Both fields or neither; change is null or a finite 2-decimal number of feet; the trend matches it."""
+    k = lk.get("key")
+    if not any(f in lk for f in LEVEL_KEYS):
+        return
+    if not all(f in lk for f in LEVEL_KEYS):
+        raise SystemExit(f"lakes.json: {k} needs both {list(LEVEL_KEYS)}")
+    ch, tr = lk["level_change_7d_ft"], lk["level_trend_7d"]
+    if ch is None:
+        if tr is not None:
+            raise SystemExit(f"lakes.json: {k} level_trend_7d must be null when level_change_7d_ft is null")
+        return
+    if (isinstance(ch, bool) or not isinstance(ch, (int, float)) or ch != ch
+            or abs(ch) > LEVEL_CHANGE_MAX_FT or round(ch, 2) != ch):
+        raise SystemExit(f"lakes.json: {k} level_change_7d_ft must be a 2-decimal number of feet or null")
+    want = "rising" if ch >= LEVEL_TREND_FT else "falling" if ch <= -LEVEL_TREND_FT else "steady"
+    if tr != want:
+        raise SystemExit(f"lakes.json: {k} level_trend_7d {tr!r} does not match change {ch} (expected {want!r})")
+
+
 def _validate_extras(lk: dict) -> None:
     k = lk.get("key")
+    _validate_level_trend(lk)
     w = lk.get("wind")
     if w is not None:
         if not isinstance(w, dict) or tuple(w) != WIND_KEYS:
