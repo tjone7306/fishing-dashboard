@@ -617,8 +617,31 @@
   .am-verdict-pill[data-tier="tough"]{color:#f0913f;background:rgba(240,145,63,.14);border-color:rgba(240,145,63,.55)}
   .am-verdict-pill[data-tier="skip"]{color:#e2655f;background:rgba(226,101,95,.14);border-color:rgba(226,101,95,.55)}
   .am-besttime{font-size:12.5px;color:#eaf1f8;line-height:1.3}
-  .am-besttime b{color:#fff;font-weight:700}
-  .am-reason{margin:0;font-size:12px;color:#cfe0f0;line-height:1.35}
+  .am-besttime b{color:#fff;font-weight:700;white-space:nowrap}
+  .am-reason{display:none}
+  @media(max-width:600px){
+    .am-bite-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:10px;row-gap:8px}
+    .am-bite-aside{display:contents}
+    .am-verdict-pill{justify-self:start;align-self:center}
+    .am-besttime{grid-column:1 / -1;font-size:12px;line-height:1.3}
+  }
+  @media(max-width:480px){
+    .am-bite-card{padding:11px 10px}
+    .am-bite-row{column-gap:8px;row-gap:7px}
+    .am-bite-card .hx-gauge{width:88px;height:88px}
+    .am-bite-card .hx-num{font-size:30px}
+    .am-bite-card .hx-gl{font-size:9.5px}
+    .am-bite-card .hx-gauge .hx-tier{font-size:9.5px;letter-spacing:.4px;max-width:66px;margin-top:1px}
+    .am-verdict-pill{padding:4px 9px;font-size:11px}
+  }
+  @media(max-width:400px){
+    .am-bite-row{column-gap:6px}
+    .am-bite-card .hx-gauge{width:82px;height:82px}
+    .am-bite-card .hx-num{font-size:28px}
+    .am-bite-card .hx-gl{font-size:9px}
+    .am-bite-card .hx-gauge .hx-tier{font-size:8.5px;letter-spacing:.3px;max-width:60px;margin-top:1px}
+    .am-verdict-pill{padding:3px 8px;font-size:10.5px}
+  }
 
   .am-airtemp-card .am-airtemp-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
   .am-airtemp-num{display:flex;align-items:flex-end;line-height:1;flex-shrink:0}
@@ -819,7 +842,7 @@
             <div class="am-bite-aside">
               <span class="am-verdict-pill" id="am-verdict-pill" data-tier="tough">TOUGH</span>
               <div class="am-besttime">Best time <b id="am-besttime">—</b></div>
-              <p class="am-reason" id="am-reason"></p>
+              <p class="am-reason" id="am-reason" hidden></p>
             </div>
           </div>
         </section>
@@ -1154,8 +1177,8 @@
    Data sources:
      - /lakes.json     (level_change_7d_ft, level_trend_7d, flows, satellite.latest_url, daily temps, wind)
      - /lake/az/<slug>/map.svg (static top-down lake map)
-     - /lake/az/bite-statewide.json (per-lake, per-day bite scores and best_window)
-     - #bs-data (fallback statewide score and day labels)
+     - /lake/az/bite-statewide.json (per-lake, per-day best_window)
+     - #bs-data (statewide score, day picker, and today's verdict)
    Fast top-down lake map, no heavy map tiles. */
 (function(){
   if(typeof document==='undefined') return;
@@ -1168,7 +1191,6 @@
     {key:'bartlett', name:'Bartlett',  slug:'bartlett'},
     {key:'alamo',    name:'Alamo',     slug:'alamo'}
   ];
-  var DOW_SHORT = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
   function $(id){return document.getElementById(id);}
   function tierOf(score){ if(score==null||!isFinite(score)) return 'tough'; if(score>=75)return'peak'; if(score>=60)return'good'; if(score>=45)return'fair'; if(score>=30)return'tough'; return'skip'; }
   function verdictOf(tier){ return ({peak:'GO',good:'GO',fair:'MAYBE',tough:'TOUGH',skip:'SKIP'})[tier]||'MAYBE'; }
@@ -1230,21 +1252,14 @@
     }
     return '—';
   }
-  function dayLabelFromDate(dateStr, todayDate){
-    if(todayDate && dateStr===todayDate) return 'TODAY';
-    if(!dateStr) return '';
-    var d = new Date(dateStr+'T12:00:00');
-    return isNaN(d.getTime()) ? '' : DOW_SHORT[d.getDay()];
-  }
 
-  function renderPills(lakes, activeKey, swByKey, activeDate){
+  function renderPills(lakes, activeKey){
     var row = $('am-lake-pills'); if(!row) return;
     row.textContent = '';
     for(var i=0;i<lakes.length;i++){
       var lk = lakes[i];
-      var swDay = findSwDay(swByKey, lk.key, activeDate);
-      var score = (swDay && parseFiniteNum(swDay.score)!=null) ? Math.round(parseFiniteNum(swDay.score)) : parseFiniteNum(lk.bite_score);
-      var tier = (swDay && swDay.tier) || tierOf(score);
+      var score = lk.bite_score;
+      var tier = tierOf(score);
       var b = document.createElement('button');
       b.type='button'; b.className='am-pill'+(lk.key===activeKey?' on':'');
       b.setAttribute('data-lake', lk.key);
@@ -1261,29 +1276,22 @@
     row.appendChild(more);
   }
 
-  function renderDays(by_day, swByKey, activeLake, activeDate, todayDate){
-    var row = $('am-days-row'); if(!row) return;
-    var swLk = swByKey && swByKey[activeLake];
-    var swDays = (swLk && Array.isArray(swLk.days) && swLk.days.length) ? swLk.days : null;
-    var base = (Array.isArray(by_day) && by_day.length) ? by_day.slice(0,7) : (swDays ? swDays.slice(0,7) : []);
-    if(!base.length) return;
+  function renderDays(by_day, activeDate){
+    var row = $('am-days-row'); if(!row || !by_day) return;
     row.textContent = '';
-    for(var i=0;i<base.length;i++){
-      var d = base[i]||{};
-      var dateStr = d.date || '';
-      var swDay = findSwDay(swByKey, activeLake, dateStr);
-      var label = (d.is_today || (todayDate && dateStr===todayDate)) ? 'TODAY' : ((d.label ? String(d.label).toUpperCase() : dayLabelFromDate(dateStr, todayDate)));
-      var scNum = (swDay && parseFiniteNum(swDay.score)!=null) ? Math.round(parseFiniteNum(swDay.score)) : parseFiniteNum(d.score);
-      var tier = (swDay && swDay.tier) || d.tier || tierOf(scNum);
-      var isOn = activeDate ? (dateStr===activeDate) : (i===0);
+    var days = by_day.slice(0,7);
+    for(var i=0;i<days.length;i++){
+      var d = days[i]||{};
+      var label = d.is_today ? 'TODAY' : (d.label||'').toUpperCase();
+      var tier = d.tier || tierOf(d.score);
       var btn = document.createElement('button');
       btn.type='button';
-      btn.className='am-day'+(isOn?' on':'');
-      btn.setAttribute('data-date', dateStr);
+      btn.className='am-day'+(d.date===activeDate?' on':'');
+      btn.setAttribute('data-date', d.date||'');
       btn.setAttribute('role','tab');
-      btn.setAttribute('aria-selected', isOn?'true':'false');
+      btn.setAttribute('aria-selected', d.date===activeDate?'true':'false');
       var lbl = document.createElement('span'); lbl.className='am-day-lbl'; lbl.textContent = label;
-      var sc = document.createElement('span'); sc.className='am-day-score '+tier; sc.textContent = (scNum==null?'NA':String(scNum));
+      var sc = document.createElement('span'); sc.className='am-day-score '+tier; sc.textContent = (d.score==null?'NA':String(d.score));
       btn.appendChild(lbl); btn.appendChild(sc);
       row.appendChild(btn);
     }
@@ -1331,29 +1339,18 @@
 
   function windDirText(deg, text){ if(text) return String(text).toUpperCase(); if(deg==null) return ''; var dirs=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW']; return dirs[Math.round(((deg%360)/22.5))%16]; }
 
-  function renderBiteAside(swDay, bsDay, lakesDoc, bs, activeDate, todayDate){
+  function renderBiteAside(activeLake, bsToday, swDay, lakesDoc, bs, activeDate, todayDate){
     var pill = $('am-verdict-pill');
     var best = $('am-besttime');
     var chipBest = $('am-chip-best');
-    var chipGo = $('am-chip-go');
     var reason = $('am-reason');
-    var score = (swDay && parseFiniteNum(swDay.score)!=null) ? parseFiniteNum(swDay.score)
-      : (bsDay && parseFiniteNum(bsDay.score)!=null) ? parseFiniteNum(bsDay.score) : null;
-    var tier = (swDay && swDay.tier) || (bsDay && bsDay.tier) || tierOf(score);
+    var score = (activeLake && activeLake.bite_score!=null) ? activeLake.bite_score : (bsToday && bsToday.score);
+    var tier = (bsToday && bsToday.tier) || tierOf(score);
     if(pill){ pill.textContent = verdictOf(tier); pill.setAttribute('data-tier', tier); }
     var bestTxt = resolveBestWindow(swDay, lakesDoc, bs, activeDate, todayDate);
     if(best) best.textContent = bestTxt;
     if(chipBest) chipBest.textContent = bestTxt;
-    if(chipGo){
-      var vtxt = (swDay && swDay.verdict) || (bsDay && bsDay.verdict) || verdictOf(tier);
-      chipGo.textContent = vtxt ? String(vtxt).toUpperCase() : '—';
-      chipGo.className = 'am-cv ' + tier;
-      chipGo.setAttribute('data-tier', tier);
-    }
-    if(reason){
-      var r = (swDay && swDay.reason) || (lakesDoc && lakesDoc.fishing_today && lakesDoc.fishing_today.reason) || '';
-      reason.textContent = r;
-    }
+    if(reason){ reason.textContent = ''; reason.hidden = true; }
   }
 
   function renderTrendPill(lk){
@@ -1438,11 +1435,8 @@
     function getActiveLake(){
       return state.lakes.find(function(x){return x.key===state.activeKey;}) || state.lakes[0] || null;
     }
-    function findBsDay(dateStr){
+    function getBsToday(){
       var list = (state.bs && Array.isArray(state.bs.by_day)) ? state.bs.by_day : [];
-      if(dateStr){
-        for(var i=0;i<list.length;i++){ if(list[i] && list[i].date===dateStr) return list[i]; }
-      }
       return list.find(function(d){return d && d.is_today;}) || list[0] || null;
     }
     function renderSelection(opts){
@@ -1450,21 +1444,21 @@
       var lakeKey = active ? active.key : state.activeKey;
       var dateStr = state.activeDate || state.todayDate;
       var swDay = findSwDay(state.swByKey, lakeKey, dateStr);
-      var bsDay = findBsDay(dateStr);
+      var bsToday = getBsToday();
       if(active){
         renderHeader(active);
-        renderPills(state.lakes, active.key, state.swByKey, dateStr);
+        renderPills(state.lakes, active.key);
         if(!opts || !opts.skipMap) renderMap(active, (window.__am_layer||null));
         renderStrip(active);
-        renderAirCard(active, bsDay);
+        renderAirCard(active, state.bs && state.bs.by_day && state.bs.by_day[0]);
         window.__am_active = active.key;
       }
-      renderDays(state.bs && state.bs.by_day || [], state.swByKey, lakeKey, dateStr, state.todayDate);
-      renderBiteAside(swDay, bsDay, state.lakesDoc, state.bs, dateStr, state.todayDate);
+      renderDays(state.bs && state.bs.by_day || [], dateStr);
+      renderBiteAside(active, bsToday, swDay, state.lakesDoc, state.bs, dateStr, state.todayDate);
     }
 
     // Initial render of days from #bs-data and bind listeners once
-    renderDays(state.bs && state.bs.by_day || [], state.swByKey, state.activeKey, state.activeDate, state.todayDate);
+    renderDays(state.bs && state.bs.by_day || [], state.activeDate);
 
     var pillsRow = $('am-lake-pills');
     if(pillsRow){
