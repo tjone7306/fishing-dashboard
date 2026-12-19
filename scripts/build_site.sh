@@ -59,6 +59,29 @@ python3 scripts/build_premium_json.py --site-dir _site
 # PAID_CONFIG.SOCIAL_PLANS is true; with the shipped false it changes nothing.
 python3 scripts/anglers_hook.py --site-dir _site
 
+# Legacy paid pages (b4u.fish is free for everyone): replace published /paid/*.html with
+# lightweight static redirects to the homepage while keeping repo-root paid/*.html intact
+# for the paid/test/ unit tests.
+mkdir -p _site/paid
+for p in index.html pass.html 3d.html bite.html terms.html; do
+  cat > "_site/paid/$p" <<'EOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="robots" content="noindex,nofollow" />
+<meta http-equiv="refresh" content="0; url=https://b4u.fish/" />
+<link rel="canonical" href="https://b4u.fish/" />
+<title>b4u.fish</title>
+<script>location.replace('https://b4u.fish/');</script>
+</head>
+<body>
+<p>b4u.fish is free for everyone. <a href="https://b4u.fish/">Go to b4u.fish</a>.</p>
+</body>
+</html>
+EOF
+done
+
 if command -v sha256sum >/dev/null 2>&1; then
   sha() { sha256sum "$@"; }
 else

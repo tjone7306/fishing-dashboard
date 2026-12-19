@@ -66,6 +66,13 @@
   status = 301
   force = true
 
+# Legacy paid pages: b4u.fish is free for everyone; redirect to the homepage.
+[[redirects]]
+  from = "/paid/*"
+  to = "/"
+  status = 301
+  force = true
+
 # B4UFish privacy policy (privacy/index.html). Serve /privacy as a 200 rewrite so the
 # canonical URL returns the page body directly instead of a Pretty URL 301 to /privacy/.
 [[redirects]]

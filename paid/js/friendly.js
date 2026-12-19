@@ -39,7 +39,6 @@ export const LINES = {
     '{name}, bite’s gonna be tough, but that decision’s yours.',
     'Hey {name}, it’s a grind. Go if you like a challenge.',
     '{name}, the fish aren’t cooperating much. Plan for slow.',
-    'Tough bite, {name}. The best window is about all there is.',
     '{name}, slow day ahead. Pack snacks and patience.',
   ],
   skip: [
