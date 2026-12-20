@@ -1,30 +1,8 @@
 {
-  "generated": "2026-12-19T22:10:42-07:00",
-  "today": "2026-12-19",
+  "generated": "2026-12-20T03:55:24-07:00",
+  "today": "2026-12-20",
   "schema_version": 1,
   "events": [
-    {
-      "lake": "alamo",
-      "date_start": "2026-12-19",
-      "date_end": "2026-12-19",
-      "name": "American Bass Association Central Arizona Event 1 — Lake Alamo",
-      "series": "American Bass Association",
-      "organizer": "American Bass Association",
-      "launch_ramp": null,
-      "source_url": "https://americanbass.com/regions/central-arizona",
-      "source_url_internal": null
-    },
-    {
-      "lake": "roosevelt",
-      "date_start": "2026-12-19",
-      "date_end": "2026-12-19",
-      "name": "Phoenix Bass Masters — Roosevelt Lake",
-      "series": "Phoenix Bass Masters",
-      "organizer": "Phoenix Bass Masters",
-      "launch_ramp": "Grapevine",
-      "source_url": "https://phoenixbassmasters.net/event-6750938",
-      "source_url_internal": null
-    },
     {
       "lake": "bartlett",
       "date_start": "2027-01-09",
