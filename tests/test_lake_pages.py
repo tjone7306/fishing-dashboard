@@ -50,7 +50,7 @@ class LakePages(unittest.TestCase):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("<h1 ", home)
         self.assertEqual(re.findall(r"<h1[^>]*>([^<]*)</h1>", home), ["Phoenix Lake Levels &amp; Fishing Reports"])
-        self.assertTrue(re.search(r"<title>Phoenix Lake Levels Today: [^<]+ \| b4u\.fish</title>", home))
+        self.assertTrue(re.search(r"<title>Phoenix Lake Levels: [^<]+ \| b4u\.fish</title>", home))
         score = re.search(r'<div class="hx-num" id="hero-num"[^>]*>(\d{1,3})</div>', home)
         self.assertTrue(score, "hero bite score is not in the static HTML")
         self.assertNotRegex(home, r'id="hero-hi">\u2014')
