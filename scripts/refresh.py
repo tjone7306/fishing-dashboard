@@ -1186,6 +1186,231 @@ def relabel_alamo_guide():
 
 
 
+# ---------------------------------------------------------------- SEO: today's numbers in static HTML
+# Lake guides, the lake hub and the homepage hero carry today's real values in the static markup
+# (meta description, FAQ answers, 7-day line, bite score, hub table, hero), rewritten on every refresh
+# from this run's lakes.json document. Never fabricated: a value that is missing this run (e.g. the
+# 7-day change) leaves the previous text in place.
+LAKE_FULL_NAME = {"pleasant": "Lake Pleasant", "roosevelt": "Roosevelt Lake", "apache": "Apache Lake",
+                  "canyon": "Canyon Lake", "saguaro": "Saguaro Lake", "bartlett": "Bartlett Lake",
+                  "alamo": "Alamo Lake"}
+SOURCE_NAME = {"cap": "CAP", "srp": "SRP/DWR", "usace": "the US Army Corps of Engineers"}
+SOURCE_SHORT = {"cap": "CAP", "srp": "SRP/DWR", "usace": "USACE"}
+DESC_MIN, DESC_MAX = 70, 165
+
+
+def _num_ok(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _levels_ok(lk):
+    return all(_num_ok(lk.get(k)) for k in ("elevation_ft", "percent_full", "below_full_ft"))
+
+
+def mon_day(d):
+    return f'{d.strftime("%b")} {d.day}'
+
+
+def trend_line(lk):
+    """'Up 1.01 ft over the last 7 days' (None when this run has no 7-day change)."""
+    ch, tr = lk.get("level_change_7d_ft"), lk.get("level_trend_7d")
+    if not _num_ok(ch) or tr not in ("rising", "falling", "steady"):
+        return None
+    if tr == "steady":
+        return f"Steady over the last 7 days ({ch:+.2f} ft)".replace("-", MINUS)
+    return f'{"Up" if tr == "rising" else "Down"} {abs(ch):.2f} ft over the last 7 days'
+
+
+def trend_short(lk):
+    """'up 1.0 ft this week' / 'steady this week' for the meta description (None when unknown)."""
+    ch, tr = lk.get("level_change_7d_ft"), lk.get("level_trend_7d")
+    if not _num_ok(ch) or tr not in ("rising", "falling", "steady"):
+        return None
+    if tr == "steady":
+        return "steady this week"
+    return f'{"up" if tr == "rising" else "down"} {abs(ch):.1f} ft this week'
+
+
+def data_asof_text(lk):
+    """Tidy 'Data as of' value: 'SRP/DWR daily report, Dec 20 (1 day old)' or 'CAP, Dec 21, 5:46 AM MST'."""
+    src = SOURCE_SHORT.get(lk.get("data_source"), "Source")
+    raw = lk.get("data_as_of") or ""
+    try:
+        if len(raw) == 10:
+            d = date.fromisoformat(raw)
+            age = (TODAY - d).days
+            tail = "" if age <= 0 else f' ({age} day{"" if age == 1 else "s"} old)'
+            return f"{src} daily report, {mon_day(d)}{tail}"
+        t = datetime.fromisoformat(raw).astimezone(MST)
+        return f"{src}, {mon_day(t)}, {hm12(t)} MST"
+    except ValueError:
+        return None
+
+
+def data_asof_date(lk):
+    try:
+        d = date.fromisoformat((lk.get("data_as_of") or "")[:10])
+        return f"{mon_day(d)}, {d.year}"
+    except ValueError:
+        return None
+
+
+def lake_meta_description(key, lk):
+    """70-165 chars with today's real numbers; None when the level numbers are missing."""
+    if not _levels_ok(lk):
+        return None
+    below = lk["below_full_ft"]
+    core = (f'{LAKE_FULL_NAME[key]} water level today: {f2(lk["elevation_ft"])} ft, {lk["percent_full"]}% full, '
+            f'{abs(below):.1f} ft {"below" if below >= 0 else "above"} full')
+    tail = ("Lake closed for the dam drawdown" if key == "canyon" and lk.get("level_note")
+            else "Fishing report, bite and forecast")
+    for tr in (trend_short(lk), None):
+        d = core + (f", {tr}" if tr else "") + f". {tail}, updated {mon_day(NOW)}."
+        if DESC_MIN <= len(d) <= DESC_MAX:
+            return d
+    return None
+
+
+def lake_level_answer(key, lk):
+    """FAQ answer: elevation, % full, ft below full, 7-day change and date."""
+    if not _levels_ok(lk):
+        return None
+    name, below = LAKE_FULL_NAME[key], lk["below_full_ft"]
+    when = data_asof_date(lk) or f"{mon_day(NOW)}, {NOW.year}"
+    pool = "conservation pool" if key == "alamo" else "full pool"
+    full_txt = f'{lk["full_pool_ft"]:,.1f}'.removesuffix(".0")
+    a = (f'As of {when}, {name} is at {f2(lk["elevation_ft"])} ft, {lk["percent_full"]}% full'
+         f'{" of conservation pool" if key == "alamo" else ""}, {abs(below):.1f} ft '
+         f'{"below" if below >= 0 else "above"} {pool} ({full_txt} ft at full).')
+    tl = trend_line(lk)
+    if tl:
+        a += f" {tl}."
+    if key == "alamo" and _num_ok(lk.get("target_pool_ft")):
+        d = lk["elevation_ft"] - lk["target_pool_ft"]
+        a += f' That is {abs(d):.1f} ft {"above" if d >= 0 else "below"} the {fint(lk["target_pool_ft"])} ft USACE target pool.'
+    if key == "canyon" and lk.get("level_note"):
+        a += " The lake is low and closed to the public for the SRP dam drawdown."
+    return a + f' Source: {SOURCE_NAME.get(lk.get("data_source"), "official gauges")}.'
+
+
+def lake_full_answer(key, lk):
+    if not _levels_ok(lk):
+        return None
+    when = data_asof_date(lk) or f"{mon_day(NOW)}, {NOW.year}"
+    stor = f': {fint(lk["storage_af"])} acre-feet in storage' if _num_ok(lk.get("storage_af")) else ""
+    below = lk["below_full_ft"]
+    a = (f'{LAKE_FULL_NAME[key]} is {lk["percent_full"]}% full{" of conservation pool" if key == "alamo" else ""} '
+         f'as of {when}{stor}, at {f2(lk["elevation_ft"])} ft ({abs(below):.1f} ft '
+         f'{"below" if below >= 0 else "above"} full).')
+    tl = trend_line(lk)
+    return a + (f" {tl}." if tl else "")
+
+
+def _json_text(t):
+    return json.dumps(t, ensure_ascii=False)[1:-1].replace("</", "<\\/")
+
+
+def patch_guide_seo(doc, today_row):
+    """Late pass on each lake guide, after the 7-day trend exists: meta description, 7-day row, bite
+    score + word, tidy 'Data as of', live FAQ answers (visible + JSON-LD) and the per-lake dashboard link."""
+    score, word = today_row.get("score"), today_row.get("verdict")
+    for lk in doc["lakes"]:
+        key = lk["key"]
+        if key not in GUIDE or lk.get("elevation_ft") is None:
+            continue
+        p = ROOT / "lake" / "az" / GUIDE[key] / "index.html"
+        g = g0 = p.read_text(encoding="utf-8")
+
+        def live(g, k, txt):
+            if txt is None:
+                return g
+            return sub1(rf'(<span class="v" data-live="{k}">)[^<]*(</span>)',
+                        lambda m: m.group(1) + _esc(txt) + m.group(2), g, f"guide {key} {k}")
+        if _num_ok(score) and word:
+            g = live(g, "bite", f"Bite score {int(round(score))} · {word}")
+        g = live(g, "trend", trend_line(lk))
+        g = live(g, "asof", data_asof_text(lk))
+        d = lake_meta_description(key, lk)
+        if d:
+            g = sub1(r'(<meta name="description" content=")[^"]*(" />)',
+                     lambda m: m.group(1) + _esc(d) + m.group(2), g, f"guide {key} meta description")
+        for kind, ans in (("level", lake_level_answer(key, lk)), ("full", lake_full_answer(key, lk))):
+            if not ans:
+                continue
+            g = sub1(rf'(<details data-live-faq="{kind}"[^>]*><summary>[^<]*</summary><p>)[^<]*(</p></details>)',
+                     lambda m: m.group(1) + _esc(ans) + m.group(2), g, f"guide {key} faq {kind}")
+            q = "What is the water level at" if kind == "level" else "How full is"
+            g = sub1(rf'("name": "{q} [^"]*",\s*"acceptedAnswer": \{{ "@type": "Answer", "text": ")(?:[^"\\]|\\.)*(" \}} \}})',
+                     lambda m: m.group(1) + _json_text(ans) + m.group(2), g, f"guide {key} faq jsonld {kind}")
+        g = re.sub(r'(<a class="btn" href=")https://b4u\.fish/[^"]*(">View live )', rf"\g<1>{SITE_URL}/#lake-{key}\g<2>", g, count=1)
+        if g != g0:
+            p.write_text(g, encoding="utf-8")
+
+
+def hub_table_html(doc):
+    by_key = {lk["key"]: lk for lk in doc["lakes"]}
+    rows = []
+    for key in LAKES7:
+        lk = by_key.get(key)
+        if not lk or lk.get("elevation_ft") is None:
+            continue
+        below, ch = lk.get("below_full_ft"), lk.get("level_change_7d_ft")
+        below_t = "—" if not _num_ok(below) else f'{abs(below):.1f} ft' + ("" if below >= 0 else " above")
+        ch_t = "—" if not _num_ok(ch) else f"{ch:+.2f} ft".replace("-", MINUS)
+        note = " (closed)" if key == "canyon" and lk.get("level_note") else ""
+        rows.append(f'<tr><td><a href="{SITE_URL}/lake/az/{GUIDE[key]}/">{_esc(LAKE_FULL_NAME[key])}</a>{note}</td>'
+                    f'<td>{lk["percent_full"]}%{"*" if key == "alamo" else ""}</td><td>{f2(lk["elevation_ft"])} ft</td>'
+                    f'<td>{below_t}</td><td>{ch_t}</td></tr>')
+    return ('<div class="lvl-wrap"><table class="lvl"><caption>Water levels today, '
+            f'{_esc(mon_day(NOW))}, {NOW.year}</caption>'
+            '<thead><tr><th scope="col">Lake</th><th scope="col">% full</th><th scope="col">Elevation</th>'
+            '<th scope="col">Below full</th><th scope="col">7-day change</th></tr></thead><tbody>'
+            + "".join(rows) + '</tbody></table>'
+            '<p class="note">*Alamo is measured against its 1,160.4 ft conservation pool. Levels come from '
+            'CAP, SRP/DWR and the US Army Corps of Engineers.</p></div>')
+
+
+def patch_hub_table(doc):
+    p = ROOT / "lake" / "az" / "index.html"
+    g = p.read_text(encoding="utf-8")
+    g2, found = set_block(g, "lake-hub-table", hub_table_html(doc))
+    if not found:
+        raise Abort("patch target not found: lake-hub-table (lake hub)")
+    if g2 != g:
+        p.write_text(g2, encoding="utf-8")
+
+
+HERO_HEADLINES = {"peak": ("It\u2019s on", "drop everything"), "good": ("Solid bite", "get out there"),
+                  "fair": ("Workable day", "pick your window"), "tough": ("Tough day", "grind it out"),
+                  "skip": ("Slow bite", "save the gas")}
+
+
+def patch_home_hero(h, today_row):
+    """Static hero: today's bite score, word and weather (the page script still refreshes them live)."""
+    tier, hl = today_row.get("tier"), HERO_HEADLINES.get(today_row.get("tier"))
+    if hl is None or not _num_ok(today_row.get("score")):
+        log("WARN homepage hero: no tier/score this run; hero keeps its last text")
+        return h
+    word = today_row.get("verdict") or ""
+    h = sub1(r'(<span id="hero-hl1">)[^<]*(</span>)', lambda m: m.group(1) + _esc(hl[0] + " \u2014") + m.group(2), h, "hero hl1")
+    h = sub1(r'(<span id="hero-hl2">)[^<]*(</span>)', lambda m: m.group(1) + _esc(hl[1]) + m.group(2), h, "hero hl2")
+    h = sub1(r'(<div class="hx-num" id="hero-num"[^>]*>)[^<]*(</div>)',
+             lambda m: m.group(1) + str(int(round(today_row["score"]))) + m.group(2), h, "hero score")
+    h = sub1(r'(<div class="hx-tier" id="hero-tier">)[^<]*(</div>)', lambda m: m.group(1) + _esc(word) + m.group(2), h, "hero tier")
+    h = sub1(r'(<span class="am-verdict-pill" id="am-verdict-pill" data-tier=")[^"]*(">)[^<]*(</span>)',
+             lambda m: m.group(1) + tier + m.group(2) + _esc(word.upper()) + m.group(3), h, "hero pill")
+    for hid, val in (("hero-hi", today_row.get("high_f")), ("hero-lo", today_row.get("low_f"))):
+        if _num_ok(val):
+            h = sub1(rf'(<b id="{hid}">)[^<]*(</b>)', lambda m, v=val: m.group(1) + f"{int(round(v))}\u00b0" + m.group(2), h, hid)
+    wd, wm = today_row.get("wind_dir"), today_row.get("wind_mph")
+    if wd and _num_ok(wm):
+        h = sub1(r'(<b id="hero-wind">)[^<]*(</b>)', lambda m: m.group(1) + f"{wd} {int(round(wm))}" + m.group(2), h, "hero wind")
+    if _num_ok(today_row.get("cloud_pct_avg")):
+        h = sub1(r'(<b id="hero-sky">)[^<]*(</b>)',
+                 lambda m: m.group(1) + f'{int(round(today_row["cloud_pct_avg"]))}%' + m.group(2), h, "hero sky")
+    return h
+
+
 # Shared navigation on the lake guides (lake/az/<slug>/index.html): breadcrumb, "Other Arizona
 # lakes" links and footer links. Rendered from this one table on every refresh, so the seven guides
 # cannot drift apart and a new lake only has to be added here. (slug, full name, short link label)
@@ -1669,10 +1894,12 @@ def main():
     h = ensure_app_teasers(h)
     h = ensure_apps_toolkit(h)
     h = ensure_privacy_footer(h)
+    h = patch_home_hero(h, today_row)  # static hero: today's real bite score, word and weather
 
     integrity(h)
 
-    # guide pages: one-word rating only (the score number is app-only)
+    # guide pages: the word here is the early fallback; patch_guide_seo() (after the 7-day trend is
+    # known) writes "Bite score N · Word" plus the meta description, FAQ answers and 7-day line.
     bite = today_row["verdict"]
     dstr = f'{NOW.strftime("%b")} {NOW.day}, {NOW.year}'
     guides_changed = []
@@ -1844,6 +2071,10 @@ def main():
     idx.write_text(h, encoding="utf-8")
     ensure_all_pageviews_beacons()
     update_seo_freshness()
+    # Today's numbers in the static lake pages + hub table (needs the 7-day change computed above).
+    patch_guide_seo(doc, today_row)
+    patch_hub_table(doc)
+    public_pages_clean()
     ensure_search_console_verification()
     (ROOT / "lakes.json").write_bytes(raw)
     # Rolling level snapshots for the next runs' 7-day change (Pleasant has no other history).

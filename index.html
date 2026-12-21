@@ -16,7 +16,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="B4U.FISH" />
-<title>Phoenix Lake Levels — Daily Fishing Dashboard</title>
+<title>Phoenix Lake Levels Today: Pleasant, Roosevelt, Alamo | b4u.fish</title>
 <meta name="description" content="Daily water levels, weather, a daily bite rating, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo." />
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -506,7 +506,7 @@
 <link rel="canonical" href="https://b4u.fish/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="b4u.fish">
-<meta property="og:title" content="Phoenix Lake Levels — Daily Fishing Dashboard">
+<meta property="og:title" content="Phoenix Lake Levels Today: Pleasant, Roosevelt, Alamo">
 <meta property="og:description" content="Daily water levels, weather, a daily bite rating, and tournament schedules for Lake Pleasant, Roosevelt, Apache, Canyon, Saguaro, Bartlett, and Alamo.">
 <meta property="og:url" content="https://b4u.fish/">
 <meta property="og:image" content="https://b4u.fish/og-b4u-v2.png">
@@ -514,7 +514,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Phoenix Lake Levels — Daily Fishing Dashboard">
+<meta name="twitter:title" content="Phoenix Lake Levels Today: Pleasant, Roosevelt, Alamo">
 <meta name="twitter:description" content="Daily levels, weather, bite rating and tournament schedules for seven Phoenix-area lakes, including Alamo.">
 <meta name="twitter:image" content="https://b4u.fish/og-b4u-v2.png">
 <meta name="twitter:image:alt" content="B4U.FISH — Phoenix-area lake fishing dashboard">
@@ -709,6 +709,7 @@
   .hx-brand{display:flex;align-items:center;gap:10px;min-width:0;flex-shrink:1}
   @media(max-width:420px){.hx-brand{gap:8px}.hx-mark{width:36px;height:36px;border-radius:9px}.hx-hero h1.hx-nm{font-size:18px}.hx-sub{font-size:10.5px;letter-spacing:2px}}
   .hx-mark{width:42px;height:42px;border-radius:11px;object-fit:cover;flex-shrink:0;border:1px solid rgba(255,255,255,.14);box-shadow:0 1px 5px rgba(0,0,0,.35)}
+  .hx-hero h1.hx-nm.hx-site-h1{font-size:16px;line-height:1.15}
   .hx-hero h1.hx-nm{font-size:21px;font-weight:600;letter-spacing:.5px;color:#fff;line-height:1;margin:0;text-shadow:0 1px 10px rgba(0,0,0,.5)}
   .hx-sub{font-size:12px;letter-spacing:2.4px;color:#f5b44c;text-transform:uppercase;margin-top:4px}
   .hx-hero .hx-top > div:nth-child(2){min-width:0;max-width:52%;text-align:right}
@@ -802,8 +803,8 @@
       <div class="hx-brand">
         <img class="hx-mark" src="icon-b4u-192.png" alt="B4U.FISH logo" width="42" height="42" />
         <div>
-          <h1 class="hx-nm" id="am-lake-name">Lake Pleasant</h1>
-          <div class="hx-sub">Phoenix lakes · B4U.FISH</div>
+          <h1 class="hx-nm hx-site-h1">Phoenix Lake Levels &amp; Fishing Reports</h1>
+          <div class="hx-sub" id="am-lake-name">Lake Pleasant</div>
         </div>
       </div>
       <div>
@@ -825,7 +826,7 @@
         <section class="am-card am-bite-card" aria-labelledby="am-bite-head">
           <div class="hx-copy">
             <div class="hx-kick" id="am-bite-head">Bite score</div>
-            <div class="hx-hl"><span id="hero-hl1">Tough day —</span><br><span id="hero-hl2">grind it out</span></div>
+            <div class="hx-hl"><span id="hero-hl1">Workable day —</span><br><span id="hero-hl2">pick your window</span></div>
           </div>
           <div class="am-bite-row">
             <div class="hx-gauge">
@@ -835,12 +836,12 @@
               </svg>
               <div class="ctr">
                 <div class="hx-gl">Bite</div>
-                <div class="hx-num" id="hero-num" aria-live="polite"></div>
-                <div class="hx-tier" id="hero-tier">Tough day</div>
+                <div class="hx-num" id="hero-num" aria-live="polite">60</div>
+                <div class="hx-tier" id="hero-tier">Workable</div>
               </div>
             </div>
             <div class="am-bite-aside">
-              <span class="am-verdict-pill" id="am-verdict-pill" data-tier="tough">TOUGH</span>
+              <span class="am-verdict-pill" id="am-verdict-pill" data-tier="fair">WORKABLE</span>
               <div class="am-besttime">Best time <b id="am-besttime">—</b></div>
               <p class="am-reason" id="am-reason" hidden></p>
             </div>
@@ -853,10 +854,10 @@
           <div class="am-airtemp-main">
             <div class="am-airtemp-num"><b class="hx-now-t" id="hero-airnow-t">—</b><span class="am-airtemp-unit">°F</span></div>
             <div class="hx-chips">
-              <span class="hx-chip"><span class="ic" aria-hidden="true">🌡️</span>Hi <b id="hero-hi">—</b></span>
-              <span class="hx-chip"><span class="ic" aria-hidden="true">🌙</span>Lo <b id="hero-lo">—</b></span>
-              <span class="hx-chip"><span class="ic" aria-hidden="true">💨</span><b id="hero-wind">—</b></span>
-              <span class="hx-chip"><span class="ic" aria-hidden="true">☁️</span>Sky <b id="hero-sky">—</b></span>
+              <span class="hx-chip"><span class="ic" aria-hidden="true">🌡️</span>Hi <b id="hero-hi">70°</b></span>
+              <span class="hx-chip"><span class="ic" aria-hidden="true">🌙</span>Lo <b id="hero-lo">43°</b></span>
+              <span class="hx-chip"><span class="ic" aria-hidden="true">💨</span><b id="hero-wind">SSE 5</b></span>
+              <span class="hx-chip"><span class="ic" aria-hidden="true">☁️</span>Sky <b id="hero-sky">5%</b></span>
               <span class="hx-chip"><span class="ic" id="hero-moon-ic" aria-hidden="true">🌒</span><span id="hero-moon">—</span></span>
             </div>
           </div>

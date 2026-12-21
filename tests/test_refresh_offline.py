@@ -158,11 +158,12 @@ class RefreshOffline(unittest.TestCase):
         def skeleton(html):
             html = re.sub(r"<script[^>]*>.*?</script>", "<script></script>", html, flags=re.S)
             for name in ("upcoming-tournaments", "level-note", "level-tag", "alamo-cons", "app-teaser",
-                         "apps-toolkit"):
+                         "apps-toolkit", "lake-hub-table"):
                 html = re.sub(rf"<!--{name}-->.*?<!--/{name}-->", "", html, flags=re.S)
             tags = re.findall(r"<[a-zA-Z/][^>]*>", html)
             return [re.sub(r'(class="(?:pill|lk-pct|lk-asof|delta)[^"]*"|style="(?:width:\d+%|color:var\(--[a-z]+\))"|'
-                           r'class="(?:good|warn|bad)"|data-surface="[^"]*")', "", t) for t in tags]
+                           r'class="(?:good|warn|bad)"|data-surface="[^"]*"|data-tier="[^"]*"|'
+                           r'(?<=name="description" )content="[^"]*")', "", t) for t in tags]
         for p in self.pages():
             self.assertEqual(skeleton(self.before[p]), skeleton((self.site / p).read_text(encoding="utf-8")), p)
 

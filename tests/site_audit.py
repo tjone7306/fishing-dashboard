@@ -418,9 +418,9 @@ def meta_issues(root: Path = REPO):
 LAKE_H2 = ["About {name}", "Fish species", "Best times & seasonal patterns", "Getting there",
            "Frequently asked questions", "Other Arizona lakes"]
 LAKE_H3 = ["Spring (Feb–Apr)", "Summer (May–Sep)", "Fall & winter (Oct–Jan)"]
-LAKE_LIVE = ["elev", "pct", "stor", "bite", "wx", "asof"]          # alamo adds "cons" after pct
+LAKE_LIVE = ["elev", "pct", "stor", "trend", "bite", "wx", "asof"]  # alamo adds "cons" after pct
 LAKE_LIVE_LABELS = {"elev": "Water level", "pct": "Percent full", "cons": "Vs USACE target",
-                    "stor": "Storage", "bite": "Phoenix-area bite", "wx": "Local forecast hi / lo",
+                    "stor": "Storage", "trend": "7-day change", "bite": "Phoenix-area bite", "wx": "Local forecast hi / lo",
                     "asof": "Data as of"}
 LAKE_BLOCKS = ["app-teaser", "upcoming-tournaments", "b4u-pageviews", "lake-crumb", "lake-siblings",
                "lake-footer-nav"]
@@ -431,6 +431,54 @@ METRIC_RE = re.compile(r"\b\d[\d,.]*\s?(?:km|kilometers?|kilometres?|meters?|met
 def _style(text):
     m = re.search(r"<style>(.*?)</style>", text, re.S)
     return m.group(1) if m else ""
+
+
+def lake_seo_issues(pg, slug, name):
+    """Today's numbers in the static page: meta description, live FAQ (visible == JSON-LD), per-lake link."""
+    out = []
+    text = pg.text
+    desc = pg.meta.get("description", "")
+    if not re.search(rf"^{re.escape(name)} water level today: [\d,]+\.\d\d ft, \d+% full, \d+\.\d ft (below|above) full", desc):
+        out.append(f"meta description does not carry today's level numbers: {desc!r}")
+    if "Updated" not in desc and "updated" not in desc:
+        out.append("meta description has no update date")
+    live_faq = {k: (q, ans) for k, q, ans in re.findall(
+        r'<details data-live-faq="([a-z]+)"[^>]*><summary>([^<]*)</summary><p>([^<]*)</p></details>', text)}
+    if set(live_faq) != {"level", "full"}:
+        out.append(f"live FAQ entries are {sorted(live_faq)}, want level + full")
+        return out
+    import html as _h
+    q_level, a_level = (_h.unescape(x) for x in live_faq["level"])
+    q_full, a_full = (_h.unescape(x) for x in live_faq["full"])
+    if q_level != f"What is the water level at {name} today?":
+        out.append(f"level FAQ question is {q_level!r}")
+    if q_full != f"How full is {name} right now?":
+        out.append(f"how-full FAQ question is {q_full!r}")
+    if not re.search(r"As of [A-Z][a-z]{2} \d{1,2}, \d{4}, .+ is at [\d,]+\.\d\d ft, \d+% full.*\d+\.\d ft (below|above) ", a_level):
+        out.append(f"level FAQ answer lacks date / elevation / % full / ft below full: {a_level!r}")
+    if not re.search(r"\d+% full", a_full) or "ft" not in a_full:
+        out.append(f"how-full FAQ answer lacks numbers: {a_full!r}")
+    jl = {}
+    for raw in pg.jsonld:
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        for n in d.get("@graph", [d]):
+            if n.get("@type") == "FAQPage":
+                jl = {e["name"]: e["acceptedAnswer"]["text"] for e in n.get("mainEntity", [])}
+    for q, a in ((q_level, a_level), (q_full, a_full)):
+        if jl.get(q) != a:
+            out.append(f"JSON-LD answer for {q!r} differs from the visible answer")
+    if f'href="{SITE}/#lake-' not in text or f'<a class="btn" href="{SITE}/#lake-{LAKE_KEY[slug]}">' not in text:
+        out.append("'View live' button does not link to this lake's homepage anchor")
+    if slug == "canyon" and re.search(r"\bis open\b", text.split("Frequently asked questions")[1]):
+        out.append("Canyon FAQ says something is open while the lake is closed")
+    return out
+
+
+LAKE_KEY = {"lake-pleasant": "pleasant", "roosevelt": "roosevelt", "apache": "apache", "canyon": "canyon",
+            "saguaro": "saguaro", "bartlett": "bartlett", "alamo": "alamo"}
 
 
 def lake_issues(root: Path = REPO):
@@ -475,6 +523,12 @@ def lake_issues(root: Path = REPO):
             add(f"water level not in feet: {vals['elev']!r}")
         if "stor" in vals and not re.fullmatch(r"[\d,]+ AF", vals["stor"]):
             add(f"storage not in acre-feet: {vals['stor']!r}")
+        if "trend" in vals and not re.fullmatch(r"(Up|Down) \d+\.\d\d ft over the last 7 days|Steady over the last 7 days \([+\u2212]\d+\.\d\d ft\)", vals["trend"]):
+            add(f"7-day change row has an unexpected form: {vals['trend']!r}")
+        if "bite" in vals and not re.fullmatch(r"Bite score \d{1,3} · [A-Za-z' ]+", vals["bite"]):
+            add(f"bite row is not 'Bite score N · Word': {vals['bite']!r}")
+        if "asof" in vals and not re.fullmatch(r"(CAP|SRP/DWR|USACE)(?: daily report)?, [A-Z][a-z]{2} \d{1,2}(?:, \d{1,2}:\d\d [AP]M MST| \(\d+ days? old\))?", vals["asof"]):
+            add(f"'Data as of' row has an unexpected form: {vals['asof']!r}")
         if "wx" in vals and not re.fullmatch(r"-?\d+° / -?\d+°", vals["wx"]):
             add(f"hi/lo not in °F form: {vals['wx']!r}")
         body = re.sub(r"<(script|style)[\s\S]*?</\1>", "", text)
@@ -521,6 +575,9 @@ def lake_issues(root: Path = REPO):
                     vis = len(re.findall(r"<details[^>]*>\s*<summary", text))
                     if len(n.get("mainEntity", [])) != vis:
                         add(f"FAQ JSON-LD has {len(n.get('mainEntity', []))} questions, page shows {vis}")
+        add_seo = lake_seo_issues(pg, slug, name)
+        for msg in add_seo:
+            add(msg)
         if types != ["WebPage", "LakeBodyOfWater", "BreadcrumbList", "FAQPage"]:
             add(f"JSON-LD node types are {types}")
         styles[slug] = re.sub(r"\n  \.lk-note[^\n]*", "", _style(text))
@@ -533,8 +590,18 @@ def lake_issues(root: Path = REPO):
     hub = root / "lake/az/index.html"
     if hub.is_file():
         hrefs = re.findall(r'<li><a href="([^"]+)"', hub.read_text(encoding="utf-8"))
+        hub_text = hub.read_text(encoding="utf-8")
+        hub_text_lists = re.sub(r"<!--lake-hub-table-->.*?<!--/lake-hub-table-->", "", hub_text, flags=re.S)
+        hrefs = re.findall(r'<li><a href="([^"]+)"', hub_text_lists)
         if hrefs != [f"{SITE}/lake/az/{s}/" for s in LAKE_SLUGS]:
             issues.append(("lake/az/index.html", f"lake list is {hrefs}"))
+        tbl = re.search(r"<!--lake-hub-table-->(.*?)<!--/lake-hub-table-->", hub_text, re.S)
+        rows = re.findall(r'<tr><td><a href="([^"]+)">([^<]+)</a>[^<]*</td><td>(\d+)%\*?</td><td>([\d,]+\.\d\d) ft</td>'
+                          r'<td>([\d.]+ ft|—)(?: above)?</td><td>([+\u2212]\d+\.\d\d ft|—)</td></tr>', tbl.group(1) if tbl else "")
+        if [r[0] for r in rows] != [f"{SITE}/lake/az/{s}/" for s in LAKE_SLUGS]:
+            issues.append(("lake/az/index.html", "water-level table is missing or does not list all 7 lakes in site order"))
+        if "<h1>Arizona Lake Water Levels Today</h1>" not in hub_text:
+            issues.append(("lake/az/index.html", "h1 is not 'Arizona Lake Water Levels Today'"))
     return issues
 
 

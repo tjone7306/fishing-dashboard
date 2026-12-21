@@ -45,6 +45,39 @@ class LakePages(unittest.TestCase):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("<!--apps-toolkit-->" + refresh.APPS_TOOLKIT_HTML + "<!--/apps-toolkit-->", home)
 
+    def test_homepage_static_seo(self):
+        import re
+        home = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("<h1 ", home)
+        self.assertEqual(re.findall(r"<h1[^>]*>([^<]*)</h1>", home), ["Phoenix Lake Levels &amp; Fishing Reports"])
+        self.assertTrue(re.search(r"<title>Phoenix Lake Levels Today: [^<]+ \| b4u\.fish</title>", home))
+        score = re.search(r'<div class="hx-num" id="hero-num"[^>]*>(\d{1,3})</div>', home)
+        self.assertTrue(score, "hero bite score is not in the static HTML")
+        self.assertNotRegex(home, r'id="hero-hi">\u2014')
+        word = re.search(r'<div class="hx-tier" id="hero-tier">([^<]+)</div>', home).group(1)
+        self.assertIn(word.upper(), re.search(r'id="am-verdict-pill"[^>]*>([^<]+)<', home).group(1))
+
+    def test_hub_has_level_table_and_retitle(self):
+        hub = (ROOT / "lake" / "az" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("<title>Arizona Lake Water Levels Today", hub)
+        self.assertEqual(hub.count("<tr><td><a href="), 7)
+
+    def test_404_links_all_lakes(self):
+        page = (ROOT / "404.html").read_text(encoding="utf-8")
+        for s in site_audit.LAKE_SLUGS:
+            self.assertIn(f"https://b4u.fish/lake/az/{s}/", page)
+        self.assertIn("noindex", page)
+
+    def test_meta_description_generator(self):
+        lk = dict(elevation_ft=1134.07, percent_full=54, below_full_ft=26.33, level_change_7d_ft=0.04,
+                  level_trend_7d="steady")
+        d = refresh.lake_meta_description("alamo", lk)
+        self.assertTrue(70 <= len(d) <= 165, d)
+        self.assertIn("1,134.07 ft, 54% full, 26.3 ft below full, steady this week", d)
+        lk.update(level_change_7d_ft=None, level_trend_7d=None)
+        self.assertNotIn("this week", refresh.lake_meta_description("alamo", lk))
+        self.assertIsNone(refresh.lake_meta_description("alamo", dict(lk, elevation_ft=None)))
+
 
 if __name__ == "__main__":
     unittest.main()

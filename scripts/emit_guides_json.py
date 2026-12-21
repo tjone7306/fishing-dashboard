@@ -145,8 +145,17 @@ def parse_page(key, slug, maps_url):
     }
 
     fq_raw = section(page, r"Frequently asked questions")
-    faq = [{"q": clean(q), "a": clean(a)} for q, a in re.findall(
-        r"<details[^>]*>\s*<summary[^>]*>(.*?)</summary>(.*?)</details>", fq_raw, re.S)]
+    # Live FAQ entries (today's numbers, written by refresh.py) are not static guide copy: the
+    # "level" entry keeps its evergreen answer from data-static-answer, the "full" entry is left out.
+    faq = []
+    for attrs, q, a in re.findall(r"<details([^>]*)>\s*<summary[^>]*>(.*?)</summary>(.*?)</details>", fq_raw, re.S):
+        live = re.search(r'data-live-faq="([a-z]+)"', attrs)
+        if live:
+            st = re.search(r'data-static-answer="([^"]*)"', attrs)
+            if not st:
+                continue
+            a = html.unescape(st.group(1))
+        faq.append({"q": clean(q), "a": clean(a)})
 
     lake = {
         "key": key, "name": name, "url": url,
