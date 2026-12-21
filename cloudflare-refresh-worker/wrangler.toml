@@ -1,0 +1,9 @@
+name = "b4ufish-daily-refresh"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+account_id = "238a185900767cee7671635f98a9e3"
+workers_dev = false
+
+# UTC crons = 3:55, 6:00, 12:00, 17:00, 20:00 Arizona (MST, no DST)
+[triggers]
+crons = ["55 10 * * *", "0 13,19,0,3 * * *"]
