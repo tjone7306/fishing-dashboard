@@ -1,14 +1,14 @@
 {
- "generated_at": "2026-12-22T12:35:56-07:00",
+ "generated_at": "2026-12-22T16:57:17-07:00",
  "date_basis": "UTC sensing date (Sentinel-2 passes ~18:00 UTC, same as the America/Phoenix date)",
  "lakes": {
   "pleasant": {
-   "latest_url": "https://b4u.fish/sat/pleasant/2026-12-17.jpg",
-   "latest_date": "2026-12-17",
+   "latest_url": "https://b4u.fish/sat/pleasant/2026-12-22.jpg",
+   "latest_date": "2026-12-22",
    "cloud_pct": 0,
-   "scene_id": "S2C_12SUC_20261217_0_L2A",
+   "scene_id": "S2B_12SUC_20261222_0_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-17T18:24:51Z",
+   "sensed_at": "2026-12-22T18:24:53Z",
    "bbox": [
     -112.33165,
     33.83689,
@@ -16,6 +16,11 @@
     33.98461
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/pleasant/2026-12-22.jpg",
+     "date": "2026-12-22",
+     "cloud_pct": 0
+    },
     {
      "url": "https://b4u.fish/sat/pleasant/2026-12-17.jpg",
      "date": "2026-12-17",
@@ -41,14 +46,14 @@
    "note": null,
    "clarity": {
     "status": "clear",
-    "ndti": -0.471,
-    "date": "2026-12-17",
+    "ndti": -0.568,
+    "date": "2026-12-22",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
-   "age_days": 5,
-   "newest_scene_date": "2026-12-17",
+   "checked_at": "2026-12-22T16:57:17-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-22",
    "skipped": []
   },
   "roosevelt": {
@@ -105,7 +110,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
+   "checked_at": "2026-12-22T16:57:17-07:00",
    "age_days": 3,
    "newest_scene_date": "2026-12-19",
    "skipped": []
@@ -164,10 +169,15 @@
     "reliable": false,
     "reason": "low signal"
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
+   "checked_at": "2026-12-22T16:57:17-07:00",
    "age_days": 3,
-   "newest_scene_date": "2026-12-19",
-   "skipped": []
+   "newest_scene_date": "2026-12-22",
+   "skipped": [
+    {
+     "date": "2026-12-22",
+     "reason": "empty data"
+    }
+   ]
   },
   "canyon": {
    "latest_url": "https://b4u.fish/sat/canyon/2026-12-19.jpg",
@@ -223,18 +233,23 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
+   "checked_at": "2026-12-22T16:57:17-07:00",
    "age_days": 3,
-   "newest_scene_date": "2026-12-19",
-   "skipped": []
+   "newest_scene_date": "2026-12-22",
+   "skipped": [
+    {
+     "date": "2026-12-22",
+     "reason": "empty data"
+    }
+   ]
   },
   "saguaro": {
-   "latest_url": "https://b4u.fish/sat/saguaro/2026-12-19.jpg",
-   "latest_date": "2026-12-19",
+   "latest_url": "https://b4u.fish/sat/saguaro/2026-12-22.jpg",
+   "latest_date": "2026-12-22",
    "cloud_pct": 0,
-   "scene_id": "S2B_12SVC_20261219_0_L2A",
+   "scene_id": "S2B_12SVC_20261222_0_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-19T18:14:53Z",
+   "sensed_at": "2026-12-22T18:24:49Z",
    "bbox": [
     -111.54717,
     33.5511,
@@ -242,6 +257,11 @@
     33.58329
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/saguaro/2026-12-22.jpg",
+     "date": "2026-12-22",
+     "cloud_pct": 0
+    },
     {
      "url": "https://b4u.fish/sat/saguaro/2026-12-19.jpg",
      "date": "2026-12-19",
@@ -276,34 +296,29 @@
      "url": "https://b4u.fish/sat/saguaro/2026-12-07.jpg",
      "date": "2026-12-07",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/saguaro/2026-11-26.jpg",
-     "date": "2026-11-26",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
    "note": null,
    "clarity": {
     "status": "clear",
-    "ndti": -0.322,
-    "date": "2026-12-19",
+    "ndti": -0.259,
+    "date": "2026-12-22",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
-   "age_days": 3,
-   "newest_scene_date": "2026-12-19",
+   "checked_at": "2026-12-22T16:57:17-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-22",
    "skipped": []
   },
   "bartlett": {
-   "latest_url": "https://b4u.fish/sat/bartlett/2026-12-19.jpg",
-   "latest_date": "2026-12-19",
+   "latest_url": "https://b4u.fish/sat/bartlett/2026-12-22.jpg",
+   "latest_date": "2026-12-22",
    "cloud_pct": 0,
-   "scene_id": "S2B_12SVC_20261219_0_L2A",
+   "scene_id": "S2B_12SVC_20261222_0_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-19T18:14:53Z",
+   "sensed_at": "2026-12-22T18:24:49Z",
    "bbox": [
     -111.67029,
     33.80208,
@@ -311,6 +326,11 @@
     33.93479
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/bartlett/2026-12-22.jpg",
+     "date": "2026-12-22",
+     "cloud_pct": 0
+    },
     {
      "url": "https://b4u.fish/sat/bartlett/2026-12-19.jpg",
      "date": "2026-12-19",
@@ -345,34 +365,29 @@
      "url": "https://b4u.fish/sat/bartlett/2026-12-07.jpg",
      "date": "2026-12-07",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/bartlett/2026-11-26.jpg",
-     "date": "2026-11-26",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
    "note": null,
    "clarity": {
     "status": "muddy",
-    "ndti": 0.219,
-    "date": "2026-12-19",
+    "ndti": 0.194,
+    "date": "2026-12-22",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
-   "age_days": 3,
-   "newest_scene_date": "2026-12-19",
+   "checked_at": "2026-12-22T16:57:17-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-22",
    "skipped": []
   },
   "alamo": {
-   "latest_url": "https://b4u.fish/sat/alamo/2026-12-17.jpg",
-   "latest_date": "2026-12-17",
+   "latest_url": "https://b4u.fish/sat/alamo/2026-12-22.jpg",
+   "latest_date": "2026-12-22",
    "cloud_pct": 0,
-   "scene_id": "S2C_12STC_20261217_0_L2A",
+   "scene_id": "S2B_12STC_20261222_0_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-17T18:24:55Z",
+   "sensed_at": "2026-12-22T18:24:56Z",
    "bbox": [
     -113.60699,
     34.22614,
@@ -380,6 +395,11 @@
     34.31085
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/alamo/2026-12-22.jpg",
+     "date": "2026-12-22",
+     "cloud_pct": 0
+    },
     {
      "url": "https://b4u.fish/sat/alamo/2026-12-17.jpg",
      "date": "2026-12-17",
@@ -410,23 +430,23 @@
    "note": null,
    "clarity": {
     "status": "muddy",
-    "ndti": 0.152,
-    "date": "2026-12-17",
+    "ndti": 0.143,
+    "date": "2026-12-22",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
-   "age_days": 5,
-   "newest_scene_date": "2026-12-17",
+   "checked_at": "2026-12-22T16:57:17-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-22",
    "skipped": []
   },
   "horseshoe": {
-   "latest_url": "https://b4u.fish/sat/horseshoe/2026-12-19.jpg",
-   "latest_date": "2026-12-19",
+   "latest_url": "https://b4u.fish/sat/horseshoe/2026-12-22.jpg",
+   "latest_date": "2026-12-22",
    "cloud_pct": 0,
-   "scene_id": "S2B_12SVC_20261219_0_L2A",
+   "scene_id": "S2B_12SVC_20261222_0_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-19T18:14:53Z",
+   "sensed_at": "2026-12-22T18:24:49Z",
    "bbox": [
     -111.75069,
     33.97731,
@@ -434,6 +454,11 @@
     34.06297
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/horseshoe/2026-12-22.jpg",
+     "date": "2026-12-22",
+     "cloud_pct": 0
+    },
     {
      "url": "https://b4u.fish/sat/horseshoe/2026-12-19.jpg",
      "date": "2026-12-19",
@@ -468,34 +493,29 @@
      "url": "https://b4u.fish/sat/horseshoe/2026-12-07.jpg",
      "date": "2026-12-07",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/horseshoe/2026-11-26.jpg",
-     "date": "2026-11-26",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
    "note": null,
    "clarity": {
     "status": "muddy",
-    "ndti": 0.177,
-    "date": "2026-12-19",
+    "ndti": 0.162,
+    "date": "2026-12-22",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
-   "age_days": 3,
-   "newest_scene_date": "2026-12-19",
+   "checked_at": "2026-12-22T16:57:17-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-22",
    "skipped": []
   },
   "mead": {
-   "latest_url": "https://b4u.fish/sat/mead/2026-12-15.jpg",
-   "latest_date": "2026-12-15",
-   "cloud_pct": 0,
-   "scene_id": "S2B_11SPV_20261215_1_L2A",
+   "latest_url": "https://b4u.fish/sat/mead/2026-12-22.jpg",
+   "latest_date": "2026-12-22",
+   "cloud_pct": 2,
+   "scene_id": "S2A_11SPV_20261222_0_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-15T18:34:29Z",
+   "sensed_at": "2026-12-22T18:34:26Z",
    "bbox": [
     -114.86,
     36.0,
@@ -503,6 +523,11 @@
     36.16
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/mead/2026-12-22.jpg",
+     "date": "2026-12-22",
+     "cloud_pct": 2
+    },
     {
      "url": "https://b4u.fish/sat/mead/2026-12-15.jpg",
      "date": "2026-12-15",
@@ -523,28 +548,23 @@
    "note": null,
    "clarity": {
     "status": "clear",
-    "ndti": -0.909,
-    "date": "2026-12-15",
+    "ndti": -0.454,
+    "date": "2026-12-22",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
-   "age_days": 7,
-   "newest_scene_date": "2026-12-20",
-   "skipped": [
-    {
-     "date": "2026-12-20",
-     "reason": "clouds"
-    }
-   ]
+   "checked_at": "2026-12-22T16:57:17-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-22",
+   "skipped": []
   },
   "powell": {
-   "latest_url": "https://b4u.fish/sat/powell/2026-12-17.jpg",
-   "latest_date": "2026-12-17",
-   "cloud_pct": 3,
-   "scene_id": "S2C_12SVF_20261217_0_L2A",
+   "latest_url": "https://b4u.fish/sat/powell/2026-12-22.jpg",
+   "latest_date": "2026-12-22",
+   "cloud_pct": 5,
+   "scene_id": "S2B_12SVF_20261222_0_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-17T18:24:04Z",
+   "sensed_at": "2026-12-22T18:24:06Z",
    "bbox": [
     -111.62,
     36.93,
@@ -552,6 +572,11 @@
     37.1
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/powell/2026-12-22.jpg",
+     "date": "2026-12-22",
+     "cloud_pct": 5
+    },
     {
      "url": "https://b4u.fish/sat/powell/2026-12-17.jpg",
      "date": "2026-12-17",
@@ -577,23 +602,23 @@
    "note": null,
    "clarity": {
     "status": "clear",
-    "ndti": -0.517,
-    "date": "2026-12-17",
+    "ndti": -0.595,
+    "date": "2026-12-22",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
-   "age_days": 5,
-   "newest_scene_date": "2026-12-17",
+   "checked_at": "2026-12-22T16:57:17-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-22",
    "skipped": []
   },
   "mohave": {
-   "latest_url": "https://b4u.fish/sat/mohave/2026-12-20.jpg",
-   "latest_date": "2026-12-20",
-   "cloud_pct": 17,
-   "scene_id": "S2C_11SQV_20261220_0_L2A",
+   "latest_url": "https://b4u.fish/sat/mohave/2026-12-22.jpg",
+   "latest_date": "2026-12-22",
+   "cloud_pct": 1,
+   "scene_id": "S2A_11SQU_20261222_1_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-20T18:34:24Z",
+   "sensed_at": "2026-12-22T18:34:37Z",
    "bbox": [
     -114.66,
     35.17,
@@ -601,6 +626,11 @@
     35.32
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/mohave/2026-12-22.jpg",
+     "date": "2026-12-22",
+     "cloud_pct": 1
+    },
     {
      "url": "https://b4u.fish/sat/mohave/2026-12-20.jpg",
      "date": "2026-12-20",
@@ -626,14 +656,14 @@
    "note": null,
    "clarity": {
     "status": "clear",
-    "ndti": -0.406,
-    "date": "2026-12-20",
+    "ndti": -0.28,
+    "date": "2026-12-22",
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
-   "age_days": 2,
-   "newest_scene_date": "2026-12-20",
+   "checked_at": "2026-12-22T16:57:17-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-22",
    "skipped": []
   },
   "lyman": {
@@ -700,7 +730,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
+   "checked_at": "2026-12-22T16:57:17-07:00",
    "age_days": 3,
    "newest_scene_date": "2026-12-21",
    "skipped": [
@@ -764,18 +794,18 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
+   "checked_at": "2026-12-22T16:57:17-07:00",
    "age_days": 3,
    "newest_scene_date": "2026-12-19",
    "skipped": []
   },
   "havasu": {
-   "latest_url": "https://b4u.fish/sat/havasu/2026-12-20.jpg",
-   "latest_date": "2026-12-20",
-   "cloud_pct": 10,
-   "scene_id": "S2C_11SQT_20261220_0_L2A",
+   "latest_url": "https://b4u.fish/sat/havasu/2026-12-22.jpg",
+   "latest_date": "2026-12-22",
+   "cloud_pct": 0,
+   "scene_id": "S2A_11SQT_20261222_1_L2A",
    "source": "earth-search",
-   "sensed_at": "2026-12-20T18:34:53Z",
+   "sensed_at": "2026-12-22T18:34:51Z",
    "bbox": [
     -114.42982,
     34.26909,
@@ -783,6 +813,11 @@
     34.5519
    ],
    "history": [
+    {
+     "url": "https://b4u.fish/sat/havasu/2026-12-22.jpg",
+     "date": "2026-12-22",
+     "cloud_pct": 0
+    },
     {
      "url": "https://b4u.fish/sat/havasu/2026-12-20.jpg",
      "date": "2026-12-20",
@@ -812,15 +847,15 @@
    "credit": "Contains modified Copernicus Sentinel data 2026",
    "note": null,
    "clarity": {
-    "status": null,
-    "ndti": null,
-    "date": "2026-12-20",
-    "reliable": false,
-    "reason": "clouds"
+    "status": "clear",
+    "ndti": -0.438,
+    "date": "2026-12-22",
+    "reliable": true,
+    "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
-   "age_days": 2,
-   "newest_scene_date": "2026-12-20",
+   "checked_at": "2026-12-22T16:57:17-07:00",
+   "age_days": 0,
+   "newest_scene_date": "2026-12-22",
    "skipped": []
   },
   "cragin": {
@@ -887,10 +922,15 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-22T12:35:56-07:00",
+   "checked_at": "2026-12-22T16:57:17-07:00",
    "age_days": 3,
-   "newest_scene_date": "2026-12-19",
-   "skipped": []
+   "newest_scene_date": "2026-12-22",
+   "skipped": [
+    {
+     "date": "2026-12-22",
+     "reason": "clouds"
+    }
+   ]
   }
  }
 }
