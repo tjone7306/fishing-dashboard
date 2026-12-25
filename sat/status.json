@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-24T16:49:16-07:00",
+ "generated_at": "2026-12-25T13:30:19-07:00",
  "date_basis": "UTC sensing date (Sentinel-2 passes ~18:00 UTC, same as the America/Phoenix date)",
  "lakes": {
   "pleasant": {
@@ -46,8 +46,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 2,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 3,
    "newest_scene_date": "2026-12-22",
    "skipped": []
   },
@@ -94,11 +94,6 @@
      "url": "https://b4u.fish/sat/roosevelt/2026-11-26.jpg",
      "date": "2026-11-26",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/roosevelt/2026-11-24.jpg",
-     "date": "2026-11-24",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
@@ -110,8 +105,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-24",
    "skipped": []
   },
@@ -158,11 +153,6 @@
      "url": "https://b4u.fish/sat/apache/2026-11-26.jpg",
      "date": "2026-11-26",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/apache/2026-11-24.jpg",
-     "date": "2026-11-24",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
@@ -174,8 +164,8 @@
     "reliable": false,
     "reason": "low signal"
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-24",
    "skipped": []
   },
@@ -222,11 +212,6 @@
      "url": "https://b4u.fish/sat/canyon/2026-11-26.jpg",
      "date": "2026-11-26",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/canyon/2026-11-24.jpg",
-     "date": "2026-11-24",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
@@ -238,8 +223,8 @@
     "reliable": false,
     "reason": "clouds"
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-24",
    "skipped": []
   },
@@ -307,8 +292,8 @@
     "reliable": false,
     "reason": "clouds"
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-24",
    "skipped": []
   },
@@ -376,8 +361,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 2,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 3,
    "newest_scene_date": "2026-12-24",
    "skipped": [
     {
@@ -435,8 +420,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 2,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 3,
    "newest_scene_date": "2026-12-22",
    "skipped": []
   },
@@ -504,8 +489,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 2,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 3,
    "newest_scene_date": "2026-12-24",
    "skipped": [
     {
@@ -558,8 +543,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 2,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 3,
    "newest_scene_date": "2026-12-22",
    "skipped": []
   },
@@ -612,8 +597,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 2,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 3,
    "newest_scene_date": "2026-12-22",
    "skipped": []
   },
@@ -666,8 +651,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 2,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 3,
    "newest_scene_date": "2026-12-22",
    "skipped": []
   },
@@ -719,11 +704,6 @@
      "url": "https://b4u.fish/sat/lyman/2026-11-26.jpg",
      "date": "2026-11-26",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/lyman/2026-11-24.jpg",
-     "date": "2026-11-24",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
@@ -735,8 +715,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-24",
    "skipped": []
   },
@@ -783,11 +763,6 @@
      "url": "https://b4u.fish/sat/sancarlos/2026-11-26.jpg",
      "date": "2026-11-26",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/sancarlos/2026-11-24.jpg",
-     "date": "2026-11-24",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
@@ -799,8 +774,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-24",
    "skipped": []
   },
@@ -858,8 +833,8 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 2,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 3,
    "newest_scene_date": "2026-12-22",
    "skipped": []
   },
@@ -927,8 +902,8 @@
     "reliable": false,
     "reason": "too few water pixels"
    },
-   "checked_at": "2026-12-24T16:49:16-07:00",
-   "age_days": 0,
+   "checked_at": "2026-12-25T13:30:19-07:00",
+   "age_days": 1,
    "newest_scene_date": "2026-12-24",
    "skipped": []
   }
