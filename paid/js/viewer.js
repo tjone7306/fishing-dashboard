@@ -1,18 +1,23 @@
 // b4u.fish paid 3D cross-section viewer (three.js, vendored in ../vendor/three-lite.min.js).
-// Terrain mesh + aerial texture, water plane at today's level (lakes.json elevation_ft converted to
+// Terrain mesh + aerial texture, water at today's level (lakes.json elevation_ft converted to
 // the grid datum), tap two points for a depth profile, orbit/drag, phone tilt.
+// COS-583 (Dec 28 2026): the water is no longer one flat plane over the whole grid (that flooded the
+// ground below every dam, e.g. a fake lake on the Verde below Bartlett Dam). It is a mesh over the
+// reservoir's wet cells only, flood-filled upstream of the dam (topo-core.js wetCells + topo-dams.js).
+// "Water clarity" shows the real Sentinel-2 photo file as it is, in a plain <img> (no drape or tint).
 // Round 3: touch gestures like the B4UFish app's Topo map (gestures.js): one finger orbits (OrbitControls),
 // two fingers pinch-zoom / twist / pan together, two fingers sliding up or down tilt; +/- zoom buttons.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, Float32BufferAttribute,
-  Mesh, MeshLambertMaterial, MeshBasicMaterial, PlaneGeometry, Color, Fog, HemisphereLight,
+  Mesh, MeshLambertMaterial, MeshBasicMaterial, Color, Fog, HemisphereLight,
   DirectionalLight, SRGBColorSpace, Vector2, Raycaster, Line, LineBasicMaterial, SphereGeometry,
   Texture, LinearFilter, LinearMipmapLinearFilter, OrbitControls,
 } from '../vendor/three-lite.min.js';
 import {
   isGzip, decodeHeights, gridLevel, profile, thinStep, thinGrid, range, makeFrame, waterStats,
-  tiltToOrbit, tiltMode, isMobileish,
+  tiltToOrbit, tiltMode, isMobileish, reservoirBasin, wetCells, blockedCells, waterMesh, clarityPhoto,
 } from './topo-core.js';
+import { damFor } from './topo-dams.js';
 import { PAID_CONFIG } from './paid-config.js';
 import { twoTouches, classifyTwo, tiltPolar, twoFingerTransform, buttonZoom } from './gestures.js';
 import { getToken, refreshPass, passState, workerUrl, deviceHeaders, noteAuthFailure, signedOutReason, prependName, DEVICE_REMOVED_MESSAGE } from './pass.js';
@@ -66,7 +71,28 @@ async function loadLake(id) {
   ]);
   const heights = decodeHeights(hb, meta.height_encoding, meta.width * meta.height);
   const img = await createImageBitmap(texBlob, { imageOrientation: 'flipY' }).catch(() => createImageBitmap(texBlob));
-  return { meta, heights, img };
+  const mask = await loadMask(id, meta).catch(() => null);
+  const dam = damFor(meta.lake || id);
+  const basin = reservoirBasin(heights, meta.width, meta.height, dam);
+  return { meta, heights, img, mask, dam, basin };
+}
+/** mask.png -> Uint8Array of classes (1 = real lidar ground, 0 / 2 = lakebed). null if it cannot be read. */
+async function loadMask(id, meta) {
+  const file = meta.mask_encoding && meta.mask_encoding.file;
+  if (!file) return null;
+  const blob = await (await getAsset(id, file)).blob();
+  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  if (bmp.width !== meta.width || bmp.height !== meta.height) return null;
+  const cv = document.createElement('canvas');
+  cv.width = bmp.width; cv.height = bmp.height;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(bmp, 0, 0);
+  const px = cx.getImageData(0, 0, bmp.width, bmp.height).data;
+  const out = new Uint8Array(bmp.width * bmp.height);
+  for (let i = 0; i < out.length; i++) out[i] = px[i * 4];
+  // Sanity: only classes 0, 1, 2 exist. Anything else means the PNG was colour-managed on the way in.
+  for (let i = 0; i < out.length; i += 97) if (out[i] > 2) return null;
+  return out;
 }
 
 // ---------- three.js scene ----------
@@ -157,13 +183,26 @@ function buildTerrain(L) {
   return g;
 }
 
+/** Water surface over the reservoir's wet cells only (never a whole-grid plane: see the header). */
 function buildWater(L) {
-  const { meta } = L;
+  const { meta, heights } = L;
+  L.wet = null;
   if (waterFt == null) return;
-  const geo = new PlaneGeometry((meta.width - 1) * meta.cell_m, (meta.height - 1) * meta.cell_m);
-  geo.rotateX(-Math.PI / 2);
+  const W = meta.width, R = meta.height;
+  L.wet = wetCells(heights, W, R, waterFt, { mask: L.mask, meta, dam: L.dam, basin: L.basin });
+  const blocked = blockedCells(heights, W, R, waterFt, L.basin);
+  const m = waterMesh(L.wet, blocked, W, R, thinStep(W, R, { mobile: MOBILE }));
+  if (!m.index.length) return;
+  const y = frame.yFromFt(waterFt);
+  const pos = new Float32Array(m.cols.length * 3);
+  for (let i = 0; i < m.cols.length; i++) {
+    const p = frame.toWorld(m.cols[i], m.rows[i], waterFt);
+    pos[i * 3] = p[0]; pos[i * 3 + 1] = y; pos[i * 3 + 2] = p[2];
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(pos, 3));
+  geo.setIndex(new BufferAttribute(m.index, 1));
   water = new Mesh(geo, new MeshBasicMaterial({ color: 0x1d6fa5, transparent: true, opacity: 0.55, depthWrite: false }));
-  water.position.y = frame.yFromFt(waterFt);
   water.renderOrder = 2;
   scene.add(water);
 }
@@ -192,7 +231,8 @@ async function show(id) {
     buildWater(L);
     frameCamera(L.meta);
     track('lake_open', { lake: id });
-    const ws = waterStats(L.heights, waterFt);
+    const ws = waterStats(L.heights, waterFt, L.wet);
+    showClarity(id, L.meta);
     const asOf = lv.asOf ? new Date(lv.asOf).toLocaleString('en-US', { timeZone: 'America/Phoenix', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : (L.meta.srp_level_as_of || '?');
     // Compact one-line summary (round 3); the rest is under the toggle.
     $('info').innerHTML =
@@ -206,8 +246,22 @@ async function show(id) {
       `${esc(L.meta.datum)}; NAVD88 = +${L.meta.navd88_minus_srp_offset_ft ?? '?'} ft.`;
     status('Tap two points for a depth cross-section.');
     $('attr').innerHTML = '<ul>' + (L.meta.attribution || []).map((a) => `<li>${esc(a)}</li>`).join('') + '</ul>';
-    window.__b4u3d = { ok: true, lake: id, waterFt, wet_pct: ws.wet_pct };
+    // QA numbers: cells under water, and how many of them are outside the reservoir (must be 0).
+    let outside = 0, below = 0;
+    for (let i = 0; i < L.heights.length; i++) {
+      if (L.heights[i] < waterFt) below++;
+      if (L.wet && L.wet[i] && L.basin && !L.basin[i]) outside++;
+    }
+    window.__b4u3d = { ok: true, lake: id, waterFt, wet_pct: ws.wet_pct, wet_cells: ws.wet_cells, cells_below_level: below,
+      wet_outside_reservoir: outside, water_triangles: water ? water.geometry.index.count / 3 : 0,
+      clipped: !!(L.mask || L.basin), mask: !!L.mask, dam: L.dam ? L.dam.name : null };
     document.body.dataset.ready = JSON.stringify(window.__b4u3d);
+    // QA hook: ?cam=col,row,azimuthDeg,polarDeg,distM looks at a grid cell (screenshots of the dam).
+    const cq = (new URLSearchParams(location.search).get('cam') || '').split(',').map(Number);
+    if (cq.length === 5 && cq.every(isFinite)) {
+      const t = frame.toWorld(cq[0], cq[1], waterFt ?? L.heights[Math.round(cq[1]) * L.meta.width + Math.round(cq[0])]);
+      setCam({ target: t, az: cq[2] * Math.PI / 180, polar: cq[3] * Math.PI / 180, dist: cq[4] });
+    }
     // QA hook: ?pick=c1,r1,c2,r2 (grid cols/rows) draws a cross-section without tapping.
     const pk = new URLSearchParams(location.search).get('pick');
     if (pk) {
@@ -256,7 +310,7 @@ function addPick(g, p) {
 
 function drawProfile() {
   const { meta, heights } = lake;
-  const pr = profile(heights, meta.width, meta.height, meta.cell_m, picks[0], picks[1], waterFt, 240);
+  const pr = profile(heights, meta.width, meta.height, meta.cell_m, picks[0], picks[1], waterFt, 240, lake.wet);
   const pts = [];
   for (const q of pr.points) {
     const t = q.d_m / (pr.length_m || 1);
@@ -288,9 +342,12 @@ function drawChart(pr) {
   const Y = (ft) => pad.t + (1 - (ft - lo) / (hi - lo)) * (H - pad.t - pad.b);
   if (waterFt != null) {
     x.fillStyle = 'rgba(29,111,165,0.35)';
-    x.beginPath(); x.moveTo(X(0), Y(waterFt));
-    for (const p of pr.points) x.lineTo(X(p.d_m), Y(Math.min(waterFt, p.ground_ft)));
-    x.lineTo(X(pr.length_m), Y(waterFt)); x.closePath(); x.fill();
+    x.beginPath(); x.moveTo(X(0), Y(pr.points[0].ground_ft));
+    // Water only over the reservoir's wet points (p.depth_ft is 0 below the dam): the fill follows
+    // the ground wherever there is no water, so nothing is drawn there.
+    for (const p of pr.points) x.lineTo(X(p.d_m), Y(p.depth_ft > 0 ? waterFt : p.ground_ft));
+    for (let i = pr.points.length - 1; i >= 0; i--) x.lineTo(X(pr.points[i].d_m), Y(pr.points[i].ground_ft));
+    x.closePath(); x.fill();
   }
   x.fillStyle = '#8a6a45';
   x.beginPath(); x.moveTo(X(0), H - pad.b);
@@ -409,6 +466,40 @@ function tick() {
   renderer.render(scene, camera);
 }
 
+// ---------- water clarity: the real Sentinel-2 photo, untouched ----------
+// The published JPEG (sat/<lake>/<date>.jpg) goes into a plain <img>: it is never draped on the 3D
+// model, never mixed with the older aerial photo and never tinted, filtered or recoloured.
+let satStatus = null, clarityOn = false;
+async function loadSatStatus() {
+  try { return (await (await fetch(PAID_CONFIG.SAT_STATUS_JSON + '?t=' + Date.now())).json()).lakes || {}; } catch (e) { return {}; }
+}
+function showClarity(id, meta) {
+  const info = clarityPhoto((satStatus || {})[meta.level_key || id], PAID_CONFIG.SAT_BASE);
+  const img = $('clarity-img');
+  $('clarity-name').textContent = meta.name.replace(/:.*$/, '');
+  if (info.src) {
+    if (img.getAttribute('src') !== info.src) img.src = info.src;
+    img.alt = `${meta.name}: ${info.caption}`;
+    img.hidden = false;
+    $('clarity-caption').textContent = info.caption;
+    $('clarity-reading').textContent = info.clarity || '';
+    $('clarity-credit').textContent = `Real photo, shown exactly as received: not edited, tinted or blended. ${info.credit}.`;
+  } else {
+    img.hidden = true; img.removeAttribute('src');
+    $('clarity-caption').textContent = info.note;
+    $('clarity-reading').textContent = '';
+    $('clarity-credit').textContent = '';
+  }
+  window.__b4uClarity = { lake: id, src: info.src, caption: info.caption || info.note, on: clarityOn };
+}
+function setClarity(on) {
+  clarityOn = on;
+  $('clarity').hidden = !on;
+  $('clarity-btn').textContent = on ? '3D map' : 'Water clarity';
+  $('clarity-btn').setAttribute('aria-pressed', String(on));
+  if (window.__b4uClarity) window.__b4uClarity.on = on;
+}
+
 // ---------- UI ----------
 function status(t) { $('status').textContent = t; }
 function showLock() {
@@ -429,14 +520,17 @@ async function main() {
     $('passnote').textContent = 'Local demo mode (no pass check)';
   }
   initRenderer();
-  const [man, lv] = await Promise.all([loadManifest(), loadLevels()]);
+  const [man, lv, sat] = await Promise.all([loadManifest(), loadLevels(), loadSatStatus()]);
   levels = lv;
+  satStatus = sat;
   const sel = $('lake');
   for (const l of man.lakes) sel.add(new Option(l.name, l.id));
   const want = new URLSearchParams(location.search).get('lake');
   if (want && man.lakes.some((l) => l.id === want)) sel.value = want;
   sel.addEventListener('change', () => show(sel.value));
   $('tilt').addEventListener('click', toggleTilt);
+  $('clarity-btn').addEventListener('click', () => setClarity(!clarityOn));
+  if (new URLSearchParams(location.search).get('view') === 'clarity') setClarity(true);
   $('zoom-in').addEventListener('click', () => zoomBy(true));
   $('zoom-out').addEventListener('click', () => zoomBy(false));
   $('clear').addEventListener('click', () => { picks = []; for (const m of markers) scene.remove(m); markers = []; if (line) scene.remove(line); line = null; $('profile').hidden = true; });

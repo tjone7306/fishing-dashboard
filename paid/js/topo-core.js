@@ -53,19 +53,23 @@ export function sampleBilinear(h, w, rows, x, y) {
  * Depth profile between two grid points (col,row). Returns n samples of
  * {d_m, d_ft, ground_ft, depth_ft} where depth_ft = max(0, water - ground) (0 on dry land),
  * plus summary {length_m, max_depth_ft, min_ground_ft}.
+ * wet (optional, from wetCells): depth is 0 wherever the nearest cell is not reservoir water, so a
+ * cross-section that runs past the dam shows dry ground below it, not a fake lake.
  */
-export function profile(h, w, rows, cellM, a, b, waterFt, n = 200) {
+export function profile(h, w, rows, cellM, a, b, waterFt, n = 200, wet = null) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const lengthM = Math.hypot(dx, dy) * cellM;
   const pts = [];
   let maxDepth = 0, minGround = Infinity;
   for (let i = 0; i < n; i++) {
     const t = n === 1 ? 0 : i / (n - 1);
-    const g = sampleBilinear(h, w, rows, a.x + dx * t, a.y + dy * t);
-    const depth = waterFt == null ? 0 : Math.max(0, waterFt - g);
+    const px = a.x + dx * t, py = a.y + dy * t;
+    const g = sampleBilinear(h, w, rows, px, py);
+    const isWet = !wet || wet[Math.min(rows - 1, Math.max(0, Math.round(py))) * w + Math.min(w - 1, Math.max(0, Math.round(px)))] === 1;
+    const depth = waterFt == null || !isWet ? 0 : Math.max(0, waterFt - g);
     maxDepth = Math.max(maxDepth, depth);
     minGround = Math.min(minGround, g);
-    pts.push({ d_m: lengthM * t, d_ft: lengthM * t * FT_PER_M, ground_ft: g, depth_ft: depth });
+    pts.push({ d_m: lengthM * t, d_ft: lengthM * t * FT_PER_M, ground_ft: g, depth_ft: depth, wet: isWet });
   }
   return { points: pts, length_m: lengthM, max_depth_ft: maxDepth, min_ground_ft: minGround };
 }
@@ -116,15 +120,185 @@ export function makeFrame(meta, baseFt, exaggeration = 2) {
   };
 }
 
-/** Water summary at a level: % of grid cells under water, deepest point. */
-export function waterStats(h, waterFt) {
-  if (waterFt == null) return { wet_pct: 0, max_depth_ft: 0 };
-  let wet = 0, maxD = 0;
+/** Water summary at a level: % of grid cells under water, deepest point. With `wet` (from
+ *  wetCells) only reservoir cells count; without it every cell below the level counts. */
+export function waterStats(h, waterFt, wet = null) {
+  if (waterFt == null) return { wet_pct: 0, max_depth_ft: 0, wet_cells: 0 };
+  let n = 0, maxD = 0;
   for (let i = 0; i < h.length; i++) {
+    if (wet && !wet[i]) continue;
     const d = waterFt - h[i];
-    if (d > 0) { wet++; if (d > maxD) maxD = d; }
+    if (d > 0) { n++; if (d > maxD) maxD = d; }
   }
-  return { wet_pct: (100 * wet) / h.length, max_depth_ft: maxD };
+  return { wet_pct: (100 * n) / h.length, max_depth_ft: maxD, wet_cells: n };
+}
+
+// ---------- reservoir water clipped at the dam (COS-583) ----------
+// Same rules as the B4UFish app (TopoWater.wetCells + TopoDamClip in Shared/Topo).
+
+/** Lakebed mask classes (mask.png): 1 = real lidar ground; 0 / 2 = lakebed below the lidar water surface. */
+export const MASK_LIDAR = 1;
+/** Real lidar ground lower than this far below the lidar water surface is never lake. */
+export const REAL_BELOW_PLANE_TOLERANCE_FT = 1;
+
+/** Grid cells on a straight line (Bresenham, 8-connected, so a 4-neighbour flood cannot cross it). */
+export function lineCells(c0, r0, c1, r1) {
+  const out = [];
+  const dc = Math.abs(c1 - c0), dr = -Math.abs(r1 - r0), sc = c0 < c1 ? 1 : -1, sr = r0 < r1 ? 1 : -1;
+  let err = dc + dr;
+  for (;;) {
+    out.push([c0, r0]);
+    if (c0 === c1 && r0 === r1) return out;
+    const e2 = 2 * err;
+    if (e2 >= dr) { err += dr; c0 += sc; }
+    if (e2 <= dc) { err += dc; r0 += sr; }
+  }
+}
+
+/** Uint8Array, 1 on the dam barrier cells (dam.barrier = polylines of [col, row]). */
+export function barrierCells(dam, w, rows) {
+  const out = new Uint8Array(w * rows);
+  for (const line of (dam && dam.barrier) || []) {
+    for (let i = 0; i + 1 < line.length; i++) {
+      for (const [c, r] of lineCells(line[i][0], line[i][1], line[i + 1][0], line[i + 1][1])) {
+        if (c >= 0 && c < w && r >= 0 && r < rows) out[r * w + c] = 1;
+      }
+    }
+  }
+  return out;
+}
+
+/** 4-neighbour flood: grows `wet` (Uint8Array, seeds already 1) through cells where ok(i) is true. */
+function flood(wet, w, rows, ok) {
+  const stack = [];
+  for (let i = 0; i < wet.length; i++) if (wet[i]) stack.push(i);
+  while (stack.length) {
+    const i = stack.pop(), c = i % w, r = (i - c) / w;
+    if (c > 0 && !wet[i - 1] && ok(i - 1)) { wet[i - 1] = 1; stack.push(i - 1); }
+    if (c < w - 1 && !wet[i + 1] && ok(i + 1)) { wet[i + 1] = 1; stack.push(i + 1); }
+    if (r > 0 && !wet[i - w] && ok(i - w)) { wet[i - w] = 1; stack.push(i - w); }
+    if (r < rows - 1 && !wet[i + w] && ok(i + w)) { wet[i + w] = 1; stack.push(i + w); }
+  }
+  return wet;
+}
+
+/**
+ * The reservoir side of the dam: every cell the seed reaches below dam.basin_top_ft without
+ * crossing the barrier (Uint8Array, 1 = in the basin). Level-independent; compute once per lake.
+ * Returns null without a dam record (no clip: detail patches that sit inside a reservoir).
+ */
+export function reservoirBasin(h, w, rows, dam) {
+  if (!dam || !Array.isArray(dam.seed)) return null;
+  const bar = barrierCells(dam, w, rows), top = dam.basin_top_ft;
+  const basin = new Uint8Array(w * rows);
+  const s = dam.seed[1] * w + dam.seed[0];
+  if (!(s >= 0 && s < basin.length) || bar[s] || !(h[s] < top)) return basin;
+  basin[s] = 1;
+  return flood(basin, w, rows, (i) => !bar[i] && h[i] < top);
+}
+
+/**
+ * Cells under reservoir water at levelFt (Uint8Array, 1 = wet).
+ * - With `mask` (mask.png classes): seeded from the lakebed (mask 0 / 2) below the level; real lidar
+ *   ground (mask 1) joins only at or above the lidar water surface - 1 ft, so low ground that the
+ *   lidar saw dry (the river below a dam) never floods. This is the app's rule.
+ * - Without a mask: a plain height flood from the dam's seed cell.
+ * - With `basin` (reservoirBasin): nothing outside the basin and nothing on the barrier is ever wet,
+ *   whatever its height. With neither a mask nor a basin there is no way to tell the lake from the
+ *   ground below the dam, so nothing is wet (no water is better than a fake lake).
+ */
+export function wetCells(h, w, rows, levelFt, { mask = null, meta = null, dam = null, basin = null } = {}) {
+  const n = w * rows, wet = new Uint8Array(n);
+  if (levelFt == null || !isFinite(levelFt)) return wet;
+  if (basin === null && dam) basin = reservoirBasin(h, w, rows, dam);
+  const inBasin = basin ? (i) => basin[i] === 1 : () => true;
+  if (mask) {
+    const plane = meta && Array.isArray(meta.lidar_plane_ft_srp) && meta.lidar_plane_ft_srp.length
+      ? Math.min(...meta.lidar_plane_ft_srp) : (meta && isFinite(meta.lidar_plane_ft) ? meta.lidar_plane_ft : null);
+    const floor = plane == null ? -Infinity : plane - REAL_BELOW_PLANE_TOLERANCE_FT;
+    for (let i = 0; i < n; i++) if (mask[i] !== MASK_LIDAR && h[i] < levelFt && inBasin(i)) wet[i] = 1;
+    return flood(wet, w, rows, (i) => h[i] < levelFt && inBasin(i) && (mask[i] !== MASK_LIDAR || h[i] >= floor));
+  }
+  if (!basin || !dam) return wet;
+  const s = dam.seed[1] * w + dam.seed[0];
+  if (!basin[s] || !(h[s] < levelFt)) return wet;
+  wet[s] = 1;
+  return flood(wet, w, rows, (i) => h[i] < levelFt && basin[i] === 1);
+}
+
+/** Cells that are below the level but are NOT reservoir (below the dam, or on it): the water
+ *  surface must never be drawn over them. Uint8Array. Needs the basin; all zero without one. */
+export function blockedCells(h, w, rows, levelFt, basin) {
+  const out = new Uint8Array(w * rows);
+  if (!basin || levelFt == null) return out;
+  for (let i = 0; i < out.length; i++) if (!basin[i] && h[i] < levelFt) out[i] = 1;
+  return out;
+}
+
+/**
+ * Flat water surface as a mesh that follows the wet cells (replaces the old whole-grid plane).
+ * One quad per `step`-cell block whose corner block holds a wet cell and no blocked cell, so the
+ * surface ends at the dam instead of hanging over the ground below it. Vertices are grid points
+ * [col, row] (the caller places them); returns {cols: Int32Array, rows: Int32Array, index: Uint32Array}.
+ */
+export function waterMesh(wet, blocked, w, rows, step = 1) {
+  const cs = [], rs = [];
+  for (let c = 0; c < w - 1; c += step) cs.push(c);
+  cs.push(w - 1);
+  for (let r = 0; r < rows - 1; r += step) rs.push(r);
+  rs.push(rows - 1);
+  const nc = cs.length, vid = new Int32Array(nc * rs.length).fill(-1);
+  const vc = [], vr = [], idx = [];
+  const vertex = (ri, ci) => {
+    const k = ri * nc + ci;
+    if (vid[k] < 0) { vid[k] = vc.length; vc.push(cs[ci]); vr.push(rs[ri]); }
+    return vid[k];
+  };
+  for (let ri = 0; ri < rs.length - 1; ri++) {
+    for (let ci = 0; ci < nc - 1; ci++) {
+      let any = false, bad = false;
+      for (let r = rs[ri]; r <= rs[ri + 1] && !bad; r++) {
+        for (let c = cs[ci]; c <= cs[ci + 1]; c++) {
+          const i = r * w + c;
+          if (blocked && blocked[i]) { bad = true; break; }
+          if (wet[i]) any = true;
+        }
+      }
+      if (!any || bad) continue;
+      const a = vertex(ri, ci), b = vertex(ri, ci + 1), d = vertex(ri + 1, ci), e = vertex(ri + 1, ci + 1);
+      idx.push(a, d, b, b, d, e);
+    }
+  }
+  return { cols: Int32Array.from(vc), rows: Int32Array.from(vr), index: Uint32Array.from(idx) };
+}
+
+// ---------- water clarity: the real Sentinel-2 photo (COS-583) ----------
+
+/**
+ * What the "Water clarity" view shows for one lake, from sat/status.json's entry for it: the real
+ * Sentinel-2 JPEG exactly as published (the viewer puts the file in a plain <img>: no drape on the
+ * 3D model, no tint, no filter, no blending with the older aerial photo) and its date / cloud text.
+ * Returns {src, date, caption, clarity, credit} or {src: null, note} when the lake has no photo.
+ * `base` is where the site's sat/ folder is relative to the page ('../sat/').
+ */
+export function clarityPhoto(entry, base = '../sat/') {
+  const none = (note) => ({ src: null, note });
+  if (!entry || typeof entry.latest_url !== 'string') return none('No Sentinel-2 photo for this lake yet.');
+  const m = /\/sat\/([a-z0-9_-]+\/\d{4}-\d{2}-\d{2}\.jpg)$/.exec(entry.latest_url);
+  if (!m) return none('No Sentinel-2 photo for this lake yet.');
+  const iso = entry.latest_date || m[1].slice(-14, -4);
+  const d = new Date(iso + 'T12:00:00Z');
+  const date = isNaN(d) ? iso : d.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
+  const parts = ['Sentinel-2 satellite photo', date];
+  if (Number.isFinite(entry.cloud_pct)) parts.push(`${Math.round(entry.cloud_pct)}% cloud`);
+  const c = entry.clarity;
+  let clarity = null;
+  if (c && c.reliable === true && typeof c.status === 'string') {
+    clarity = `${c.status[0].toUpperCase()}${c.status.slice(1)} water` + (Number.isFinite(c.ndti) ? ` (NDTI ${c.ndti.toFixed(2)})` : '') + ', satellite estimate';
+  } else if (c) {
+    clarity = 'No reliable clarity reading for this pass' + (c.reason ? ` (${c.reason})` : '');
+  }
+  return { src: base + m[1], date, caption: parts.join(' \u00b7 '), clarity, credit: entry.credit || 'Contains modified Copernicus Sentinel data' };
 }
 
 /**

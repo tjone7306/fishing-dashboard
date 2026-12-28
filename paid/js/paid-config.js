@@ -7,6 +7,10 @@ export const PAID_CONFIG = {
   WORKER_BASE: 'https://b4ufish-pass.b4ufish.workers.dev',  // deployed Dec 13 2026 (Gmail Cloudflare acct)
   LOCAL_TOPO_BASE: './topo/', // used only in local demo mode
   LAKES_JSON: '../lakes.json',
+  // Sentinel-2 photo list (scripts/satellite.py). The 3D page's "Water clarity" view shows the real photo
+  // file from sat/<lake>/<date>.jpg as it is (COS-583: no drape, tint or filter).
+  SAT_STATUS_JSON: '../sat/status.json',
+  SAT_BASE: '../sat/',
   // Per-lake bite scores + hour-by-hour best times (scripts/bite_statewide.py via refresh.py). Public file;
   // bite.html fetches it only for pass/trial holders or in local demo mode.
   BITE_JSON: '../lake/az/bite-statewide.json',
