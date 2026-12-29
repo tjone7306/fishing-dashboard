@@ -14,6 +14,13 @@
     Cache-Control = "public, max-age=0, must-revalidate"
     Access-Control-Allow-Origin = "*"
 
+# Footer sponsor pill data, read by the site (sponsor.js) and the app.
+[[headers]]
+  for = "/sponsors.json"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    Access-Control-Allow-Origin = "*"
+
 [[headers]]
   for = "/cst-sale-bubble.js"
   [headers.values]

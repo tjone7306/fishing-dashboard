@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "updated": "2026-12-28",
+  "sponsors": [
+    {
+      "id": "limitlock",
+      "name": "LimitLock: Fish Culling",
+      "displayName": "LimitLock",
+      "tagline": "Cull smarter on tournament day. Track your limit and upgrades.",
+      "shortTagline": "Cull smarter on tournament day",
+      "appStoreId": "6761737681",
+      "appStoreUrl": "https://apps.apple.com/us/app/limitlock-fish-culling/id6761737681",
+      "icon": "https://b4u.fish/sponsor-icons/limitlock.jpg",
+      "accent": "#FF4D00",
+      "gradientStart": "#FF4D00",
+      "gradientEnd": "#B83700",
+      "colors": {
+        "accent": "#FF4D00",
+        "gradientStart": "#FF4D00",
+        "gradientEnd": "#B83700"
+      }
+    },
+    {
+      "id": "livebms",
+      "name": "Live BMS: Battery Monitor",
+      "displayName": "Live BMS",
+      "tagline": "Watch your boat and trolling-motor batteries live on your iPhone.",
+      "shortTagline": "Watch your boat batteries live",
+      "appStoreId": "6790271833",
+      "appStoreUrl": "https://apps.apple.com/us/app/live-bms-battery-monitor/id6790271833",
+      "icon": "https://b4u.fish/sponsor-icons/livebms.jpg",
+      "accent": "#42D978",
+      "gradientStart": "#2E7AF7",
+      "gradientEnd": "#42D978",
+      "colors": {
+        "accent": "#42D978",
+        "gradientStart": "#2E7AF7",
+        "gradientEnd": "#42D978"
+      }
+    }
+  ]
+}
