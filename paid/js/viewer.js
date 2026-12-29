@@ -63,18 +63,35 @@ async function loadLevels() {
     return out;
   } catch (e) { return {}; }
 }
+async function loadSatTexture(satEntry) {
+  if (!satEntry) return null;
+  const info = clarityPhoto(satEntry, PAID_CONFIG.SAT_BASE);
+  if (!info.src || !Array.isArray(satEntry.bbox) || satEntry.bbox.length !== 4) return null;
+  const r = await fetch(info.src);
+  if (!r.ok) return null;
+  const blob = await r.blob();
+  const img = await createImageBitmap(blob, { imageOrientation: 'flipY' }).catch(() => createImageBitmap(blob));
+  return { img, bbox: satEntry.bbox, caption: info.caption, credit: info.credit };
+}
 async function loadLake(id) {
   const meta = await (await getAsset(id, 'meta.json')).json();
-  const [hb, texBlob] = await Promise.all([
+  const [hb, satTex] = await Promise.all([
     getAsset(id, meta.height_encoding.file).then((r) => r.arrayBuffer()).then(gunzip),
-    getAsset(id, meta.texture.file).then((r) => r.blob()),
+    // COS-591: prefer the real, unedited Sentinel-2 photo over NAIP aerial.webp, which has
+    // baked-in horizontal sun-glint flight-line bands on water (e.g. ~614 m spacing on Pleasant).
+    loadSatTexture((satStatus || {})[meta.level_key || id]).catch(() => null),
   ]);
   const heights = decodeHeights(hb, meta.height_encoding, meta.width * meta.height);
-  const img = await createImageBitmap(texBlob, { imageOrientation: 'flipY' }).catch(() => createImageBitmap(texBlob));
+  let img = satTex ? satTex.img : null;
+  let texBbox = satTex ? satTex.bbox : null;
+  if (!img) {
+    const texBlob = await getAsset(id, meta.texture.file).then((r) => r.blob());
+    img = await createImageBitmap(texBlob, { imageOrientation: 'flipY' }).catch(() => createImageBitmap(texBlob));
+  }
   const mask = await loadMask(id, meta).catch(() => null);
   const dam = damFor(meta.lake || id);
   const basin = reservoirBasin(heights, meta.width, meta.height, dam);
-  return { meta, heights, img, mask, dam, basin };
+  return { meta, heights, img, texBbox, satTex, mask, dam, basin };
 }
 /** mask.png -> Uint8Array of classes (1 = real lidar ground, 0 / 2 = lakebed). null if it cannot be read. */
 async function loadMask(id, meta) {
@@ -141,31 +158,44 @@ function disposeLake() {
 }
 
 function buildTerrain(L) {
-  const { meta, heights, img } = L;
+  const { meta, heights, img, texBbox } = L;
   const step = thinStep(meta.width, meta.height, { mobile: MOBILE });
   const g = thinGrid(heights, meta.width, meta.height, step);
   const { lo } = range(heights);
   frame = makeFrame(meta, lo, EXAG);
+  const useSatBbox = texBbox && Array.isArray(meta.bbox) && meta.bbox.length === 4;
   const pos = new Float32Array(g.w * g.rows * 3), uv = new Float32Array(g.w * g.rows * 2);
+  const inPhoto = useSatBbox ? new Uint8Array(g.w * g.rows) : null;
   for (let r = 0; r < g.rows; r++) {
     for (let c = 0; c < g.w; c++) {
       const i = r * g.w + c;
       const col = Math.min(c * g.step, meta.width - 1), row = Math.min(r * g.step, meta.height - 1);
       const p = frame.toWorld(col, row, g.heights[i]);
       pos.set(p, i * 3);
-      uv[i * 2] = col / (meta.width - 1);
-      uv[i * 2 + 1] = 1 - row / (meta.height - 1);
+      if (useSatBbox) {
+        const fx = col / (meta.width - 1), fy = row / (meta.height - 1);
+        const lon = meta.bbox[0] + fx * (meta.bbox[2] - meta.bbox[0]);
+        const lat = meta.bbox[3] - fy * (meta.bbox[3] - meta.bbox[1]);
+        const u = (lon - texBbox[0]) / (texBbox[2] - texBbox[0]);
+        const v = (lat - texBbox[1]) / (texBbox[3] - texBbox[1]);
+        inPhoto[i] = (u >= 0 && u <= 1 && v >= 0 && v <= 1) ? 1 : 0;
+        uv[i * 2] = Math.min(0.999, Math.max(0.001, u));
+        uv[i * 2 + 1] = Math.min(0.999, Math.max(0.001, v));
+      } else {
+        uv[i * 2] = col / (meta.width - 1);
+        uv[i * 2 + 1] = 1 - row / (meta.height - 1);
+      }
     }
   }
-  const idx = new Uint32Array((g.w - 1) * (g.rows - 1) * 6);
-  let k = 0;
+  const idxList = [];
   for (let r = 0; r < g.rows - 1; r++) {
     for (let c = 0; c < g.w - 1; c++) {
       const a = r * g.w + c, b = a + 1, d = a + g.w, e = d + 1;
-      idx[k++] = a; idx[k++] = d; idx[k++] = b;
-      idx[k++] = b; idx[k++] = d; idx[k++] = e;
+      if (inPhoto && (!inPhoto[a] || !inPhoto[b] || !inPhoto[d] || !inPhoto[e])) continue;
+      idxList.push(a, d, b, b, d, e);
     }
   }
+  const idx = new Uint32Array(idxList);
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(pos, 3));
   geo.setAttribute('uv', new BufferAttribute(uv, 2));
@@ -195,15 +225,35 @@ function buildWater(L) {
   if (!m.index.length) return;
   const y = frame.yFromFt(waterFt);
   const pos = new Float32Array(m.cols.length * 3);
+  const tb = L.texBbox && Array.isArray(meta.bbox) && meta.bbox.length === 4 ? L.texBbox : null;
+  const inBox = tb ? new Uint8Array(m.cols.length) : null;
   for (let i = 0; i < m.cols.length; i++) {
     const p = frame.toWorld(m.cols[i], m.rows[i], waterFt);
     pos[i * 3] = p[0]; pos[i * 3 + 1] = y; pos[i * 3 + 2] = p[2];
+    if (tb) {
+      const lon = meta.bbox[0] + (m.cols[i] / (W - 1)) * (meta.bbox[2] - meta.bbox[0]);
+      const lat = meta.bbox[3] - (m.rows[i] / (R - 1)) * (meta.bbox[3] - meta.bbox[1]);
+      inBox[i] = (lon >= tb[0] && lon <= tb[2] && lat >= tb[1] && lat <= tb[3]) ? 1 : 0;
+    }
   }
+  let waterIdx = m.index;
+  if (inBox) {
+    const keep = [];
+    for (let i = 0; i < m.index.length; i += 3) {
+      const a = m.index[i], b = m.index[i + 1], c = m.index[i + 2];
+      if (inBox[a] && inBox[b] && inBox[c]) keep.push(a, b, c);
+    }
+    waterIdx = new Uint32Array(keep);
+  }
+  if (!waterIdx.length) return;
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(pos, 3));
-  geo.setIndex(new BufferAttribute(m.index, 1));
+  geo.setIndex(new BufferAttribute(waterIdx, 1));
   water = new Mesh(geo, new MeshBasicMaterial({ color: 0x1d6fa5, transparent: true, opacity: 0.55, depthWrite: false }));
   water.renderOrder = 2;
+  // COS-591: real satellite photo only — no blue tint or recolor over Sentinel-2 water.
+  // Keep `water` built so dam-clipped wetCells & triangle stats stay intact; hide it when satTex is shown.
+  water.visible = !L.satTex;
   scene.add(water);
 }
 
@@ -245,7 +295,9 @@ async function show(id) {
       `, as of ${esc(asOf)}${lv.stale ? ' (stale)' : ''}. Deepest ${ws.max_depth_ft.toFixed(0)} ft.<br>` +
       `${esc(L.meta.datum)}; NAVD88 = +${L.meta.navd88_minus_srp_offset_ft ?? '?'} ft.`;
     status('Tap two points for a depth cross-section.');
-    $('attr').innerHTML = '<ul>' + (L.meta.attribution || []).map((a) => `<li>${esc(a)}</li>`).join('') + '</ul>';
+    const attrs = (L.meta.attribution || []).filter((a) => !L.satTex || !/NAIP/i.test(a));
+    if (L.satTex) attrs.push(`Imagery: ${L.satTex.caption} (${L.satTex.credit})`);
+    $('attr').innerHTML = '<ul>' + attrs.map((a) => `<li>${esc(a)}</li>`).join('') + '</ul>';
     // QA numbers: cells under water, and how many of them are outside the reservoir (must be 0).
     let outside = 0, below = 0;
     for (let i = 0; i < L.heights.length; i++) {
