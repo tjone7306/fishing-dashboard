@@ -65,10 +65,11 @@
   .steps li span{display:block;font-size:.97rem;font-weight:400;color:var(--muted);margin-top:2px}
 
   /* App Store */
-  .store-soon{display:inline-flex;align-items:center;gap:10px;margin-top:6px;background:#000;color:#fff;border:1px dashed rgba(255,255,255,.4);padding:10px 16px;border-radius:10px;font-weight:700}
-  .store-soon svg{width:18px;height:21px;fill:#fff;flex-shrink:0}
-  .store-soon .small{display:block;font-size:.75rem;opacity:.85;line-height:1.1;letter-spacing:.3px;font-weight:600}
-  .store-soon .big{display:block;font-size:1.05rem;font-weight:800;line-height:1.15}
+  .store-cta{display:inline-flex;align-items:center;gap:10px;margin-top:6px;background:#000;color:#fff;border:1px solid rgba(255,255,255,.28);padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:700;transition:transform .12s ease,border-color .12s ease}
+  .store-cta:hover,.store-cta:focus{transform:translateY(-1px);border-color:rgba(255,255,255,.55);color:#fff;text-decoration:none}
+  .store-cta svg{width:18px;height:21px;fill:#fff;flex-shrink:0}
+  .store-cta .small{display:block;font-size:.75rem;opacity:.85;line-height:1.1;letter-spacing:.3px;font-weight:600}
+  .store-cta .big{display:block;font-size:1.05rem;font-weight:800;line-height:1.15}
 
   footer{margin-top:30px;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}
   .foot-nav{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 4px}
@@ -223,15 +224,10 @@
   <section class="card" id="get-the-app" aria-labelledby="h-app">
     <h2 id="h-app">Get B4UFish</h2>
     <p>The widgets come with the B4UFish iPhone app.</p>
-    <!-- TODO(APP-STORE-LINK) PLACEHOLDER: there is no B4UFish App Store URL yet (none in the app repo,
-         this repo, or on the live site, which says "Coming soon to the App Store" as of Dec 15 2026).
-         When the app is live, replace this <span> with the real link, for example:
-         <a class="store-soon" style="border-style:solid" href="https://apps.apple.com/us/app/REAL-SLUG/idREAL-ID" ...>
-         Do NOT guess the id. -->
-    <span class="store-soon" id="app-store-placeholder" data-app-store-link="PLACEHOLDER">
-      <svg viewBox="0 0 24 28" aria-hidden="true"><path d="M17.5 14.7c0-2.8 2.3-4.2 2.4-4.3-1.3-1.9-3.4-2.2-4.1-2.2-1.7-.2-3.4 1-4.3 1-.9 0-2.3-1-3.8-.9-1.9 0-3.8 1.1-4.8 2.9-2 3.5-.5 8.7 1.5 11.6 1 1.4 2.2 3 3.7 2.9 1.5-.1 2-.9 3.8-.9 1.8 0 2.3.9 3.8.9 1.6 0 2.6-1.4 3.6-2.9 1.1-1.6 1.6-3.3 1.6-3.4-.1 0-3.1-1.1-3.4-4.700zM14.8 5.800c.8-1 1.3-2.4 1.2-3.8-1.2.1-2.6.8-3.5 1.8-.7.9-1.4 2.3-1.2 3.7 1.3.1 2.7-.7 3.5-1.700z"/></svg>
-      <span><span class="small">Coming soon to the</span><span class="big">App Store</span></span>
-    </span>
+    <a class="store-cta" href="https://apps.apple.com/us/app/b4ufish/id6842168114" target="_blank" rel="noopener noreferrer" aria-label="Download B4UFish on the App Store">
+      <svg viewBox="0 0 24 28" aria-hidden="true"><path d="M17.5 14.7c0-2.8 2.3-4.2 2.4-4.3-1.3-1.9-3.4-2.2-4.1-2.2-1.7-.2-3.4 1-4.3 1-.9 0-2.3-1-3.8-.9-1.9 0-3.8 1.1-4.8 2.9-2 3.5-.5 8.7 1.5 11.6 1 1.4 2.2 3 3.7 2.9 1.5-.1 2-.9 3.8-.9 1.8 0 2.3.9 3.8.9 1.6 0 2.6-1.4 3.6-2.9 1.1-1.6 1.6-3.3 1.6-3.4-.1 0-3.1-1.1-3.4-4.7zM14.8 5.8c.8-1 1.3-2.4 1.2-3.8-1.2.1-2.6.8-3.5 1.8-.7.9-1.4 2.3-1.2 3.7 1.3.1 2.7-.7 3.5-1.7z"/></svg>
+      <span><span class="small">Download on the</span><span class="big">App Store</span></span>
+    </a>
     <p class="note" style="margin-top:10px">No iPhone, or just want the website? <a href="https://b4u.fish/add-to-home/">Add b4u.fish to your Home Screen</a> and use it like an app.</p>
   </section>
 

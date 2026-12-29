@@ -372,8 +372,11 @@ def apply_alamo_card_copy(c, v):
 # else this script computes (bite score factors, solunar/best windows, pressure, wind
 # + wind-blown bank, flows, ramps, satellite, clarity) is app-only: it still goes to lakes.json,
 # but never into the rendered pages or their embedded data blocks.
-APP_TEASER_TEXT = ("Wind-blown banks, satellite views, best times and ramp status are in the "
-                   "B4UFish iPhone app, coming soon.")
+B4UFISH_APP_STORE_URL = "https://apps.apple.com/us/app/b4ufish/id6842168114"
+APP_TEASER_PREFIX = "Wind-blown banks, satellite views, best times and ramp status are in the free "
+APP_TEASER_LINK_TEXT = "B4UFish iPhone app"
+APP_TEASER_SUFFIX = "."
+APP_TEASER_TEXT = f"{APP_TEASER_PREFIX}{APP_TEASER_LINK_TEXT}{APP_TEASER_SUFFIX}"
 PUBLIC_DAY_KEYS = ("date", "label", "is_today", "high_f", "low_f", "wind_dir", "wind_mph",
                    "cloud_pct_avg", "moon_phase", "moon_illum_pct", "score", "tier", "verdict")
 # Never allowed in a rendered page (integrity() aborts the refresh, so nothing is written).
@@ -432,10 +435,14 @@ def public_forbidden_hits(html):
 
 
 def app_teaser_html(kind):
+    body = (f'{_esc(APP_TEASER_PREFIX)}'
+            f'<a href="{_esc(B4UFISH_APP_STORE_URL)}" target="_blank" rel="noopener noreferrer">'
+            f'{_esc(APP_TEASER_LINK_TEXT)}</a>'
+            f'{_esc(APP_TEASER_SUFFIX)}')
     if kind == "card":  # homepage, above the lake cards (existing .note style)
-        return f'<div class="note" data-app-teaser style="margin:0 0 12px">{_esc(APP_TEASER_TEXT)}</div>'
+        return f'<div class="note" data-app-teaser style="margin:0 0 12px">{body}</div>'
     return (f'<p class="note" data-app-teaser style="margin:8px 0 0;font-size:.82rem;color:var(--muted)">'
-            f'{_esc(APP_TEASER_TEXT)}</p>')  # guide live card (guides have no .note CSS)
+            f'{body}</p>')  # guide live card (guides have no .note CSS)
 
 
 def ensure_app_teasers(h):
@@ -1639,7 +1646,7 @@ def ensure_search_console_verification():
 
 # Fishing & boat toolkit on the homepage (B4UFish, LimitLock, Live BMS). Re-asserted every
 # refresh so a future run cannot wipe the section. Descriptions must stay free of app-only
-# terms (see PUBLIC_FORBIDDEN). B4UFish has no App Store link until it is live.
+# terms (see PUBLIC_FORBIDDEN). All three apps link to their live App Store listings.
 APPS_TOOLKIT_HTML = """\
 <style>
   .apps-toolkit{margin-top:28px}
@@ -1656,7 +1663,6 @@ APPS_TOOLKIT_HTML = """\
   .atk-cta svg{width:18px;height:21px;fill:#fff}
   .atk-cta .small{font-size:.69rem;opacity:.85;line-height:1;letter-spacing:.3px}
   .atk-cta .big{font-size:.95rem;font-weight:800;line-height:1.1;margin-top:1px}
-  .atk-soon{margin-top:6px;color:var(--muted);font-size:.82rem;font-weight:600}
 </style>
 <section class="apps-toolkit" id="apps" aria-labelledby="apps-toolkit-title">
   <h2 id="apps-toolkit-title">Fishing &amp; boat toolkit</h2>
@@ -1668,7 +1674,13 @@ APPS_TOOLKIT_HTML = """\
         <h3 class="atk-name">B4UFish</h3>
       </div>
       <p class="atk-desc">Phoenix-area lake levels, weather, and bite conditions.</p>
-      <div class="atk-soon">Coming soon to the App Store</div>
+      <a class="atk-cta" href="https://apps.apple.com/us/app/b4ufish/id6842168114" target="_blank" rel="noopener noreferrer" aria-label="Download B4UFish on the App Store">
+        <svg viewBox="0 0 24 28" aria-hidden="true"><path d="M17.5 14.7c0-2.8 2.3-4.2 2.4-4.3-1.3-1.9-3.4-2.2-4.1-2.2-1.7-.2-3.4 1-4.3 1-.9 0-2.3-1-3.8-.9-1.9 0-3.8 1.1-4.8 2.9-2 3.5-.5 8.7 1.5 11.6 1 1.4 2.2 3 3.7 2.9 1.5-.1 2-.9 3.8-.9 1.8 0 2.3.9 3.8.9 1.6 0 2.6-1.4 3.6-2.9 1.1-1.6 1.6-3.3 1.6-3.4-.1 0-3.1-1.1-3.4-4.7zM14.8 5.8c.8-1 1.3-2.4 1.2-3.8-1.2.1-2.6.8-3.5 1.8-.7.9-1.4 2.3-1.2 3.7 1.3.1 2.7-.7 3.5-1.7z"/></svg>
+        <div>
+          <div class="small">Download on the</div>
+          <div class="big">App Store</div>
+        </div>
+      </a>
     </article>
     <article class="atk-card">
       <div class="atk-head">
@@ -1748,7 +1760,7 @@ def integrity(h):
         ("B4UFish" in h and "LimitLock" in h and "Live BMS" in h, "toolkit apps"),
         ("https://apps.apple.com/us/app/limitlock-fish-culling/id6761737681" in h, "LimitLock store URL"),
         ("https://apps.apple.com/us/app/live-bms-battery-monitor/id6790271833" in h, "Live BMS store URL"),
-        ("Coming soon to the App Store" in h, "B4UFish coming soon"),
+        (B4UFISH_APP_STORE_URL in h, "B4UFish App Store link"),
         (h.count("hourlyGraphV11") == 1, "hourlyGraphV11"), ('id="tournaments-data"' in h and 'class="lk-tourney"' in h or "lk-tourney" in h, "tournaments"),
         (h.count('id="lake-links"') == 1, "lake-links"),
         (bool(re.search(r'<a href="/privacy/"[^>]*>Privacy</a>', h)), "privacy link"),
