@@ -1515,6 +1515,38 @@ def ensure_all_pageviews_beacons():
             log(f"pageviews beacon: updated {path.relative_to(ROOT)}")
 
 
+# Footer sponsor pill (sponsor.js + sponsors.json): an empty slot as the last thing inside each page's
+# last <footer>. Footer only; the script fills it in the browser.
+SPONSOR_SLOT = (
+    "<!--b4u-sponsor-->"
+    '<div class="b4u-sponsor-slot" data-b4u-sponsor></div><script src="/sponsor.js" defer></script>'
+    "<!--/b4u-sponsor-->"
+)
+
+
+def ensure_sponsor_footer_in(html):
+    """Keep one sponsor slot at the end of the page's last footer. No footer: page left alone."""
+    html = re.sub(r"<!--b4u-sponsor-->.*?<!--/b4u-sponsor-->\n?", "", html, flags=re.S)
+    end = html.rfind("</footer>")
+    if end < 0:
+        return html
+    return html[:end] + SPONSOR_SLOT + "\n" + html[end:]
+
+
+def ensure_all_sponsor_footers():
+    pages = [ROOT / "index.html", ROOT / "lake" / "az" / "index.html"]
+    pages += sorted((ROOT / "lake" / "az").glob("*/index.html"))
+    pages += [ROOT / "add-to-home" / "index.html", ROOT / "widgets" / "index.html"]
+    for path in pages:
+        if not path.is_file():
+            continue
+        g = path.read_text(encoding="utf-8")
+        g2 = ensure_sponsor_footer_in(g)
+        if g2 != g:
+            path.write_text(g2, encoding="utf-8")
+            log(f"sponsor footer: updated {path.relative_to(ROOT)}")
+
+
 SITEMAP_URLS = [
     ("https://b4u.fish/", "1.0"),
     ("https://b4u.fish/lake/az/", "0.8"),
@@ -2070,6 +2102,7 @@ def main():
 
     idx.write_text(h, encoding="utf-8")
     ensure_all_pageviews_beacons()
+    ensure_all_sponsor_footers()
     update_seo_freshness()
     # Today's numbers in the static lake pages + hub table (needs the 7-day change computed above).
     patch_guide_seo(doc, today_row)
