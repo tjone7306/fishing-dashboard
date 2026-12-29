@@ -97,7 +97,8 @@ const PILL = `(() => {
 const LL = 'https://apps.apple.com/us/app/limitlock-fish-culling/id6761737681';
 const BMS = 'https://apps.apple.com/us/app/live-bms-battery-monitor/id6790271833';
 const PAGES = ['/', '/lake/az/', '/lake/az/lake-pleasant/', '/lake/az/roosevelt/', '/lake/az/apache/', '/lake/az/canyon/',
-  '/lake/az/saguaro/', '/lake/az/bartlett/', '/lake/az/alamo/', '/add-to-home/', '/widgets/'];
+  '/lake/az/saguaro/', '/lake/az/bartlett/', '/lake/az/alamo/', '/add-to-home/', '/widgets/',
+  '/privacy/', '/satellite/', '/404.html'];
 
 async function reset() { await evaluate(`localStorage.clear()`); }
 // Shows `id` next by marking the other sponsor as the last one seen.

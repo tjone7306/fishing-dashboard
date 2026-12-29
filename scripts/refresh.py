@@ -1536,7 +1536,9 @@ def ensure_sponsor_footer_in(html):
 def ensure_all_sponsor_footers():
     pages = [ROOT / "index.html", ROOT / "lake" / "az" / "index.html"]
     pages += sorted((ROOT / "lake" / "az").glob("*/index.html"))
-    pages += [ROOT / "add-to-home" / "index.html", ROOT / "widgets" / "index.html"]
+    pages += [ROOT / "add-to-home" / "index.html", ROOT / "widgets" / "index.html",
+              ROOT / "privacy" / "index.html", ROOT / "satellite" / "index.html",
+              ROOT / "404.html"]
     for path in pages:
         if not path.is_file():
             continue

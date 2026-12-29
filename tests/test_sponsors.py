@@ -13,9 +13,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import refresh  # noqa: E402
 
-PAGES = ["index.html", "lake/az/index.html", "add-to-home/index.html", "widgets/index.html"]
+PAGES = ["index.html", "lake/az/index.html", "add-to-home/index.html", "widgets/index.html",
+         "privacy/index.html", "satellite/index.html", "404.html"]
 PAGES += [f"lake/az/{slug}/index.html" for slug, _, _ in refresh.GUIDE_NAV]
-NO_SPONSOR = ["privacy/index.html", "satellite/index.html", "404.html"]
+NO_SPONSOR = ["googled43ffc228b61c489.html"]
 
 
 def read(rel):
