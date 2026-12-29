@@ -543,7 +543,7 @@
        python3 scripts/sync_copperstate_sale.py so copperstate-sale.json (read by the B4UFish app) matches. -->
   <div id="cst-sale-wrap">
   <a id="cst-sale-bar" href="https://copperstatetackle.com/" target="_blank" rel="noopener noreferrer" data-ends="2026-12-20T23:59:59-07:00">
-    <img src="cst-logo.png" alt="">
+    <img src="cst-logo.png" alt="" width="20" height="20" decoding="async">
     <span class="cst-sale-text"><b>Copperstate Tackle Last Chance Sale:</b> 20% off storewide, extended, ends Sunday (12/20) →</span>
   </a>
   <button id="cst-sale-x" type="button" aria-label="Dismiss the Copperstate Tackle sale banner">&times;</button>
@@ -566,9 +566,9 @@
 <style>
   /* ---- APP-MATCH LAYOUT (Build 56 merged lake screen) ---- */
   .am-switcher{margin:6px 0 10px}
-  .am-pills{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
+  .am-pills{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
   .am-pills::-webkit-scrollbar{display:none}
-  .am-pill{flex-shrink:0;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--text);font:600 .92rem/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;cursor:pointer;min-height:38px;white-space:nowrap}
+  .am-pill{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--text);font:600 .88rem/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;cursor:pointer;min-height:40px;white-space:nowrap}
   .am-pill:hover,.am-pill:focus{border-color:var(--accent);color:var(--accent);outline:none}
   .am-pill.on{background:linear-gradient(180deg,#1b3550,#13263b);border-color:rgba(94,180,231,.55);color:#fff;box-shadow:0 1px 6px rgba(94,180,231,.25)}
   .am-pill .am-pill-score{display:inline-block;min-width:22px;padding:2px 6px;border-radius:999px;background:rgba(240,145,63,.22);color:#f0913f;font-weight:700;font-size:.78rem;text-align:center;letter-spacing:.2px}
@@ -579,10 +579,9 @@
   .am-pill.am-pill-more{color:var(--muted)}
   .am-days-row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:2px 0 10px;padding:1px 0}
   .am-days-row::-webkit-scrollbar{display:none}
-  .am-day{flex:1 1 0;min-width:44px;background:var(--surface);border:1px solid var(--border);border-radius:11px;color:var(--text);padding:7px 2px 8px;text-align:center;font:600 .85rem/1.1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;cursor:pointer}
-  @media(max-width:420px){.am-days-row{gap:4px}.am-day{min-width:40px;padding:7px 1px 8px;font-size:.78rem}.am-day .am-day-lbl{font-size:.68rem;letter-spacing:.6px}.am-day .am-day-score{font-size:.98rem}}
+  .am-day{flex:1 1 0;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:11px;color:var(--text);padding:7px 2px 8px;text-align:center;font:600 .85rem/1.1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;cursor:pointer;min-height:44px}
   .am-day:hover,.am-day:focus{border-color:var(--accent);outline:none}
-  .am-day .am-day-lbl{display:block;font-size:.72rem;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+  .am-day .am-day-lbl{display:block;font-size:.72rem;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-bottom:3px;white-space:nowrap}
   .am-day .am-day-score{display:block;font-size:1.05rem;font-weight:800;line-height:1;color:var(--text)}
   .am-day.on{background:linear-gradient(180deg,#1b3550,#13263b);border-color:rgba(94,180,231,.6);color:#fff}
   .am-day.on .am-day-lbl{color:#cfe0f0}
@@ -590,10 +589,10 @@
   .am-day .am-day-score.fair{color:#f5b44c}
   .am-day .am-day-score.tough{color:#f0913f}
   .am-day .am-day-score.skip{color:#e2655f}
+  @media(max-width:480px){.am-days-row{gap:4px}.am-day{padding:7px 1px 8px}.am-day .am-day-lbl{font-size:10px;letter-spacing:.2px}.am-day .am-day-score{font-size:.98rem}}
 
   .am-main-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}
-  @media(max-width:480px){.am-main-grid{grid-template-columns:minmax(0,1.05fr) minmax(0,0.95fr);gap:8px}}
-  @media(max-width:400px){.am-main-grid{gap:6px}}
+  @media(max-width:599px){.am-main-grid{grid-template-columns:1fr;gap:10px}}
   .am-col{display:flex;flex-direction:column;gap:12px;min-width:0}
   .am-left-col{min-width:0}
   .am-right-col{display:flex;min-width:0}
@@ -619,28 +618,18 @@
   .am-besttime{font-size:12.5px;color:#eaf1f8;line-height:1.3}
   .am-besttime b{color:#fff;font-weight:700;white-space:nowrap}
   .am-reason{display:none}
-  @media(max-width:600px){
-    .am-bite-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:10px;row-gap:8px}
-    .am-bite-aside{display:contents}
-    .am-verdict-pill{justify-self:start;align-self:center}
-    .am-besttime{grid-column:1 / -1;font-size:12px;line-height:1.3}
-  }
-  @media(max-width:480px){
-    .am-bite-card{padding:11px 10px}
-    .am-bite-row{column-gap:8px;row-gap:7px}
-    .am-bite-card .hx-gauge{width:88px;height:88px}
-    .am-bite-card .hx-num{font-size:30px}
-    .am-bite-card .hx-gl{font-size:9.5px}
-    .am-bite-card .hx-gauge .hx-tier{font-size:9.5px;letter-spacing:.4px;max-width:66px;margin-top:1px}
-    .am-verdict-pill{padding:4px 9px;font-size:11px}
-  }
-  @media(max-width:400px){
-    .am-bite-row{column-gap:6px}
-    .am-bite-card .hx-gauge{width:82px;height:82px}
-    .am-bite-card .hx-num{font-size:28px}
-    .am-bite-card .hx-gl{font-size:9px}
-    .am-bite-card .hx-gauge .hx-tier{font-size:8.5px;letter-spacing:.3px;max-width:60px;margin-top:1px}
-    .am-verdict-pill{padding:3px 8px;font-size:10.5px}
+  @media(max-width:599px){
+    .am-col{gap:10px}
+    .am-bite-card{padding:12px 14px}
+    .am-bite-card .hx-hl{font-size:21px;line-height:1.15}
+    .am-bite-row{display:flex;align-items:center;gap:14px}
+    .am-bite-aside{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+    .am-bite-card .hx-gauge{width:96px;height:96px}
+    .am-bite-card .hx-num{font-size:32px}
+    .am-bite-card .hx-gl{font-size:10px}
+    .am-bite-card .hx-gauge .hx-tier{font-size:10px;letter-spacing:.4px;max-width:72px;margin-top:1px}
+    .am-verdict-pill{padding:4px 10px;font-size:11px}
+    .am-besttime{font-size:13px;line-height:1.3}
   }
 
   .am-airtemp-card .am-airtemp-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
@@ -657,10 +646,10 @@
   .am-mapcard{display:flex;flex-direction:column;flex:1;padding:0;overflow:hidden;min-height:260px;min-width:0;background:#0a1420}
   .am-map-head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:9px 10px 6px;flex-shrink:0;min-width:0}
   .am-map-title{font-size:11.5px;letter-spacing:2px;text-transform:uppercase;color:#cfe0f0;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .am-map-chg{flex-shrink:0;background:rgba(94,180,231,.14);border:1px solid rgba(94,180,231,.4);color:#cfe0f0;border-radius:999px;font:600 11px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:5px 10px;cursor:pointer;min-height:26px;letter-spacing:.3px}
+  .am-map-chg{flex-shrink:0;background:rgba(94,180,231,.14);border:1px solid rgba(94,180,231,.4);color:#cfe0f0;border-radius:999px;font:600 11.5px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:7px 12px;cursor:pointer;min-height:36px;letter-spacing:.3px}
   .am-map-chg:hover,.am-map-chg:focus{background:rgba(94,180,231,.22);color:#fff;outline:none}
-  @media(max-width:420px){.am-map-head{padding:8px 8px 5px}.am-map-title{font-size:10.5px;letter-spacing:1.5px}.am-map-chg{padding:4px 8px;font-size:10.5px;min-height:24px}}
   .am-map-canvas{position:relative;flex:1;min-height:220px;overflow:hidden;background:#0a1420}
+  @media(max-width:599px){.am-mapcard{min-height:0}.am-map-head{padding:6px 10px 6px 12px}.am-map-canvas{flex:none;aspect-ratio:4/3;min-height:220px;max-height:320px}.am-map-foot{white-space:normal}}
   .am-map-canvas .am-map-img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
   .am-map-canvas .am-map-img[hidden]{display:none!important}
   .am-map-canvas .am-map-svg{display:block;position:absolute;inset:0;width:100%;height:100%}
@@ -1308,6 +1297,7 @@
     window.__am_layer = layer;
     if(layer==='satellite'){
       var url = lk && lk.satellite && lk.satellite.latest_url;
+      if(url && url.indexOf('https://b4u.fish/sat/')===0) url = url.slice('https://b4u.fish'.length);
       if(url && img){ img.src = url; img.hidden=false; img.alt='Satellite view of '+(lk.name||'the lake'); }
       if(foot) foot.textContent = 'Satellite · Not for navigation.';
     } else {
