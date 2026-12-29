@@ -31,6 +31,11 @@ const server = createServer(async (req, res) => {
     const doc = JSON.parse(await readFile(resolve(ROOT, 'sponsors.json'), 'utf8'));
     if (mode === 'badfields') doc.sponsors.forEach(s => { s.appStoreUrl = 'javascript:alert(1)'; s.name = 'BAD'; });
     if (mode === 'changed') doc.sponsors[0].tagline = 'Changed remotely.';
+    const keys = ['accent', 'gradientStart', 'gradientEnd'], first = doc.sponsors[0];
+    if (mode === 'nestedonly') { keys.forEach(k => delete first[k]); first.tagline = 'Nested only.'; }
+    if (mode === 'directonly') { delete first.colors; first.tagline = 'Direct only.'; }
+    if (mode === 'directwins') { keys.forEach(k => { first[k] = '#3366CC'; }); first.tagline = 'Direct wins.'; }
+    if (mode === 'noshort') doc.sponsors.forEach(s => { delete s.displayName; delete s.shortTagline; });
     return res.end(JSON.stringify(doc));
   }
   let file = resolve(ROOT, '.' + path);
@@ -77,7 +82,9 @@ const PILL = `(() => {
   const tint = a.style.background.match(/rgba?\\(([^)]+)\\)/)[1].split(',').map(Number);
   const bg = [19, 32, 46].map((v, i) => v + (tint[i] - v) * 0.14);
   const ratio = sel => { const l1 = lum(rgb(getComputedStyle(a.querySelector(sel)).color)), l2 = lum(bg); return (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05); };
-  return { count: all.length, id: a.dataset.sponsor, href: a.href, rel: a.rel, text: a.textContent,
+  return { count: all.length, id: a.dataset.sponsor, href: a.href, rel: a.rel, text: a.textContent, shown: a.innerText,
+    lines: Math.round(tag.getBoundingClientRect().height / parseFloat(getComputedStyle(tag).lineHeight)),
+    tagSize: parseFloat(getComputedStyle(tag).fontSize), border: a.style.borderColor,
     inFooter: !!a.closest('footer'), w: r.width, h: r.height, left: r.left, right: r.right, vw: document.documentElement.clientWidth,
     center: r.left + r.width / 2, footerCenter: (() => { const f = a.closest('footer').getBoundingClientRect(); return f.left + f.width / 2; })(),
     overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -116,7 +123,11 @@ async function run() {
     check(p.id === 'limitlock' && p.href === LL, `${at}: LimitLock first`);
     check(p.rel.includes('sponsored') && /Sponsored/.test(p.text), `${at}: labelled Sponsored`);
     check(p.icon > 0 && Math.round(p.iconW) === 30, `${at}: icon loaded at 30px`);
-    check(p.h >= 52 && p.h <= 80, `${at}: height ${p.h}`);
+    check(Math.abs(p.h - 52) <= 2, `${at}: height ${p.h}`);
+    check(p.lines === 1 && p.tagSize >= 11, `${at}: one-line tagline (${p.lines} lines, ${p.tagSize}px)`);
+    const compact = width < 600;
+    check(p.shown.includes('Fish Culling') !== compact && p.shown.includes('Track your limit') !== compact,
+      `${at}: ${compact ? 'compact' : 'full'} wording: ${p.shown}`);
     check(p.left >= 0 && p.right <= p.vw && p.overflowX <= 0, `${at}: no horizontal overflow (${p.overflowX})`);
     check(Math.abs(p.center - p.footerCenter) < 2, `${at}: centred`);
     check(!p.clipped, `${at}: tagline not clipped`);
@@ -137,6 +148,17 @@ async function run() {
   await next('livebms'); await load('/lake/az/bartlett/', { width: 320 });
   const bms = await evaluate(PILL);
   check(bms.href === BMS && bms.icon > 0 && !bms.clipped && bms.ratios.every(x => x >= 4.5) && bms.overflowX <= 0, 'Live BMS pill renders at 320: ' + JSON.stringify(bms));
+
+  // colour fields: direct preferred, nested still read; compact wording optional
+  for (const [m, tagline, border] of [['nestedonly', 'Nested only.', '255, 77, 0'], ['directonly', 'Direct only.', '255, 77, 0'], ['directwins', 'Direct wins.', '51, 102, 204']]) {
+    mode = m; await reset(); await load('/lake/az/bartlett/');
+    const p = await evaluate(PILL);
+    check(p.text.includes(tagline) && p.border.includes(border), `${m}: ${p.border} ${p.text}`);
+  }
+  mode = 'noshort'; await reset(); await load('/lake/az/bartlett/', { width: 375 });
+  const full = await evaluate(PILL);
+  check(full.shown.includes('LimitLock: Fish Culling') && full.shown.includes('Track your limit') && !full.clipped, 'no optional fields: full wording on phones');
+  mode = 'file';
 
   // remote data and fallback
   for (const [m, tagline] of [['changed', 'Changed remotely.'], ['missing', 'Cull smarter'], ['garbage', 'Cull smarter'], ['badfields', 'Cull smarter']]) {

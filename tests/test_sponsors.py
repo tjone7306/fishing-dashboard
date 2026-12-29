@@ -37,8 +37,17 @@ class SponsorData(unittest.TestCase):
             self.assertTrue(s["icon"].startswith("https://b4u.fish/"))
             self.assertTrue((ROOT / s["icon"][len("https://b4u.fish/"):]).is_file(), s["icon"])
             self.assertEqual(set(s["colors"]), {"accent", "gradientStart", "gradientEnd"})
-            for value in s["colors"].values():
+            for key, value in s["colors"].items():
                 self.assertRegex(value, r"^#[0-9A-F]{6}$")
+                self.assertEqual(s[key], value, "direct field matches the nested one")
+
+    def test_compact_wording_keeps_the_full_names_and_pitches(self):
+        limitlock, livebms = DATA["sponsors"]
+        self.assertEqual((limitlock["displayName"], livebms["displayName"]), ("LimitLock", "Live BMS"))
+        self.assertEqual(limitlock["name"], "LimitLock: Fish Culling")
+        self.assertEqual(livebms["name"], "Live BMS: Battery Monitor")
+        for s in DATA["sponsors"]:
+            self.assertLess(len(s["shortTagline"]), len(s["tagline"]))
 
     def test_bundled_fallback_matches_the_published_file(self):
         m = re.search(r"var FALLBACK = (\{.*?\n  \]\});", read("sponsor.js"), re.S)

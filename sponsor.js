@@ -2,12 +2,15 @@
 // Data: /sponsors.json (the app reads the same file), with the bundled FALLBACK below for offline,
 // 404 or invalid data. The only thing stored is which sponsor was last seen, so they take turns.
 // Keep FALLBACK identical to sponsors.json (tests/test_sponsors.py checks it).
+// Sponsor fields: id, name, tagline, appStoreId, appStoreUrl, icon, and accent / gradientStart /
+// gradientEnd (#RRGGBB; the older nested "colors" object is read when a direct field is absent).
+// Optional: displayName, shortTagline, the compact wording for phone widths.
 (function () {
   'use strict';
 
   var FALLBACK = {"version":1,"updated":"2026-12-28","sponsors":[
-    {"id":"limitlock","name":"LimitLock: Fish Culling","tagline":"Cull smarter on tournament day. Track your limit and upgrades.","appStoreId":"6761737681","appStoreUrl":"https://apps.apple.com/us/app/limitlock-fish-culling/id6761737681","icon":"https://b4u.fish/sponsor-icons/limitlock.jpg","colors":{"accent":"#FF4D00","gradientStart":"#FF4D00","gradientEnd":"#B83700"}},
-    {"id":"livebms","name":"Live BMS: Battery Monitor","tagline":"Watch your boat and trolling-motor batteries live on your iPhone.","appStoreId":"6790271833","appStoreUrl":"https://apps.apple.com/us/app/live-bms-battery-monitor/id6790271833","icon":"https://b4u.fish/sponsor-icons/livebms.jpg","colors":{"accent":"#42D978","gradientStart":"#2E7AF7","gradientEnd":"#42D978"}}
+    {"id":"limitlock","name":"LimitLock: Fish Culling","displayName":"LimitLock","tagline":"Cull smarter on tournament day. Track your limit and upgrades.","shortTagline":"Cull smarter on tournament day","appStoreId":"6761737681","appStoreUrl":"https://apps.apple.com/us/app/limitlock-fish-culling/id6761737681","icon":"https://b4u.fish/sponsor-icons/limitlock.jpg","accent":"#FF4D00","gradientStart":"#FF4D00","gradientEnd":"#B83700","colors":{"accent":"#FF4D00","gradientStart":"#FF4D00","gradientEnd":"#B83700"}},
+    {"id":"livebms","name":"Live BMS: Battery Monitor","displayName":"Live BMS","tagline":"Watch your boat and trolling-motor batteries live on your iPhone.","shortTagline":"Watch your boat batteries live","appStoreId":"6790271833","appStoreUrl":"https://apps.apple.com/us/app/live-bms-battery-monitor/id6790271833","icon":"https://b4u.fish/sponsor-icons/livebms.jpg","accent":"#42D978","gradientStart":"#2E7AF7","gradientEnd":"#42D978","colors":{"accent":"#42D978","gradientStart":"#2E7AF7","gradientEnd":"#42D978"}}
   ]};
 
   var DATA_URL = '/sponsors.json';
@@ -19,13 +22,22 @@
   function text(v) { return typeof v === 'string' && v.trim().length > 0; }
   function hex(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v); }
 
+  // Direct fields first, then the nested "colors" object; null unless all three are usable.
+  function colorsOf(s) {
+    var out = {}, ok = ['accent', 'gradientStart', 'gradientEnd'].every(function (k) {
+      out[k] = hex(s[k]) ? s[k] : s.colors && s.colors[k];
+      return hex(out[k]);
+    });
+    return ok ? out : null;
+  }
+
   function validSponsor(s) {
     return !!s && text(s.id) && text(s.name) && text(s.tagline) &&
       typeof s.appStoreId === 'string' && /^\d+$/.test(s.appStoreId) &&
       typeof s.appStoreUrl === 'string' && s.appStoreUrl.indexOf('https://apps.apple.com/') === 0 &&
       new RegExp('/id' + s.appStoreId + '($|[?#])').test(s.appStoreUrl) &&
       typeof s.icon === 'string' && s.icon.indexOf(ICON_ORIGIN + '/') === 0 &&
-      !!s.colors && hex(s.colors.accent) && hex(s.colors.gradientStart) && hex(s.colors.gradientEnd);
+      !!colorsOf(s);
   }
 
   // Usable sponsors in file order (the rotation order), or null when the document is unusable.
@@ -80,6 +92,8 @@
     '.b4u-sponsor-label{font-size:10px;letter-spacing:.9px;text-transform:uppercase;color:var(--muted,#8ea6be)}',
     '.b4u-sponsor-tag{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px}',
     '.b4u-sponsor-go{flex:0 0 auto;font-size:20px;line-height:1}',
+    '.b4u-short{display:none}',
+    '@media (max-width:599px){.b4u-full{display:none}.b4u-short{display:inline}}',
     '@media (prefers-reduced-motion:reduce){footer a.b4u-sponsor,footer#lake-links a.b4u-sponsor{transition:none}}'
   ].join('');
 
@@ -90,16 +104,26 @@
     return n;
   }
 
+  // Full wording, plus the optional compact wording that replaces it at phone widths (CSS).
+  function worded(cls, full, short) {
+    if (!text(short)) return el('span', cls, full);
+    var n = el('span', cls);
+    n.appendChild(el('span', 'b4u-full', full));
+    n.appendChild(el('span', 'b4u-short', short));
+    return n;
+  }
+
   function pill(s) {
-    var accent = readableAccent(s.colors);
+    var colors = colorsOf(s);
+    var accent = readableAccent(colors);
     var a = el('a', 'b4u-sponsor');
     a.href = s.appStoreUrl;
     a.target = '_blank';
     a.rel = 'sponsored noopener noreferrer';
     a.setAttribute('data-sponsor', s.id);
-    a.style.borderColor = rgba(s.colors.accent, 0.4);
-    a.style.background = 'linear-gradient(100deg,' + rgba(s.colors.gradientStart, TINT) + ',' +
-      rgba(s.colors.gradientEnd, 0.07) + '),var(--surface,' + SURFACE + ')';
+    a.style.borderColor = rgba(colors.accent, 0.4);
+    a.style.background = 'linear-gradient(100deg,' + rgba(colors.gradientStart, TINT) + ',' +
+      rgba(colors.gradientEnd, 0.07) + '),var(--surface,' + SURFACE + ')';
 
     var img = el('img');
     img.alt = '';
@@ -110,12 +134,12 @@
 
     var body = el('span', 'b4u-sponsor-body');
     var top = el('span', 'b4u-sponsor-top');
-    var name = el('span', 'b4u-sponsor-name', s.name);
+    var name = worded('b4u-sponsor-name', s.name, s.displayName);
     name.style.color = accent;
     top.appendChild(name);
     top.appendChild(el('span', 'b4u-sponsor-label', 'Sponsored'));
     body.appendChild(top);
-    body.appendChild(el('span', 'b4u-sponsor-tag', s.tagline));
+    body.appendChild(worded('b4u-sponsor-tag', s.tagline, s.shortTagline));
 
     var go = el('span', 'b4u-sponsor-go', '›');
     go.setAttribute('aria-hidden', 'true');
