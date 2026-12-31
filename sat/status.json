@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-30T12:52:29-07:00",
+ "generated_at": "2026-12-30T17:38:31-07:00",
  "date_basis": "UTC sensing date (Sentinel-2 passes ~18:00 UTC, same as the America/Phoenix date)",
  "lakes": {
   "pleasant": {
@@ -56,7 +56,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -115,7 +115,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -174,7 +174,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -233,7 +233,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -302,7 +302,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -371,7 +371,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -430,7 +430,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -499,7 +499,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -548,10 +548,14 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 8,
-   "newest_scene_date": "2026-12-25",
+   "newest_scene_date": "2026-12-30",
    "skipped": [
+    {
+     "date": "2026-12-30",
+     "reason": "clouds"
+    },
     {
      "date": "2026-12-25",
      "reason": "clouds"
@@ -612,7 +616,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -671,10 +675,15 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 5,
-   "newest_scene_date": "2026-12-25",
-   "skipped": []
+   "newest_scene_date": "2026-12-30",
+   "skipped": [
+    {
+     "date": "2026-12-30",
+     "reason": "clouds"
+    }
+   ]
   },
   "lyman": {
    "latest_url": "https://b4u.fish/sat/lyman/2026-12-24.jpg",
@@ -725,7 +734,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 6,
    "newest_scene_date": "2026-12-29",
    "skipped": [
@@ -793,7 +802,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -841,11 +850,6 @@
      "url": "https://b4u.fish/sat/havasu/2026-12-05.jpg",
      "date": "2026-12-05",
      "cloud_pct": 0
-    },
-    {
-     "url": "https://b4u.fish/sat/havasu/2026-11-30.jpg",
-     "date": "2026-11-30",
-     "cloud_pct": 0
     }
    ],
    "credit": "Contains modified Copernicus Sentinel data 2026",
@@ -857,10 +861,14 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 5,
-   "newest_scene_date": "2026-12-29",
+   "newest_scene_date": "2026-12-30",
    "skipped": [
+    {
+     "date": "2026-12-30",
+     "reason": "clouds"
+    },
     {
      "date": "2026-12-29",
      "reason": "empty data"
@@ -935,7 +943,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-30T12:52:29-07:00",
+   "checked_at": "2026-12-30T17:38:31-07:00",
    "age_days": 1,
    "newest_scene_date": "2026-12-29",
    "skipped": []
