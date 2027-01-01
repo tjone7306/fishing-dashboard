@@ -1,8 +1,19 @@
 {
-  "generated": "2027-01-01T06:01:12-07:00",
+  "generated": "2027-01-01T06:58:02-07:00",
   "today": "2027-01-01",
   "schema_version": 1,
   "events": [
+    {
+      "lake": "apache",
+      "date_start": "2027-01-09",
+      "date_end": "2027-01-09",
+      "name": "National Bass West Arizona Region — Apache Lake",
+      "series": "National Bass West",
+      "organizer": "National Bass West",
+      "launch_ramp": "Apache Lake Marina",
+      "source_url": "https://www.nationalbasswest.com/",
+      "source_url_internal": "Arizona Region Info: six tournaments, Roosevelt (4), Alamo (1) and Apache (1). Homepage Arizona Region lists 01/09/27 Apache Marina alongside Roosevelt RD1."
+    },
     {
       "lake": "bartlett",
       "date_start": "2027-01-09",
@@ -18,12 +29,12 @@
       "lake": "roosevelt",
       "date_start": "2027-01-09",
       "date_end": "2027-01-09",
-      "name": "American Bass Association Central Arizona Event 2 — Roosevelt Lake",
-      "series": "American Bass Association",
-      "organizer": "American Bass Association",
-      "launch_ramp": null,
-      "source_url": "https://americanbass.com/tournament/6aa94b66d89a528561698da4",
-      "source_url_internal": null
+      "name": "Let's Talk Fishin — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Windy Hill Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_ed71b4efaa1643769f5543c3b10e0e78.pdf",
+      "source_url_internal": "Permit pending for 2027 dates"
     },
     {
       "lake": "roosevelt",
@@ -37,6 +48,17 @@
       "source_url_internal": null
     },
     {
+      "lake": "saguaro",
+      "date_start": "2027-01-09",
+      "date_end": "2027-01-09",
+      "name": "Phoenix Bass Masters — Saguaro Lake",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Ramp 2",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
+      "source_url_internal": null
+    },
+    {
       "lake": "pleasant",
       "date_start": "2027-01-16",
       "date_end": "2027-01-16",
@@ -45,6 +67,17 @@
       "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)",
       "launch_ramp": "Pleasant Harbor Marina South Ramp",
       "source_url": "https://www.westernbass.com/forum/2027-tournament-schedule-swct-starts-end-2026-t156116.html",
+      "source_url_internal": null
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-01-16",
+      "date_end": "2027-01-16",
+      "name": "American Bass Association Central Arizona Event 2 — Roosevelt Lake",
+      "series": "American Bass Association",
+      "organizer": "American Bass Association",
+      "launch_ramp": null,
+      "source_url": "https://americanbass.com/tournament/6aa94b66d89a528561698da4",
       "source_url_internal": null
     },
     {
@@ -79,6 +112,17 @@
       "launch_ramp": "Windy Hill Bobcat",
       "source_url": "https://www.nationalbasswest.com/",
       "source_url_internal": null
+    },
+    {
+      "lake": "apache",
+      "date_start": "2027-02-13",
+      "date_end": "2027-02-13",
+      "name": "Let's Talk Fishin — Apache Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Apache Lake Marina",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_ed71b4efaa1643769f5543c3b10e0e78.pdf",
+      "source_url_internal": "Permit pending for 2027 dates"
     },
     {
       "lake": "bartlett",
@@ -125,15 +169,26 @@
       "source_url_internal": null
     },
     {
-      "lake": "apache",
+      "lake": "alamo",
       "date_start": "2027-02-27",
       "date_end": "2027-02-27",
-      "name": "Weekend Warrior Bass Series Arizona Region — Apache Lake",
+      "name": "Weekend Warrior Bass Series Arizona Region — Alamo Lake",
       "series": "Weekend Warrior Bass Series",
       "organizer": "Weekend Warrior Bass Series (Southwest Custom Tackle)",
       "launch_ramp": null,
-      "source_url": "https://www.westernbass.com/forum/2027-tournament-schedule-swct-starts-end-2026-t156116.html",
+      "source_url": "https://swctackle.com/ww-arizona-region",
       "source_url_internal": null
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-02-27",
+      "date_end": "2027-02-27",
+      "name": "Let's Talk Fishin Crappie Only — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Windy Hill Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_ed71b4efaa1643769f5543c3b10e0e78.pdf",
+      "source_url_internal": "Permit pending for 2027 dates"
     },
     {
       "lake": "alamo",
@@ -180,6 +235,17 @@
       "source_url_internal": null
     },
     {
+      "lake": "roosevelt",
+      "date_start": "2027-03-13",
+      "date_end": "2027-03-13",
+      "name": "Phoenix Bass Masters — Roosevelt Lake",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Cholla",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
+      "source_url_internal": null
+    },
+    {
       "lake": "alamo",
       "date_start": "2027-03-17",
       "date_end": "2027-03-17",
@@ -213,6 +279,28 @@
       "source_url_internal": null
     },
     {
+      "lake": "roosevelt",
+      "date_start": "2027-03-20",
+      "date_end": "2027-03-20",
+      "name": "Let's Talk Fishin — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Windy Hill Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_ed71b4efaa1643769f5543c3b10e0e78.pdf",
+      "source_url_internal": "Permit pending for 2027 dates"
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-03-21",
+      "date_end": "2027-03-21",
+      "name": "Art Chamberlin Memorial Tournament — Roosevelt Lake",
+      "series": "Art Chamberlin Memorial",
+      "organizer": "Tonto Basin Firefighters Association, Let's Talk Fishin, and the Chamberlin Family",
+      "launch_ramp": null,
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_fd81cace019e40a8a03c0624bb0daf6b.pdf",
+      "source_url_internal": "Flyer location is Windy Hill Bobcat parking lot; launch ramp not named, left TBA"
+    },
+    {
       "lake": "saguaro",
       "date_start": "2027-03-27",
       "date_end": "2027-03-27",
@@ -222,6 +310,28 @@
       "launch_ramp": null,
       "source_url": "https://roostertalesbassclub.com/2027-schedule/",
       "source_url_internal": null
+    },
+    {
+      "lake": "alamo",
+      "date_start": "2027-04-01",
+      "date_end": "2027-04-02",
+      "name": "AZ Troopers Bass Classic — Alamo Lake",
+      "series": "AZ Troopers Bass Classic",
+      "organizer": "Arizona State Troopers Association, with Let's Talk Fishin",
+      "launch_ramp": null,
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_cac998dd3cf5470a88e9bcc6f4bab4de.pdf",
+      "source_url_internal": "Poster names Cholla Group Area as tournament headquarters, not as the launch ramp"
+    },
+    {
+      "lake": "alamo",
+      "date_start": "2027-04-03",
+      "date_end": "2027-04-03",
+      "name": "Let's Talk Fishin Crappie Only — Alamo Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": null,
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_ed71b4efaa1643769f5543c3b10e0e78.pdf",
+      "source_url_internal": "Permit pending for 2027 dates"
     },
     {
       "lake": "saguaro",
@@ -255,6 +365,17 @@
       "launch_ramp": "Windy Hill / Bobcat Ramp",
       "source_url": "https://azbassnation.com/tournaments/arizona-b-a-s-s-nation-jr-bassmaster-overview/high-school-schedule/",
       "source_url_internal": null
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-04-10",
+      "date_end": "2027-04-10",
+      "name": "Let's Talk Fishin — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Windy Hill Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_ed71b4efaa1643769f5543c3b10e0e78.pdf",
+      "source_url_internal": "Permit pending for 2027 dates"
     },
     {
       "lake": "roosevelt",
@@ -367,6 +488,17 @@
       "source_url_internal": null
     },
     {
+      "lake": "apache",
+      "date_start": "2027-05-08",
+      "date_end": "2027-05-08",
+      "name": "Phoenix Bass Masters — Apache Lake",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Burnt Corral",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
+      "source_url_internal": null
+    },
+    {
       "lake": "saguaro",
       "date_start": "2027-05-08",
       "date_end": "2027-05-08",
@@ -387,6 +519,28 @@
       "launch_ramp": null,
       "source_url": "https://roostertalesbassclub.com/2027-schedule/",
       "source_url_internal": null
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-05-15",
+      "date_end": "2027-05-15",
+      "name": "Let's Talk Fishin — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Windy Hill Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_ed71b4efaa1643769f5543c3b10e0e78.pdf",
+      "source_url_internal": "Permit pending for 2027 dates"
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-05-16",
+      "date_end": "2027-05-16",
+      "name": "Let's Talk Fishin Championship Qualifiers — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": null,
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_ed71b4efaa1643769f5543c3b10e0e78.pdf",
+      "source_url_internal": "Permit pending for 2027 dates"
     },
     {
       "lake": "roosevelt",
@@ -412,6 +566,17 @@
     },
     {
       "lake": "roosevelt",
+      "date_start": "2027-05-22",
+      "date_end": "2027-05-22",
+      "name": "Let's Talk Fishin Night Tournaments — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_6b1a205e98324b1c8e4cc3226b36ee53.pdf",
+      "source_url_internal": null
+    },
+    {
+      "lake": "roosevelt",
       "date_start": "2027-06-05",
       "date_end": "2027-06-05",
       "name": "Roostertales Bass Club — Roosevelt Lake",
@@ -419,6 +584,17 @@
       "organizer": "Roostertales Bass Club",
       "launch_ramp": null,
       "source_url": "https://roostertalesbassclub.com/2027-schedule/",
+      "source_url_internal": null
+    },
+    {
+      "lake": "bartlett",
+      "date_start": "2027-06-12",
+      "date_end": "2027-06-12",
+      "name": "Phoenix Bass Masters — Bartlett Lake",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Jojoba",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
       "source_url_internal": null
     },
     {
@@ -433,6 +609,39 @@
       "source_url_internal": "Tim-provided 2027 schedule image, Dec 1 2026"
     },
     {
+      "lake": "roosevelt",
+      "date_start": "2027-06-26",
+      "date_end": "2027-06-26",
+      "name": "Let's Talk Fishin Night Tournaments — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_6b1a205e98324b1c8e4cc3226b36ee53.pdf",
+      "source_url_internal": null
+    },
+    {
+      "lake": "pleasant",
+      "date_start": "2027-07-10",
+      "date_end": "2027-07-10",
+      "name": "Phoenix Bass Masters — Lake Pleasant",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Pleasant Harbor",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
+      "source_url_internal": null
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-07-10",
+      "date_end": "2027-07-10",
+      "name": "Let's Talk Fishin Night Tournaments — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_6b1a205e98324b1c8e4cc3226b36ee53.pdf",
+      "source_url_internal": null
+    },
+    {
       "lake": "canyon",
       "date_start": "2027-07-21",
       "date_end": "2027-07-21",
@@ -444,6 +653,28 @@
       "source_url_internal": "Tim-provided 2027 schedule image, Dec 1 2026"
     },
     {
+      "lake": "roosevelt",
+      "date_start": "2027-07-24",
+      "date_end": "2027-07-24",
+      "name": "Let's Talk Fishin Night Tournaments — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_6b1a205e98324b1c8e4cc3226b36ee53.pdf",
+      "source_url_internal": null
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-08-07",
+      "date_end": "2027-08-07",
+      "name": "Let's Talk Fishin Night Tournaments — Roosevelt Lake",
+      "series": "Let's Talk Fishin",
+      "organizer": "Let's Talk Fishin",
+      "launch_ramp": "Bobcat",
+      "source_url": "https://www.letstalkfishin.com/_files/ugd/143b50_6b1a205e98324b1c8e4cc3226b36ee53.pdf",
+      "source_url_internal": null
+    },
+    {
       "lake": "pleasant",
       "date_start": "2027-08-18",
       "date_end": "2027-08-18",
@@ -453,6 +684,17 @@
       "launch_ramp": null,
       "source_url": "https://midweekbassaz.com/midweek-bass-club-tournament-schedule-2027",
       "source_url_internal": "Tim-provided 2027 schedule image, Dec 1 2026"
+    },
+    {
+      "lake": "bartlett",
+      "date_start": "2027-08-21",
+      "date_end": "2027-08-21",
+      "name": "Phoenix Bass Masters Annual Open — Bartlett Lake",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Jojoba",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
+      "source_url_internal": null
     },
     {
       "lake": "bartlett",
@@ -485,6 +727,28 @@
       "organizer": "Roostertales Bass Club",
       "launch_ramp": null,
       "source_url": "https://roostertalesbassclub.com/2027-schedule/",
+      "source_url_internal": null
+    },
+    {
+      "lake": "bartlett",
+      "date_start": "2027-09-18",
+      "date_end": "2027-09-18",
+      "name": "Phoenix Bass Masters — Bartlett Lake",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Jojoba",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
+      "source_url_internal": null
+    },
+    {
+      "lake": "alamo",
+      "date_start": "2027-10-16",
+      "date_end": "2027-10-16",
+      "name": "Phoenix Bass Masters — Alamo Lake",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Cholla",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
       "source_url_internal": null
     },
     {
@@ -530,6 +794,28 @@
       "launch_ramp": null,
       "source_url": "https://midweekbassaz.com/midweek-bass-club-tournament-schedule-2027",
       "source_url_internal": "Tim-provided 2027 schedule image, Dec 1 2026"
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-12-11",
+      "date_end": "2027-12-11",
+      "name": "Phoenix Bass Masters — Roosevelt Lake",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Grapevine",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
+      "source_url_internal": null
+    },
+    {
+      "lake": "roosevelt",
+      "date_start": "2027-12-12",
+      "date_end": "2027-12-12",
+      "name": "Phoenix Bass Masters Championship — Roosevelt Lake",
+      "series": "Phoenix Bass Masters",
+      "organizer": "Phoenix Bass Masters",
+      "launch_ramp": "Grapevine",
+      "source_url": "https://phoenixbassmasters.net/page-18326",
+      "source_url_internal": null
     },
     {
       "lake": "bartlett",
