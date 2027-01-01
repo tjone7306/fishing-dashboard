@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-31T13:09:12-07:00",
+ "generated_at": "2026-12-31T17:54:53-07:00",
  "date_basis": "UTC sensing date (Sentinel-2 passes ~18:00 UTC, same as the America/Phoenix date)",
  "lakes": {
   "pleasant": {
@@ -56,7 +56,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -115,7 +115,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -174,7 +174,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -233,7 +233,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -302,7 +302,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -371,7 +371,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -430,7 +430,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -499,7 +499,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -548,7 +548,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 9,
    "newest_scene_date": "2026-12-30",
    "skipped": [
@@ -616,7 +616,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -675,7 +675,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 6,
    "newest_scene_date": "2026-12-30",
    "skipped": [
@@ -734,10 +734,14 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 7,
-   "newest_scene_date": "2026-12-29",
+   "newest_scene_date": "2026-12-31",
    "skipped": [
+    {
+     "date": "2026-12-31",
+     "reason": "clouds"
+    },
     {
      "date": "2026-12-29",
      "reason": "clouds"
@@ -802,7 +806,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
@@ -861,7 +865,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 6,
    "newest_scene_date": "2026-12-30",
    "skipped": [
@@ -943,7 +947,7 @@
     "reliable": true,
     "reason": null
    },
-   "checked_at": "2026-12-31T13:09:12-07:00",
+   "checked_at": "2026-12-31T17:54:53-07:00",
    "age_days": 2,
    "newest_scene_date": "2026-12-29",
    "skipped": []
